@@ -1,0 +1,28 @@
+LocalDeck — Third-Party Notices & Attributions
+==============================================
+
+LocalDeck integrates and builds upon the following open-source projects and assets:
+
+1. open-kimi-ppt-skill
+   - Repository: https://github.com/Binaryify/open-kimi-ppt-skill
+   - License: MIT License
+   - Contribution: Original PPTD v2 specification, skill workflow structure, and
+     initial browser editor inspiration (fully rewritten into a pure-local,
+     zero-external-API, pure-Python studio).
+
+2. pptd-to-pptx
+   - Repository: https://github.com/yanyintingyou/pptd-to-pptx
+   - License: MIT License
+   - Contribution: Core deterministic PPTD v2 <-> PPTX conversion engine,
+     native OOXML chart builder, and reverse PPTX importer.
+
+3. Font Awesome 7.x Free Icons
+   - Website: https://fontawesome.com/
+   - License: CC BY 4.0 (Icons)
+   - Contribution: Offline vector icon path database bundled in
+     src/localdeck/engine/assets/fa_icons.json.gz.
+
+4. Color Palettes & Design Methodologies
+   - Curated WCAG AA palettes inspired by Catppuccin (MIT), Nord (MIT),
+     Rosé Pine (MIT), Flexoki (MIT), Metropolis Beamer (CC BY-SA 4.0), and
+     international editorial / consulting typography systems.

@@ -1,0 +1,47 @@
+pageType: cover
+background:
+  type: solid
+  color: "$bg"
+elements:
+  - elementId: title
+    elementType: text
+    bounds: [68, 126, 824, 96]
+    content:
+      fontSize: 34
+      color: "$header"
+      bold: true
+      lineHeight: 1.3
+      fontFamily: "微软雅黑"
+      text: |
+        <p>面向长上下文推理的稀疏注意力机制</p>
+        <p>理论分析与实证研究</p>
+  - elementId: subtitle
+    elementType: text
+    bounds: [68, 232, 760, 32]
+    content:
+      fontSize: 16
+      color: "$muted"
+      fontFamily: "微软雅黑"
+      text: "稀疏化误差上界证明与百万级 Token 吞吐基准评测"
+  - elementId: accent-rule
+    elementType: shape
+    shapeName: rect
+    bounds: [68, 282, 824, 2.5]
+    fill: {type: solid, color: "$accent"}
+  - elementId: author
+    elementType: text
+    bounds: [68, 312, 600, 72]
+    content:
+      fontSize: 14
+      color: "$text"
+      lineHeight: 1.7
+      fontFamily: "宋体"
+      text: |
+        <p><strong>汇报人：张明远</strong> · 指导教师：李致远 教授</p>
+        <p>计算机科学与技术学院 · 人工智能实验室</p>
+  - elementId: conf
+    elementType: text
+    bounds: [68, 456, 824, 24]
+    content:
+      style: "$note"
+      text: "2026 年度学术研讨会 / 硕士学位论文答辩 · 2026 年 12 月"

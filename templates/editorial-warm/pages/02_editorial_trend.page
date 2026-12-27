@@ -1,0 +1,69 @@
+pageType: content
+background:
+  type: solid
+  color: "$bg"
+elements:
+  - elementId: kicker
+    elementType: text
+    bounds: [56, 36, 420, 18]
+    content:
+      style: "$kicker"
+      text: "MARKET EVOLUTION · 2022–2026"
+  - elementId: title
+    elementType: text
+    bounds: [56, 60, 848, 42]
+    content:
+      style: "$title"
+      text: "垂直场景渗透率连续四年加速，定制化需求成为主旋律"
+  - elementId: chart-box
+    elementType: chart
+    bounds: [56, 122, 540, 360]
+    title: "细分行业采用率走势（%）"
+    data:
+      cols: [year, enterprise, research, education]
+      rows:
+        - ["2022", 18, 25, 12]
+        - ["2023", 31, 38, 21]
+        - ["2024", 49, 52, 34]
+        - ["2025", 66, 64, 48]
+        - ["2026", 81, 74, 62]
+    yAxis: {min: 0, max: 100}
+    series:
+      - type: line
+        encode: {x: year, y: enterprise}
+        name: "企业服务"
+        lineColor: "$primary"
+        width: 2.5
+        smooth: true
+      - type: line
+        encode: {x: year, y: research}
+        name: "科研咨询"
+        lineColor: "$accent"
+        width: 2.2
+        smooth: true
+      - type: line
+        encode: {x: year, y: education}
+        name: "教育培训"
+        lineColor: "$muted"
+        width: 1.8
+        smooth: true
+  - elementId: quote-card
+    elementType: shape
+    shapeName: rect
+    bounds: [628, 130, 276, 344]
+    fill: {type: solid, color: "$surface"}
+  - elementId: quote-bar
+    elementType: shape
+    shapeName: rect
+    bounds: [628, 130, 2, 344]
+    fill: {type: solid, color: "$primary"}
+  - elementId: quote-txt
+    elementType: text
+    bounds: [652, 156, 232, 290]
+    content:
+      style: "$body"
+      text: |
+        <p><span style="font-size:28px; font-weight:700; color:$primary;">81%</span></p>
+        <p><strong style="color:$text;">企业服务采用率领跑全行业</strong></p>
+        <p style="margin-top:14px">当基础自动化趋于普及，决定用户留存的关键不再是“能否生成”，而是<strong>可控的版式美学与极低的二次精修成本</strong>。</p>
+        <p style="margin-top:14px"><span style="font-size:11px; color:$muted;">—— 2026 行业年度调研样本 N=1,240</span></p>

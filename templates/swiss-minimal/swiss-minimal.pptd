@@ -1,0 +1,33 @@
+version: v2
+title: 瑞士国际主义极简模板
+size: [960, 540]
+theme:
+  colors:
+    bg: "#FFFFFF"
+    ink: "#111111"
+    red: "#E11D48"
+    surface: "#F5F5F5"
+    muted: "#737373"
+    primary: "#111111"
+    accent: "#E11D48"
+  textStyles:
+    label:
+      fontSize: 10
+      color: "$red"
+      bold: true
+      letterSpacing: 3
+      fontFamily: "微软雅黑"
+    title:
+      fontSize: 30
+      color: "$ink"
+      bold: true
+      lineHeight: 1.2
+      fontFamily: "微软雅黑"
+    body:
+      fontSize: 12.5
+      color: "$muted"
+      lineHeight: 1.65
+      fontFamily: "微软雅黑"
+pages:
+  - pages/01_swiss_cover.page
+  - pages/02_swiss_data.page

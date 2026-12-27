@@ -1,0 +1,106 @@
+pageType: content
+background:
+  type: solid
+  color: "$bg"
+elements:
+  - elementId: title
+    elementType: text
+    bounds: [48, 34, 864, 34]
+    content:
+      style: "$actionTitle"
+      text: "三大核心产品线毛利率全面超越行业基准，交付周期缩短 35%"
+  - elementId: kpi1-bg
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [8000]
+    bounds: [48, 96, 272, 92]
+    fill: {type: solid, color: "$surface"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: kpi1-val
+    elementType: text
+    bounds: [68, 108, 232, 44]
+    content:
+      fontFamily: "微软雅黑"
+      text: '<p><span style="font-size:32px; font-weight:700; color:$primary;">74.2%</span> <span style="font-size:12px; color:$positive;">▲ 4.8pp</span></p>'
+  - elementId: kpi1-lbl
+    elementType: text
+    bounds: [68, 156, 232, 20]
+    content:
+      style: "$subtitle"
+      text: "综合毛利率（行业均值 65%）"
+  - elementId: kpi2-bg
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [8000]
+    bounds: [344, 96, 272, 92]
+    fill: {type: solid, color: "$surface"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: kpi2-val
+    elementType: text
+    bounds: [364, 108, 232, 44]
+    content:
+      fontFamily: "微软雅黑"
+      text: '<p><span style="font-size:32px; font-weight:700; color:$primary;">128%</span> <span style="font-size:12px; color:$positive;">▲ 9pp</span></p>'
+  - elementId: kpi2-lbl
+    elementType: text
+    bounds: [364, 156, 232, 20]
+    content:
+      style: "$subtitle"
+      text: "净金额留存率 NDR（大客户）"
+  - elementId: kpi3-bg
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [8000]
+    bounds: [640, 96, 272, 92]
+    fill: {type: solid, color: "$surface"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: kpi3-val
+    elementType: text
+    bounds: [660, 108, 232, 44]
+    content:
+      fontFamily: "微软雅黑"
+      text: '<p><span style="font-size:32px; font-weight:700; color:$accent;">14 天</span> <span style="font-size:12px; color:$positive;">▼ 35%</span></p>'
+  - elementId: kpi3-lbl
+    elementType: text
+    bounds: [660, 156, 232, 20]
+    content:
+      style: "$subtitle"
+      text: "平均私有化部署交付周期"
+  - elementId: tbl
+    elementType: table
+    bounds: [48, 212, 864, 265]
+    columnWidths: [0.22, 0.16, 0.16, 0.16, 0.30]
+    rowHeights: [0.20, 0.20, 0.20, 0.20, 0.20]
+    style: "$consulting"
+    rows:
+      - - {text: "产品线"}
+        - {text: "Q3 营收"}
+        - {text: "同比增速"}
+        - {text: "毛利率"}
+        - {text: "核心竞争壁垒"}
+      - - {text: "智能审核平台", bold: true}
+        - {text: "¥4,200 万"}
+        - {text: "+42%", color: "$positive", bold: true}
+        - {text: "78.5%"}
+        - {text: "多引擎编排 + 私有化秒级响应"}
+      - - {text: "知识库引擎", bold: true}
+        - {text: "¥2,850 万"}
+        - {text: "+31%", color: "$positive", bold: true}
+        - {text: "73.1%"}
+        - {text: "确定性索引 + 零幻觉溯源"}
+      - - {text: "自动化工作流", bold: true}
+        - {text: "¥1,920 万"}
+        - {text: "+18%", color: "$accent", bold: true}
+        - {text: "68.0%"}
+        - {text: "可视化编排 + 完整审计日志"}
+      - - {text: "合计 / 均值", bold: true}
+        - {text: "¥8,970 万", bold: true}
+        - {text: "+33%", bold: true, color: "$primary"}
+        - {text: "74.2%", bold: true}
+        - {text: "全线实现正向经营现金流"}
+  - elementId: footnote
+    elementType: text
+    bounds: [48, 502, 864, 18]
+    content:
+      style: "$note"
+      text: "注：毛利率按直接云资源与实施人力口径核算 · 第 3 页"

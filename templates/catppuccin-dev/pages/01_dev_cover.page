@@ -1,0 +1,60 @@
+pageType: cover
+background:
+  type: solid
+  color: "$bg"
+elements:
+  - elementId: term-card
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [6000]
+    bounds: [64, 96, 832, 348]
+    fill: {type: solid, color: "$mantle"}
+    border: {style: solid, width: 1.2, color: "$surface"}
+  - elementId: dot-r
+    elementType: shape
+    shapeName: ellipse
+    bounds: [86, 114, 11, 11]
+    fill: {type: solid, color: "#F38BA8"}
+  - elementId: dot-y
+    elementType: shape
+    shapeName: ellipse
+    bounds: [105, 114, 11, 11]
+    fill: {type: solid, color: "#F9E2AF"}
+  - elementId: dot-g
+    elementType: shape
+    shapeName: ellipse
+    bounds: [124, 114, 11, 11]
+    fill: {type: solid, color: "$green"}
+  - elementId: term-title
+    elementType: text
+    bounds: [160, 110, 640, 20]
+    content:
+      fontSize: 10.5
+      color: "$muted"
+      align: [center, middle]
+      fontFamily: {latin: "Consolas", ea: "微软雅黑"}
+      text: "zsh — engineering-tech-talk.pptd"
+  - elementId: kicker
+    elementType: text
+    bounds: [96, 162, 520, 20]
+    content: {style: "$kicker", text: "$ TECH DEEP DIVE · ENGINEERING SHARING"}
+  - elementId: title
+    elementType: text
+    bounds: [96, 192, 760, 108]
+    content:
+      fontSize: 40
+      color: "$text"
+      bold: true
+      lineHeight: 1.25
+      fontFamily: "微软雅黑"
+      text: |
+        <p>构建确定性 OOXML 编译器：</p>
+        <p><span style="color:$primary;">从声明式 DSL 到像素级演示文稿</span></p>
+  - elementId: cmd
+    elementType: text
+    bounds: [96, 326, 760, 74]
+    content:
+      style: "$code"
+      text: |
+        <p><span style="color:#A6E3A1;">➜</span>  <span style="color:#89B4FA;">pptd-to-pptx</span> <span style="color:#CBA6F7;">git:(feat/pptd-v2)</span> python scripts/ppd2pptx.py deck/ out.pptx</p>
+        <p><span style="color:#FAB387;">OK (24 slides, 0 warnings) -> out.pptx  [0.42s]</span></p>

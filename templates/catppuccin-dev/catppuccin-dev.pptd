@@ -1,0 +1,40 @@
+version: v2
+title: 极客研发分享模板（Catppuccin Mocha 配色）
+size: [960, 540]
+theme:
+  colors:
+    bg: "#1E1E2E"
+    mantle: "#181825"
+    surface: "#313244"
+    overlay: "#45475A"
+    primary: "#89B4FA"
+    mauve: "#CBA6F7"
+    green: "#A6E3A1"
+    peach: "#FAB387"
+    text: "#CDD6F4"
+    muted: "#A6ADC8"
+  textStyles:
+    kicker:
+      fontSize: 10
+      color: "$mauve"
+      bold: true
+      letterSpacing: 2.5
+      fontFamily: "微软雅黑"
+    title:
+      fontSize: 28
+      color: "$text"
+      bold: true
+      fontFamily: "微软雅黑"
+    code:
+      fontSize: 11.5
+      color: "$text"
+      lineHeight: 1.55
+      fontFamily: {latin: "Consolas", ea: "微软雅黑"}
+    body:
+      fontSize: 12.5
+      color: "$muted"
+      lineHeight: 1.6
+      fontFamily: "微软雅黑"
+pages:
+  - pages/01_dev_cover.page
+  - pages/02_code_and_radar.page

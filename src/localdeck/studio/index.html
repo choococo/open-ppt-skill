@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta
+      name="description"
+      content="纯本地、零外部依赖的 PPTD v2 演示文稿预览、轻量交互编辑、放映与原生 PPTX 导出工作台。"
+    />
+    <title>LocalDeck Studio — 纯本地 PPTD 工作台</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- Tier 1: Calm Primary Header (Kimi NeoDeck inspired) -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="brand" aria-label="LocalDeck Local">
+            <span class="brand-mark" aria-hidden="true">L</span>
+            <span class="brand-copy">
+              <strong>LocalDeck</strong>
+              <small>LOCAL</small>
+            </span>
+          </div>
+
+          <button class="button button-brand" id="open-folder" type="button">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 3.2V12.8M3.2 8H12.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+            <span>打开 PPTD 文件夹</span>
+          </button>
+
+          <button class="button button-outline" id="open-demo" type="button">示例</button>
+
+          <button class="icon-btn-circle" id="reload-deck" type="button" title="从磁盘重新读取" aria-label="重新读取">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M13 8A5 5 0 1 1 11.54 4.46M13 3V5.5H10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="document-meta" aria-live="polite">
+          <div class="document-title-row">
+            <span class="document-title" id="document-title">未加载文稿</span>
+            <span class="rev-badge" id="rev-badge">v1</span>
+          </div>
+          <div class="document-path" id="document-path">纯本地模式 · 零云端依赖</div>
+        </div>
+
+        <div class="topbar-right">
+          <span class="status-pill status-ready" id="connection-status" title="本地工作区状态">
+            <span class="status-dot"></span>
+            <span id="connection-label">已连接</span>
+          </span>
+
+          <button class="button button-quiet" id="btn-save" type="button" title="保存到本地磁盘 (Cmd/Ctrl+S)" disabled>
+            已保存
+          </button>
+
+          <button class="button button-outline" id="btn-present" type="button" title="全屏幻灯片放映">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M5 3.5L12.5 8L5 12.5V3.5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
+            </svg>
+            <span>放映</span>
+          </button>
+
+          <div class="export-anchor">
+            <button class="button button-outline button-export-trigger" id="btn-export-menu" type="button" disabled>
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M8 10.5V3M8 3L5 6M8 3L11 6M3 12.5H13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span>导出</span>
+            </button>
+
+            <!-- Clean Export Popover -->
+            <div class="export-popover" id="export-popover" hidden role="dialog" aria-label="导出 PPTX 设置">
+              <div class="popover-title">导出原生可编辑 PPTX</div>
+              <p class="popover-desc">通过本地 pptd-to-pptx 确定性引擎生成，自动创建已确认版本快照。</p>
+
+              <div class="popover-row">
+                <span>页面切换动画</span>
+                <div class="segmented" role="radiogroup" aria-label="切换动画">
+                  <button class="seg-btn is-active" data-transition="fade" type="button">淡入淡出</button>
+                  <button class="seg-btn" data-transition="morph" type="button">平滑</button>
+                  <button class="seg-btn" data-transition="none" type="button">无切换</button>
+                </div>
+              </div>
+
+              <button class="button button-brand button-full" id="btn-export" type="button">
+                <span>确认并导出 PPTX</span>
+              </button>
+            </div>
+          </div>
+
+          <button class="icon-btn-circle" id="btn-toggle-drawer" type="button" title="打开属性、版本与源码面板" aria-label="切换右侧面板" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5H13.5M2.5 8H13.5M2.5 11.5H13.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Tier 2: Minimal Sub-Toolbar (Sidebar toggle, Page count, Undo/Redo, Contextual Quick Format, Zoom) -->
+      <div class="subbar" role="toolbar" aria-label="编辑辅助栏">
+        <div class="subbar-left">
+          <button class="icon-btn-flat is-active" id="btn-toggle-rail" type="button" title="收起/展开左侧缩略图" aria-label="切换缩略图栏" aria-pressed="true">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="2" y="2.5" width="12" height="11" rx="2" stroke="currentColor" stroke-width="1.4" />
+              <path d="M6 2.5V13.5" stroke="currentColor" stroke-width="1.4" />
+            </svg>
+          </button>
+
+          <span class="page-counter" id="page-counter">1 / 1</span>
+
+          <span class="subbar-sep" aria-hidden="true"></span>
+
+          <button class="icon-btn-flat" id="btn-undo" type="button" title="撤销 (Cmd/Ctrl+Z)" aria-label="撤销" disabled>
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4.5 6.5H10A3.5 3.5 0 1 1 10 13.5H7M4.5 6.5L7 4M4.5 6.5L7 9" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <button class="icon-btn-flat" id="btn-redo" type="button" title="重做 (Shift+Cmd/Ctrl+Z)" aria-label="重做" disabled>
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M11.5 6.5H6A3.5 3.5 0 1 0 6 13.5H9M11.5 6.5L9 4M11.5 6.5L9 9" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Contextual quick-format bar (only shown when an element is selected) -->
+        <div class="subbar-center" id="quick-format-bar" hidden>
+          <span class="qf-tag" id="qf-tag">文本</span>
+          <span class="subbar-sep"></span>
+          <div class="qf-text-controls" id="qf-text-controls">
+            <button class="icon-btn-flat qf-size-btn" id="qf-font-dec" type="button" title="减小字号">A-</button>
+            <span class="qf-font-val" id="qf-font-val">14</span>
+            <button class="icon-btn-flat qf-size-btn" id="qf-font-inc" type="button" title="增大字号">A+</button>
+            <button class="icon-btn-flat" id="qf-bold" type="button" title="加粗"><strong>B</strong></button>
+          </div>
+          <button class="icon-btn-flat" id="qf-layer-up" type="button" title="上移一层">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 12V4M4.5 7.5L8 4L11.5 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button class="icon-btn-flat" id="qf-layer-down" type="button" title="下移一层">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 4V12M4.5 8.5L8 12L11.5 8.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <span class="subbar-sep"></span>
+          <button class="qf-pill-btn" id="qf-ai-btn" type="button" title="圈选此元素发给 AI 修改">AI 改写</button>
+          <button class="qf-pill-btn" id="qf-more-btn" type="button" title="展开详细属性">属性</button>
+          <button class="icon-btn-flat danger" id="qf-delete" type="button" title="删除元素">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3.5 4.5H12.5M6 4.5V3H10V4.5M5 4.5V12.5H11V4.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+
+        <div class="subbar-right">
+          <div class="zoom-controls" aria-label="画布缩放">
+            <button class="icon-btn-flat" id="btn-zoom-out" type="button" title="缩小" aria-label="缩小">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3.5 8H12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </button>
+            <button class="zoom-readout" id="btn-zoom-fit" type="button" title="点击自适应画布">100%</button>
+            <button class="icon-btn-flat" id="btn-zoom-in" type="button" title="放大" aria-label="放大">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M8 3.5V12.5M3.5 8H12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Canvas-First Workspace -->
+      <div class="workspace-body" id="workspace-body">
+        <!-- Collapsible Left Thumbnail Rail -->
+        <aside class="slides-rail" id="slides-rail" aria-label="幻灯片列表">
+          <div class="slides-list" id="slides-list"></div>
+          <div class="rail-footer">
+            <button class="new-slide-btn" id="btn-add-slide" type="button">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.4" />
+                <path d="M8 5.2V10.8M5.2 8H10.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+              </svg>
+              <span>新建页面</span>
+            </button>
+          </div>
+        </aside>
+
+        <!-- Center Spacious Stage -->
+        <main class="stage-column" role="region" aria-label="幻灯片画布">
+          <div class="stage-viewport" id="stage-viewport">
+            <div class="canvas-wrapper" id="canvas-wrapper">
+              <div class="canvas-host" id="canvas-host"></div>
+              <div class="snap-layer" id="snap-layer"></div>
+              <div class="selection-overlay" id="selection-overlay" hidden>
+                <div class="handle" data-handle="nw"></div>
+                <div class="handle" data-handle="n"></div>
+                <div class="handle" data-handle="ne"></div>
+                <div class="handle" data-handle="e"></div>
+                <div class="handle" data-handle="se"></div>
+                <div class="handle" data-handle="s"></div>
+                <div class="handle" data-handle="sw"></div>
+                <div class="handle" data-handle="w"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Signature Kimi-Style Floating Bottom Tool Pill (All 6 Tools + Popovers) -->
+          <div class="stage-pill-zone">
+            <div class="pill-anchor">
+              <!-- Shape Picker Popover -->
+              <div class="pill-popover" id="popover-shape" hidden role="menu" aria-label="插入形状">
+                <div class="pill-pop-title">插入形状与线条</div>
+                <div class="shape-grid">
+                  <button class="shape-opt" data-shape="roundRect" type="button">
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="3" y="4.5" width="14" height="11" rx="3" stroke="currentColor" stroke-width="1.5"/></svg>
+                    <span>圆角矩形</span>
+                  </button>
+                  <button class="shape-opt" data-shape="rect" type="button">
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="3" y="4.5" width="14" height="11" stroke="currentColor" stroke-width="1.5"/></svg>
+                    <span>矩形</span>
+                  </button>
+                  <button class="shape-opt" data-shape="ellipse" type="button">
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="1.5"/></svg>
+                    <span>圆形</span>
+                  </button>
+                  <button class="shape-opt" data-shape="triangle" type="button">
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M10 3.5L17 16H3L10 3.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+                    <span>三角形</span>
+                  </button>
+                  <button class="shape-opt" data-shape="rightArrow" type="button">
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M3 8H11.5V4.5L17 10L11.5 15.5V12H3V8Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+                    <span>箭头</span>
+                  </button>
+                  <button class="shape-opt" data-shape="line" type="button">
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M3.5 15.5L16.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+                    <span>分割线</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Image Picker Popover -->
+              <div class="pill-popover pill-popover-wide" id="popover-image" hidden role="menu" aria-label="插入图片">
+                <div class="pill-pop-head">
+                  <span class="pill-pop-title">插入图片</span>
+                  <button class="mini-btn" id="btn-insert-blank-img" type="button">＋ 空白占位图</button>
+                </div>
+                <div class="media-gallery-grid" id="media-gallery-grid"></div>
+              </div>
+
+              <!-- Table Picker Popover -->
+              <div class="pill-popover" id="popover-table" hidden role="menu" aria-label="插入表格">
+                <div class="pill-pop-title">插入原生表格</div>
+                <div class="pill-menu-list">
+                  <button class="pill-menu-item" data-table="3x3" type="button">
+                    <strong>3 × 3 精简数据表</strong>
+                    <small>带主题色表头与轻分割线</small>
+                  </button>
+                  <button class="pill-menu-item" data-table="4x4" type="button">
+                    <strong>4 × 4 方案对比表</strong>
+                    <small>含斑马纹底色，适合特性对比</small>
+                  </button>
+                  <button class="pill-menu-item" data-table="threeLine" type="button">
+                    <strong>3 × 4 学术 / 咨询三线表</strong>
+                    <small>无竖线极简排版</small>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Theme Palette Switcher Popover (20 Curated WCAG AA Themes with Category Tabs) -->
+              <div class="pill-popover pill-popover-themes" id="popover-theme" hidden role="menu" aria-label="主题配色">
+                <div class="pill-pop-head">
+                  <span class="pill-pop-title">主题配色</span>
+                  <span class="theme-mode-badge" id="theme-mode-badge">20 套精选</span>
+                </div>
+                <div class="theme-cat-tabs" id="theme-cat-tabs" role="tablist" aria-label="主题分类">
+                  <button class="theme-cat-btn is-active" data-cat="all" type="button">全部 20</button>
+                  <button class="theme-cat-btn" data-cat="blue" type="button">蓝色商务 7</button>
+                  <button class="theme-cat-btn" data-cat="dark" type="button">深色发布 6</button>
+                  <button class="theme-cat-btn" data-cat="editorial" type="button">极简暖调 7</button>
+                </div>
+                <div class="theme-notice" id="theme-notice" hidden></div>
+                <div class="theme-swatch-grid" id="theme-swatch-grid"></div>
+              </div>
+
+              <!-- More Tools Popover (Charts, Icons, QA, Drawer) -->
+              <div class="pill-popover pill-popover-more" id="popover-more" hidden role="menu" aria-label="更多插入与工具">
+                <div class="pill-pop-head">
+                  <span class="pill-pop-title">矢量图标（2,163 离线库）</span>
+                </div>
+                <input
+                  type="text"
+                  class="icon-search-input"
+                  id="icon-search-input"
+                  placeholder="搜索图标，如 bolt / shield / cloud / chart..."
+                />
+                <div class="icon-picker-grid" id="icon-picker-grid"></div>
+                <div class="pill-pop-divider"></div>
+                <div class="pill-pop-title">数据图表与工具</div>
+                <div class="pill-menu-list">
+                  <button class="pill-menu-item" data-chart="bar" type="button">
+                    <strong>插入柱状图 (Bar)</strong>
+                    <small>原生可编辑数据图表</small>
+                  </button>
+                  <button class="pill-menu-item" data-chart="line" type="button">
+                    <strong>插入折线趋势图 (Line)</strong>
+                    <small>多周期趋势对比</small>
+                  </button>
+                  <button class="pill-menu-item" data-chart="doughnut" type="button">
+                    <strong>插入环形占比图 (Doughnut)</strong>
+                    <small>结构份额可视化</small>
+                  </button>
+                </div>
+                <div class="pill-pop-divider"></div>
+                <div class="pill-pop-title">多图排版拼图（Lv.2 栅格）</div>
+                <div class="pill-menu-list">
+                  <button class="pill-menu-item" data-photogrid="hero-grid" type="button">
+                    <strong>1 大 2 小 Hero 拼图</strong>
+                    <small>主视觉 + 双侧细节图框</small>
+                  </button>
+                  <button class="pill-menu-item" data-photogrid="grid-2x2" type="button">
+                    <strong>2×2 均分画廊</strong>
+                    <small>四象限产品/案例展示</small>
+                  </button>
+                  <button class="pill-menu-item" data-photogrid="magazine-3col" type="button">
+                    <strong>3 列杂志画廊</strong>
+                    <small>三图并列 + 底部说明条</small>
+                  </button>
+                  <button class="pill-menu-item" data-photogrid="slant-collage" type="button">
+                    <strong>错落拼贴画廊</strong>
+                    <small>大中错层视觉节奏</small>
+                  </button>
+                </div>
+                <div class="pill-pop-divider"></div>
+                <div class="pill-pop-title">抽象产品原型（去噪线框）</div>
+                <div class="pill-menu-list">
+                  <button class="pill-menu-item" data-wireframe="saas-window" type="button">
+                    <strong>SaaS 仪表盘窗口</strong>
+                    <small>矢量浏览器顶栏 + KPI + 图表骨架</small>
+                  </button>
+                  <button class="pill-menu-item" data-wireframe="mobile-frame" type="button">
+                    <strong>移动端 App 线框</strong>
+                    <small>手机外框 + 顶栏 + 卡片流占位</small>
+                  </button>
+                </div>
+                <div class="pill-pop-divider"></div>
+                <div class="pill-pop-title">质检与源码</div>
+                <div class="pill-menu-list">
+                  <button class="pill-menu-item" id="more-open-qa" type="button">
+                    <strong>文档健康检查与版本快照</strong>
+                    <small>打开质检与版本抽屉</small>
+                  </button>
+                  <button class="pill-menu-item" id="more-open-yaml" type="button">
+                    <strong>编辑当前页 YAML / JSON 源码</strong>
+                    <small>高级源码模式</small>
+                  </button>
+                </div>
+              </div>
+
+              <!-- The 6-icon Floating Pill (Exact Kimi Visual Rhythm) -->
+              <div class="floating-pill" role="toolbar" aria-label="插入与主题工具">
+                <button class="pill-tool" id="add-text" type="button" title="插入文本框" aria-label="插入文本框">
+                  <svg width="17" height="17" viewBox="0 0 18 18" fill="none"><path d="M3.5 4.2H14.5M9 4.2V14M6.8 14H11.2" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/></svg>
+                </button>
+                <button class="pill-tool" id="pill-shape-btn" data-pop="popover-shape" type="button" title="插入形状与线条" aria-label="插入形状">
+                  <svg width="17" height="17" viewBox="0 0 18 18" fill="none"><circle cx="7" cy="7" r="3.8" stroke="currentColor" stroke-width="1.45"/><rect x="8.4" y="8.4" width="6.4" height="6.4" rx="1.4" fill="#ffffff" stroke="currentColor" stroke-width="1.45"/></svg>
+                </button>
+                <button class="pill-tool" id="pill-image-btn" data-pop="popover-image" type="button" title="插入图片" aria-label="插入图片">
+                  <svg width="17" height="17" viewBox="0 0 18 18" fill="none"><rect x="2.5" y="3.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.45"/><circle cx="6.6" cy="7.2" r="1.2" fill="currentColor"/><path d="M3.2 12.6L6.8 9.4L9.7 11.8L12.1 9.9L14.8 12.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <button class="pill-tool" id="pill-table-btn" data-pop="popover-table" type="button" title="插入表格" aria-label="插入表格">
+                  <svg width="17" height="17" viewBox="0 0 18 18" fill="none"><rect x="2.5" y="3.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.45"/><path d="M2.5 7.2H15.5M2.5 10.8H15.5M6.8 3.5V14.5M11.2 3.5V14.5" stroke="currentColor" stroke-width="1.3"/></svg>
+                </button>
+                <button class="pill-tool" id="pill-theme-btn" data-pop="popover-theme" type="button" title="一键主题配色" aria-label="一键主题配色">
+                  <svg width="17" height="17" viewBox="0 0 18 18" fill="none"><path d="M7.5 3H10.5V5.8H13.5C14.05 5.8 14.5 6.25 14.5 6.8V8.5H3.5V6.8C3.5 6.25 3.95 5.8 4.5 5.8H7.5V3Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M4.5 8.5L3.8 13.8C3.75 14.2 4.05 14.5 4.45 14.5H10.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M13.5 10.2L14.1 12L15.8 12.6L14.1 13.2L13.5 15L12.9 13.2L11.2 12.6L12.9 12L13.5 10.2Z" fill="currentColor"/></svg>
+                </button>
+                <button class="pill-tool" id="pill-more-btn" data-pop="popover-more" type="button" title="图表与更多工具" aria-label="更多工具">
+                  <svg width="17" height="17" viewBox="0 0 18 18" fill="none"><circle cx="4.5" cy="9" r="1.25" fill="currentColor"/><circle cx="9" cy="9" r="1.25" fill="currentColor"/><circle cx="13.5" cy="9" r="1.25" fill="currentColor"/></svg>
+                </button>
+              </div>
+            </div>
+            <span class="pill-handle-bar" aria-hidden="true"></span>
+          </div>
+
+          <!-- Floating Collapsible Slide-Over Right Drawer (Closed by default for Zen Canvas) -->
+          <aside class="inspector-drawer" id="inspector-drawer" aria-label="属性与版本抽屉" hidden>
+            <div class="drawer-header">
+              <nav class="drawer-seg-tabs" role="tablist">
+                <button class="tab-btn is-active" data-tab="props" type="button">属性</button>
+                <button class="tab-btn" data-tab="review" type="button">质检与版本</button>
+                <button class="tab-btn" data-tab="yaml" type="button">源码</button>
+              </nav>
+              <button class="icon-btn-flat" id="btn-close-drawer" type="button" title="收起面板 (Esc)" aria-label="关闭面板">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M4 4L12 12M12 4L4 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+
+            <!-- Props Pane -->
+            <section class="inspector-pane pane-cards is-active" id="pane-props">
+              <div id="element-inspector" hidden>
+                <div class="drawer-card">
+                  <div class="card-head">
+                    <span class="card-title-group">
+                      <svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" fill="none"><rect x="2.5" y="2.5" width="11" height="11" rx="2" stroke="currentColor" stroke-width="1.4"/><path d="M6 6H10V10H6V6Z" stroke="currentColor" stroke-width="1.3"/></svg>
+                      <strong id="el-kind-badge">元素属性</strong>
+                    </span>
+                    <div class="section-mini-actions">
+                      <button class="mini-btn" id="el-layer-up" type="button">上移</button>
+                      <button class="mini-btn" id="el-layer-down" type="button">下移</button>
+                      <button class="mini-btn danger" id="el-delete" type="button">删除</button>
+                    </div>
+                  </div>
+                  <div class="coord-grid">
+                    <label class="coord-field"><span>X</span><input type="number" id="prop-x" step="1" /></label>
+                    <label class="coord-field"><span>Y</span><input type="number" id="prop-y" step="1" /></label>
+                    <label class="coord-field"><span>W</span><input type="number" id="prop-w" step="1" min="4" /></label>
+                    <label class="coord-field"><span>H</span><input type="number" id="prop-h" step="1" min="4" /></label>
+                    <label class="coord-field"><span>°</span><input type="number" id="prop-rot" step="1" title="旋转角度" /></label>
+                    <label class="coord-field"><span>α</span><input type="number" id="prop-opacity" step="0.05" min="0" max="1" title="不透明度" /></label>
+                  </div>
+                </div>
+
+                <div class="drawer-card" id="prop-text-section" hidden>
+                  <div class="card-head">
+                    <span class="card-title-group">
+                      <svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3.2 3.8H12.8M8 3.8V12.5M6 12.5H10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                      <strong>文本与排版</strong>
+                    </span>
+                  </div>
+                  <label class="field">
+                    <span>文案内容（支持富文本 HTML）</span>
+                    <textarea id="prop-text" rows="3"></textarea>
+                  </label>
+                  <div class="grid-2">
+                    <label class="field"><span>字号 (pt)</span><input type="number" id="prop-fontsize" step="1" min="6" /></label>
+                    <label class="field">
+                      <span>对齐</span>
+                      <select id="prop-align">
+                        <option value="left">左对齐</option>
+                        <option value="center">居中</option>
+                        <option value="right">右对齐</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="grid-2">
+                    <label class="field"><span>文字颜色</span><input type="text" id="prop-color" placeholder="$text 或 #18181B" /></label>
+                    <label class="field">
+                      <span>字重</span>
+                      <select id="prop-bold">
+                        <option value="false">常规</option>
+                        <option value="true">加粗</option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="drawer-card" id="prop-fill-section" hidden>
+                  <div class="card-head">
+                    <span class="card-title-group">
+                      <svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" fill="none"><rect x="2.5" y="2.5" width="11" height="11" rx="3" stroke="currentColor" stroke-width="1.4"/></svg>
+                      <strong>填充与圆角</strong>
+                    </span>
+                  </div>
+                  <div class="grid-2">
+                    <label class="field"><span>填充色</span><input type="text" id="prop-fill" placeholder="$surface 或 #FFFFFF" /></label>
+                    <label class="field"><span>圆角 (px)</span><input type="number" id="prop-radius" step="1" min="0" /></label>
+                  </div>
+                </div>
+
+                <div class="drawer-card" id="prop-image-section" hidden>
+                  <div class="card-head">
+                    <span class="card-title-group">
+                      <svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" fill="none"><rect x="2.2" y="3" width="11.6" height="10" rx="1.8" stroke="currentColor" stroke-width="1.4"/><circle cx="6" cy="6.4" r="1.1" fill="currentColor"/></svg>
+                      <strong>图片资源</strong>
+                    </span>
+                  </div>
+                  <label class="field">
+                    <span>图片路径 / URL</span>
+                    <input type="text" id="prop-img-src" placeholder="media/hero.jpg" />
+                  </label>
+                  <label class="field">
+                    <span>填充模式</span>
+                    <select id="prop-img-fit">
+                      <option value="cover">裁切铺满 (cover)</option>
+                      <option value="contain">完整包含 (contain)</option>
+                      <option value="fill">拉伸填充 (fill)</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div class="drawer-card drawer-card-accent">
+                  <div class="card-head">
+                    <span class="card-title-group">
+                      <svg class="card-icon card-icon-brand" width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 2L9.4 6.6L14 8L9.4 9.4L8 14L6.6 9.4L2 8L6.6 6.6L8 2Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+                      <strong>圈选发给 AI 修改</strong>
+                    </span>
+                  </div>
+                  <p class="muted-note">记录选中元素位置与要求到工作区队列，并复制给 AI 精准修改。</p>
+                  <label class="field">
+                    <textarea id="ai-note-input" rows="2" placeholder="例如：把这段文案精简到 20 字以内"></textarea>
+                  </label>
+                  <button class="button button-brand button-full" id="btn-send-ai-note" type="button">
+                    记录并复制 AI 指令
+                  </button>
+                </div>
+              </div>
+
+              <div id="page-inspector">
+                <div class="drawer-card">
+                  <div class="card-head">
+                    <span class="card-title-group">
+                      <svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" fill="none"><rect x="2" y="3" width="12" height="10" rx="2" stroke="currentColor" stroke-width="1.4"/></svg>
+                      <strong>当前页面</strong>
+                    </span>
+                    <code class="file-chip" id="page-file-name">—</code>
+                  </div>
+                  <div class="meta-kv">
+                    <span>画布尺寸</span>
+                    <code id="canvas-size-label">960 × 540</code>
+                  </div>
+                  <label class="field">
+                    <span>背景底色（纯色页）</span>
+                    <input type="text" id="page-bg-color" placeholder="$bg 或 #FFFFFF" />
+                  </label>
+                </div>
+
+                <div class="drawer-card">
+                  <div class="card-head">
+                    <span class="card-title-group">
+                      <svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 4H13M3 8H11M3 12H8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+                      <strong>演讲者备注</strong>
+                    </span>
+                  </div>
+                  <label class="field">
+                    <textarea id="page-notes" rows="4" placeholder="输入本页演讲备注，导出 PPTX 时自动写入备注栏"></textarea>
+                  </label>
+                </div>
+
+                <div class="drawer-card">
+                  <div class="card-head">
+                    <span class="card-title-group">
+                      <svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M4 5.5H12M4 10.5H12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+                      <strong>页面管理</strong>
+                    </span>
+                  </div>
+                  <div class="page-ops-grid">
+                    <button class="mini-btn" id="btn-dup-slide" type="button">复制本页</button>
+                    <button class="mini-btn" id="btn-move-up" type="button">上移一页</button>
+                    <button class="mini-btn" id="btn-move-down" type="button">下移一页</button>
+                    <button class="mini-btn danger" id="btn-del-slide" type="button">删除本页</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Review & Revisions Pane -->
+            <section class="inspector-pane pane-cards" id="pane-review">
+              <div class="drawer-card">
+                <div class="card-head">
+                  <span class="card-title-group">
+                    <svg class="card-icon card-icon-brand" width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 2.2L13 4.3V7.8C13 10.9 10.9 13.2 8 14C5.1 13.2 3 10.9 3 7.8V4.3L8 2.2Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M5.7 8.1L7.3 9.7L10.5 6.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <strong>文档校验</strong>
+                  </span>
+                  <button class="pill-action-btn" id="btn-validate" type="button">校验</button>
+                </div>
+
+                <div class="qa-metrics-row" id="qa-metrics-row">
+                  <div class="qa-metric">
+                    <span class="qa-metric-val" id="qa-stat-pages">0</span>
+                    <span class="qa-metric-lbl">页数</span>
+                  </div>
+                  <div class="qa-metric">
+                    <span class="qa-metric-val" id="qa-stat-errors">—</span>
+                    <span class="qa-metric-lbl">错误</span>
+                  </div>
+                  <div class="qa-metric">
+                    <span class="qa-metric-val" id="qa-stat-warnings">—</span>
+                    <span class="qa-metric-lbl">警告</span>
+                  </div>
+                </div>
+
+                <div id="validation-summary" class="qa-status-banner">
+                  检查语法、素材与对比度
+                </div>
+                <ul class="issue-list" id="validation-issues"></ul>
+              </div>
+
+              <div class="drawer-card">
+                <div class="card-head">
+                  <span class="card-title-group">
+                    <svg class="card-icon" width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.4"/><path d="M8 5V8.2L10.2 9.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <strong>版本快照</strong>
+                    <span class="count-chip" id="rev-count-chip">0</span>
+                  </span>
+                  <span class="rev-live-pill">
+                    <span class="live-dot"></span>
+                    <span id="drawer-cur-rev">v1</span>
+                  </span>
+                </div>
+
+                <div class="inline-quick-row">
+                  <input type="text" id="snapshot-note-input" placeholder="快照备注（可选）" />
+                  <button class="pill-action-btn pill-action-subtle" id="btn-create-snapshot" type="button">存档</button>
+                </div>
+
+                <ul class="revision-list" id="revision-list"></ul>
+              </div>
+
+              <div class="drawer-card">
+                <div class="card-head">
+                  <span class="card-title-group">
+                    <svg class="card-icon card-icon-brand" width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 2L9.4 6.6L14 8L9.4 9.4L8 14L6.6 9.4L2 8L6.6 6.6L8 2Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+                    <strong>AI 修改队列</strong>
+                    <span class="count-chip" id="ai-count-chip">0</span>
+                  </span>
+                  <span class="target-scope-chip" id="ai-target-scope">整页 P1</span>
+                </div>
+
+                <div class="inline-quick-row">
+                  <input type="text" id="quick-ai-input" placeholder="输入修改建议..." />
+                  <button class="pill-action-btn" id="btn-quick-ai-add" type="button">添加</button>
+                </div>
+
+                <ul class="ai-notes-list" id="ai-notes-list"></ul>
+              </div>
+
+              <div class="drawer-footnote">
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 7V5.2A2.5 2.5 0 0 1 10.5 5.2V7" stroke="currentColor" stroke-width="1.4"/></svg>
+                <span>本地离线存储 · 不上传云端</span>
+              </div>
+            </section>
+
+            <!-- Source Pane -->
+            <section class="inspector-pane" id="pane-yaml">
+              <div class="yaml-toolbar">
+                <code id="yaml-file-label">pages/01.page</code>
+                <button class="button button-compact button-brand" id="btn-apply-yaml" type="button">应用源码</button>
+              </div>
+              <textarea class="yaml-editor" id="yaml-editor" spellcheck="false"></textarea>
+              <div class="yaml-status" id="yaml-status">实时编辑当前页 .page 源文件</div>
+            </section>
+          </aside>
+        </main>
+      </div>
+    </div>
+
+    <!-- Fullscreen Presentation Mode Overlay -->
+    <div class="present-overlay" id="present-overlay" hidden role="dialog" aria-label="幻灯片放映">
+      <div class="present-stage" id="present-stage"></div>
+      <div class="present-hud">
+        <button class="hud-btn" id="present-prev" type="button" aria-label="上一页">←</button>
+        <span class="hud-counter" id="present-counter">1 / 1</span>
+        <button class="hud-btn" id="present-next" type="button" aria-label="下一页">→</button>
+        <span class="hud-sep"></span>
+        <button class="hud-btn" id="present-exit" type="button">退出演示 (Esc)</button>
+      </div>
+    </div>
+
+    <!-- Open Project Modal -->
+    <dialog class="modal-dialog" id="open-dialog" aria-labelledby="open-dialog-title">
+      <div class="modal-shell">
+        <div class="modal-header">
+          <div>
+            <h2 id="open-dialog-title">打开本地 PPTD 项目</h2>
+            <p>支持挂载本地磁盘路径（SSE 自动热刷新 + 一键导出 PPTX）或浏览器选择文件夹</p>
+          </div>
+          <button class="icon-btn-flat" id="close-open-dialog" type="button" aria-label="关闭">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M4 4L12 12M12 4L4 12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+
+        <div class="modal-section">
+          <label class="field">
+            <span><strong>方式一（推荐）：本地项目绝对路径</strong></span>
+            <div class="input-row">
+              <input
+                type="text"
+                id="server-dir-input"
+                placeholder="/Users/.../my-deck（包含 .pptd 与 pages/）"
+              />
+              <button class="button button-brand" id="btn-open-server-dir" type="button">挂载打开</button>
+            </div>
+          </label>
+        </div>
+
+        <div class="modal-section" id="recent-section" hidden>
+          <div class="section-head"><strong>最近打开的项目</strong></div>
+          <div class="example-cards" id="recent-cards"></div>
+        </div>
+
+        <div class="modal-section" id="templates-section" hidden>
+          <div class="section-head"><strong>内置精品模板（8 套 MIT · 支持一键换肤）</strong></div>
+          <div class="example-cards" id="template-cards"></div>
+        </div>
+
+        <div class="modal-section" id="examples-section" hidden>
+          <div class="section-head"><strong>内置真实示例文稿</strong></div>
+          <div class="example-cards" id="example-cards"></div>
+        </div>
+
+        <div class="modal-section">
+          <div class="section-head"><strong>方式二：浏览器直接选择文件夹</strong></div>
+          <div class="choice-row">
+            <button class="button button-outline" id="choose-writable-folder" type="button">选择可写文件夹</button>
+            <button class="button button-quiet" id="upload-folder" type="button">只读上传文件夹</button>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
+    <input id="folder-fallback" type="file" webkitdirectory multiple hidden />
+    <div class="toast-region" id="toast-region" aria-live="polite"></div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

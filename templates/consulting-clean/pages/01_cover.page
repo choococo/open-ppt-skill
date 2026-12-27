@@ -1,0 +1,48 @@
+pageType: cover
+background:
+  type: solid
+  color: "$bg"
+elements:
+  - elementId: left-accent
+    elementType: shape
+    shapeName: rect
+    bounds: [0, 0, 12, 540]
+    fill: {type: solid, color: "$primary"}
+  - elementId: kicker
+    elementType: text
+    bounds: [72, 130, 500, 20]
+    content:
+      style: "$kicker"
+      text: "STRATEGY & PERFORMANCE REVIEW · 2026 Q3"
+  - elementId: title
+    elementType: text
+    bounds: [72, 165, 760, 110]
+    content:
+      fontSize: 42
+      color: "$text"
+      bold: true
+      lineHeight: 1.25
+      fontFamily: "微软雅黑"
+      text: |
+        <p>业务增长复盘与</p>
+        <p>下一阶段核心策略建议</p>
+  - elementId: divider
+    elementType: shape
+    shapeName: rect
+    bounds: [72, 300, 80, 4]
+    fill: {type: solid, color: "$accent"}
+  - elementId: subtitle
+    elementType: text
+    bounds: [72, 326, 680, 46]
+    content:
+      fontSize: 15
+      color: "$muted"
+      lineHeight: 1.5
+      fontFamily: "微软雅黑"
+      text: "基于真实经营数据，聚焦高毛利产品线扩张与交付效率提升"
+  - elementId: meta
+    elementType: text
+    bounds: [72, 468, 600, 22]
+    content:
+      style: "$note"
+      text: "战略分析部 · 内部汇报材料 · 2026.10"

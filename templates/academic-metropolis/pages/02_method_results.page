@@ -1,0 +1,115 @@
+pageType: content
+background:
+  type: solid
+  color: "$bg"
+elements:
+  - elementId: hdr-bar
+    elementType: shape
+    shapeName: rect
+    bounds: [0, 0, 960, 56]
+    fill: {type: solid, color: "$header"}
+  - elementId: hdr-progress
+    elementType: shape
+    shapeName: rect
+    bounds: [0, 56, 380, 3]
+    fill: {type: solid, color: "$accent"}
+  - elementId: hdr-title
+    elementType: text
+    bounds: [44, 12, 780, 34]
+    content:
+      style: "$title"
+      align: [left, middle]
+      text: "2. 核心方法与基准实验结果对比"
+  - elementId: formula-box
+    elementType: shape
+    shapeName: rect
+    bounds: [44, 82, 872, 118]
+    fill: {type: solid, color: "$surface"}
+  - elementId: formula-accent
+    elementType: shape
+    shapeName: rect
+    bounds: [44, 82, 2.5, 118]
+    fill: {type: solid, color: "$accent"}
+  - elementId: formula-lbl
+    elementType: text
+    bounds: [64, 92, 320, 22]
+    content:
+      fontSize: 12
+      color: "$header"
+      bold: true
+      fontFamily: "微软雅黑"
+      text: "定理 1（块稀疏注意力近似目标）"
+  - elementId: formula-eq
+    elementType: text
+    bounds: [64, 120, 832, 68]
+    content:
+      fontSize: 18
+      color: "$text"
+      text: '<p>\(\mathrm{Attn}_{\mathcal{S}}(Q, K, V) = \mathrm{softmax}\left(\frac{Q K^{\top} + M_{\mathcal{S}}}{\sqrt{d_k}}\right) V\)</p>'
+  - elementId: tbl-title
+    elementType: text
+    bounds: [44, 218, 460, 24]
+    content:
+      fontSize: 12.5
+      color: "$header"
+      bold: true
+      fontFamily: "微软雅黑"
+      text: "表 1  长文本基准测试集性能对比（128K 上下文）"
+  - elementId: res-tbl
+    elementType: table
+    bounds: [44, 248, 520, 224]
+    columnWidths: [0.34, 0.22, 0.22, 0.22]
+    rowHeights: [0.22, 0.195, 0.195, 0.195, 0.195]
+    style: "$threeLine"
+    rows:
+      - - {text: "方法"}
+        - {text: "准确率 (%)"}
+        - {text: "延迟 (ms)"}
+        - {text: "显存 (GB)"}
+      - - {text: "Full Attention"}
+        - {text: "89.4"}
+        - {text: "412"}
+        - {text: "64.0"}
+      - - {text: "Sliding Window"}
+        - {text: "81.2"}
+        - {text: "128"}
+        - {text: "18.5"}
+      - - {text: "StreamingLLM"}
+        - {text: "83.6"}
+        - {text: "135"}
+        - {text: "19.2"}
+      - - {text: "<strong>Ours (\\(\\alpha=0.15\\))</strong>"}
+        - {text: "<strong>89.1</strong>", color: "$accent"}
+        - {text: "<strong>114</strong>", color: "$secondary"}
+        - {text: "<strong>16.8</strong>", color: "$secondary"}
+  - elementId: take-card
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [5000]
+    bounds: [592, 248, 324, 224]
+    fill: {type: solid, color: "$surface"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: take-title
+    elementType: text
+    bounds: [612, 266, 284, 24]
+    content:
+      fontSize: 13
+      color: "$header"
+      bold: true
+      fontFamily: "微软雅黑"
+      text: "主要实验结论"
+  - elementId: take-body
+    elementType: text
+    bounds: [612, 298, 284, 158]
+    content:
+      style: "$body"
+      text: |
+        <p>1. 精度无损：相较全注意力仅差 <strong>0.3pp</strong>，显著优于局部窗口基线。</p>
+        <p style="margin-top:8px">2. 显著加速：端到端延迟降低 <span style="color:$secondary; font-weight:700;">3.6×</span>，显存占用下降 73.8%。</p>
+        <p style="margin-top:8px">3. 误差收敛：满足 \(\epsilon \le \mathcal{O}(1/\sqrt{B})\) 理论界。</p>
+  - elementId: foot
+    elementType: text
+    bounds: [44, 502, 872, 20]
+    content:
+      style: "$note"
+      text: "Metropolis Academic Style · 第 2 / 2 页"

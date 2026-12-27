@@ -1,0 +1,353 @@
+"""Unified pure-Python CLI for LocalDeck (init | serve | validate | export | import-pptx | images)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import webbrowser
+from pathlib import Path
+from typing import Any
+
+from localdeck.engine import ppd2pptx, pptx2pptd, validate_pptd
+from localdeck.server import create_studio_server
+from localdeck.workspace import find_manifest_in_dir, get_templates_dir
+
+
+def _resolve_manifest(src: str | Path) -> Path:
+    p = Path(src).expanduser().resolve()
+    if p.is_file() and p.suffix.lower() == ".pptd":
+        return p
+    if p.is_dir():
+        rel = find_manifest_in_dir(p)
+        if rel:
+            return (p / rel).resolve()
+    raise FileNotFoundError(f"No .pptd manifest found at: {src}")
+
+
+def _cmd_init(args: argparse.Namespace) -> int:
+    tpl_root = get_templates_dir()
+    if args.list_templates or not args.template:
+        items = []
+        if tpl_root.is_dir():
+            for entry in sorted(tpl_root.iterdir(), key=lambda x: x.name):
+                if entry.is_dir() and find_manifest_in_dir(entry):
+                    items.append(entry.name)
+        if args.as_json:
+            print(json.dumps({"templates": items}, ensure_ascii=False, indent=2))
+        else:
+            print("Available templates:")
+            for name in items:
+                print(f"  - {name}")
+        return 0
+
+    src_dir = tpl_root / args.template
+    if not src_dir.is_dir():
+        print(f"Error: template not found: {args.template}", file=sys.stderr)
+        return 2
+    if not args.output:
+        print("Error: --output is required when initializing a template", file=sys.stderr)
+        return 2
+
+    out_dir = Path(args.output).expanduser().resolve()
+    if out_dir.exists() and any(out_dir.iterdir()):
+        if not args.force:
+            print(f"Error: output directory is not empty (use --force to overwrite): {out_dir}", file=sys.stderr)
+            return 2
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(src_dir, out_dir, dirs_exist_ok=True)
+
+    manifest_rel = find_manifest_in_dir(out_dir)
+    manifest_path = (out_dir / manifest_rel) if manifest_rel else None
+    if manifest_path and args.title:
+        text = manifest_path.read_text(encoding="utf-8")
+        if re.search(r"^\s*title\s*:", text, re.M):
+            text = re.sub(r"^(\s*title\s*:\s*).*$", rf'\1"{args.title}"', text, count=1, flags=re.M)
+        else:
+            text = f'title: "{args.title}"\n' + text
+        manifest_path.write_text(text, encoding="utf-8")
+
+    result = {
+        "ok": True,
+        "template": args.template,
+        "output": str(out_dir),
+        "manifest": str(manifest_path) if manifest_path else None,
+    }
+    if args.as_json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        print(f"Initialized '{args.template}' -> {out_dir}")
+    return 0
+
+
+def _cmd_serve(args: argparse.Namespace) -> int:
+    server = create_studio_server(
+        host=args.host,
+        port=args.port,
+        workspace_dir=args.dir,
+    )
+    actual_host, actual_port = server.server_address[:2]
+    url = f"http://{actual_host}:{actual_port}/"
+    print(f"LocalDeck Studio (pure Python) running at {url}")
+    if args.dir:
+        print(f"Workspace: {Path(args.dir).expanduser().resolve()}")
+    print("Press Ctrl+C to stop.")
+    if args.open:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopping LocalDeck Studio...")
+    finally:
+        server.server_close()
+    return 0
+
+
+def _cmd_validate(args: argparse.Namespace) -> int:
+    manifest = _resolve_manifest(args.src)
+    report = validate_pptd.validate(manifest)
+    if args.as_json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        status = "PASS" if report["ok"] else "FAIL"
+        print(
+            f"[{status}] {report['manifest']} | pages={report['pagesChecked']} "
+            f"errors={report['errors']} warnings={report['warnings']}"
+        )
+        for issue in report["issues"]:
+            print(f"  - [{issue['level'].upper()}] {issue['location']} ({issue['code']}): {issue['message']}")
+        if args.design and report.get("designAudit"):
+            da = report["designAudit"]
+            print(
+                f"Lv.1 Design Score: {da['score']}/100 | "
+                f"avgWhitespace={da['avgWhitespace'] * 100:.1f}% | "
+                f"boxedCardPages={da['boxedCardPageRatio'] * 100:.0f}%"
+            )
+            for s in da.get("suggestions") or []:
+                print(f"  * [{s['code']}] {s['location']}: {s['message']}")
+    return 0 if report["ok"] else 1
+
+
+def _cmd_export(args: argparse.Namespace) -> int:
+    manifest = _resolve_manifest(args.src)
+    out_path = Path(args.output).expanduser().resolve() if args.output else manifest.with_suffix(".pptx")
+    if out_path.exists() and not args.force:
+        print(f"Error: output already exists (use --force to overwrite): {out_path}", file=sys.stderr)
+        return 2
+
+    validation: dict[str, Any] | None = None
+    if not args.no_validate:
+        validation = validate_pptd.validate(manifest)
+        if not validation["ok"] and not args.force:
+            if args.as_json:
+                print(json.dumps({"ok": False, "validation": validation}, ensure_ascii=False, indent=2))
+            else:
+                print(f"Validation failed with {validation['errors']} error(s); aborting export.", file=sys.stderr)
+            return 1
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    ppd2pptx.build(
+        str(manifest),
+        str(out_path),
+        transition=args.transition,
+        offline=args.offline,
+    )
+    summary = {
+        "ok": True,
+        "manifest": str(manifest),
+        "output": str(out_path),
+        "sizeBytes": out_path.stat().st_size if out_path.is_file() else 0,
+        "transition": args.transition,
+        "validation": validation,
+    }
+    if args.as_json:
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+    else:
+        print(f"Exported {out_path} ({summary['sizeBytes']:,} bytes, transition={args.transition})")
+    return 0
+
+
+def _cmd_import_pptx(args: argparse.Namespace) -> int:
+    src = Path(args.src).expanduser().resolve()
+    if not src.is_file():
+        print(f"Error: PPTX file not found: {src}", file=sys.stderr)
+        return 2
+    out_dir = Path(args.output).expanduser().resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pptx2pptd.convert_pptx_to_pptd(str(src), str(out_dir))
+    print(f"Imported {src} -> {out_dir}")
+    return 0
+
+
+def _find_soffice() -> str | None:
+    for cand in ("soffice", "libreoffice", "/Applications/LibreOffice.app/Contents/MacOS/soffice"):
+        found = shutil.which(cand) if not cand.startswith("/") else (cand if Path(cand).is_file() else None)
+        if found:
+            return found
+    return None
+
+
+def _render_pdf_to_pngs(pdf_path: Path, pages_dir: Path, dpi: int) -> list[Path]:
+    pages_dir.mkdir(parents=True, exist_ok=True)
+    pdftoppm = shutil.which("pdftoppm")
+    if pdftoppm:
+        prefix = pages_dir / "slide"
+        subprocess.run(
+            [pdftoppm, "-png", "-r", str(dpi), str(pdf_path), str(prefix)],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+        )
+        return sorted(pages_dir.glob("slide-*.png"))
+
+    try:
+        import pypdfium2 as pdfium  # type: ignore[import-not-found]
+    except ImportError as exc:
+        raise RuntimeError("Neither pdftoppm nor pypdfium2 is available to rasterize PDF pages") from exc
+
+    doc = pdfium.PdfDocument(str(pdf_path))
+    scale = dpi / 72.0
+    out_files: list[Path] = []
+    for idx in range(len(doc)):
+        page = doc[idx]
+        bitmap = page.render(scale=scale)
+        img = bitmap.to_pil()
+        fp = pages_dir / f"slide-{idx + 1:02d}.png"
+        img.save(fp)
+        out_files.append(fp)
+    return out_files
+
+
+def _stitch_overview(png_files: list[Path], out_path: Path) -> None:
+    from PIL import Image
+
+    if not png_files:
+        return
+    cols = 3 if len(png_files) >= 3 else len(png_files)
+    rows = math.ceil(len(png_files) / cols)
+    thumb_w, thumb_h = 640, 360
+    pad = 16
+    sheet = Image.new("RGB", (cols * thumb_w + (cols + 1) * pad, rows * thumb_h + (rows + 1) * pad), (244, 246, 250))
+    for i, fp in enumerate(png_files):
+        with Image.open(fp) as im:
+            im = im.convert("RGB")
+            im.thumbnail((thumb_w, thumb_h), Image.Resampling.LANCZOS)
+            r, c = divmod(i, cols)
+            x = pad + c * (thumb_w + pad) + (thumb_w - im.width) // 2
+            y = pad + r * (thumb_h + pad) + (thumb_h - im.height) // 2
+            sheet.paste(im, (x, y))
+    sheet.save(out_path, format="JPEG", quality=88)
+
+
+def _cmd_images(args: argparse.Namespace) -> int:
+    soffice = _find_soffice()
+    if not soffice:
+        print("Error: LibreOffice (soffice) is required for `localdeck images`.", file=sys.stderr)
+        return 2
+    manifest = _resolve_manifest(args.src)
+    out_dir = Path(args.output).expanduser().resolve()
+    if out_dir.exists() and any(out_dir.iterdir()):
+        if not args.force:
+            print(f"Error: output directory not empty (use --force): {out_dir}", file=sys.stderr)
+            return 2
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pages_dir = out_dir / "pages"
+
+    with tempfile.TemporaryDirectory(prefix="localdeck_img_") as tmp:
+        tmp_path = Path(tmp)
+        tmp_pptx = tmp_path / f"{manifest.stem}.pptx"
+        ppd2pptx.build(str(manifest), str(tmp_pptx), transition="none")
+        subprocess.run(
+            [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(tmp_path), str(tmp_pptx)],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+        )
+        pdf_path = tmp_path / f"{manifest.stem}.pdf"
+        pngs = _render_pdf_to_pngs(pdf_path, pages_dir, args.dpi)
+        overview_path = out_dir / "overview.jpg"
+        _stitch_overview(pngs, overview_path)
+
+    payload = {
+        "ok": True,
+        "pages": [str(p) for p in pngs],
+        "overview": str(overview_path),
+        "count": len(pngs),
+    }
+    if args.as_json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(f"Rendered {len(pngs)} slide(s) -> {overview_path}")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="localdeck",
+        description="Pure-local PPTD v2 Studio, Lv.1 Design Linter, and deterministic PPTX engine.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_init = sub.add_parser("init", help="Scaffold a new PPTD deck from one of the 8 MIT templates")
+    p_init.add_argument("-t", "--template", help="Template ID (e.g. consulting-clean, dark-keynote)")
+    p_init.add_argument("-o", "--output", help="Destination directory for the new PPTD project")
+    p_init.add_argument("--title", help="Override deck title in manifest")
+    p_init.add_argument("--list-templates", action="store_true", help="List available starter templates")
+    p_init.add_argument("--force", action="store_true", help="Overwrite non-empty output directory")
+    p_init.add_argument("--json", action="store_true", dest="as_json", help="Output JSON")
+    p_init.set_defaults(func=_cmd_init)
+
+    p_serve = sub.add_parser("serve", help="Start the pure-Python LocalDeck Studio web server")
+    p_serve.add_argument("--dir", help="PPTD project directory to open on startup")
+    p_serve.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
+    p_serve.add_argument("--port", type=int, default=55173, help="Bind port (default: 55173)")
+    p_serve.add_argument("--open", action="store_true", help="Open Studio in default browser")
+    p_serve.set_defaults(func=_cmd_serve)
+
+    p_val = sub.add_parser("validate", help="Run static schema, WCAG contrast, and Lv.1 design linter")
+    p_val.add_argument("src", help="PPTD project directory or .pptd manifest path")
+    p_val.add_argument("--design", action="store_true", help="Show Lv.1 design audit score & suggestions")
+    p_val.add_argument("--json", action="store_true", dest="as_json", help="Output JSON report")
+    p_val.set_defaults(func=_cmd_validate)
+
+    p_exp = sub.add_parser("export", help="Convert a PPTD v2 project into native editable PPTX")
+    p_exp.add_argument("src", help="PPTD project directory or .pptd manifest path")
+    p_exp.add_argument("-o", "--output", help="Output .pptx path")
+    p_exp.add_argument("--transition", choices=("fade", "morph", "none"), default="fade")
+    p_exp.add_argument("--offline", action="store_true", help="Disable remote HTTP(S) image downloads (SSRF safe)")
+    p_exp.add_argument("--no-validate", action="store_true", help="Skip pre-export validation")
+    p_exp.add_argument("--force", action="store_true", help="Overwrite existing .pptx or export despite warnings")
+    p_exp.add_argument("--json", action="store_true", dest="as_json", help="Output JSON summary")
+    p_exp.set_defaults(func=_cmd_export)
+
+    p_imp = sub.add_parser("import-pptx", help="Reverse-convert an existing .pptx into editable PPTD v2")
+    p_imp.add_argument("src", help="Source .pptx file path")
+    p_imp.add_argument("-o", "--output", required=True, help="Output PPTD project directory")
+    p_imp.set_defaults(func=_cmd_import_pptx)
+
+    p_img = sub.add_parser("images", help="Render PPTD slides to PNGs and stitched overview.jpg via LibreOffice")
+    p_img.add_argument("src", help="PPTD project directory or .pptd manifest path")
+    p_img.add_argument("-o", "--output", required=True, help="Output image directory")
+    p_img.add_argument("--dpi", type=int, default=150, help="Raster DPI (default: 150)")
+    p_img.add_argument("--force", action="store_true", help="Overwrite non-empty output directory")
+    p_img.add_argument("--json", action="store_true", dest="as_json", help="Output JSON summary")
+    p_img.set_defaults(func=_cmd_images)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

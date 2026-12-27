@@ -1,0 +1,2882 @@
+import {
+  assertWritableChangePath,
+  basename,
+  dirname,
+  extractPagePaths,
+  joinDeckPath,
+  normalizeRelativePath,
+  titleFromManifest,
+} from "./lib.js";
+import { dumpYaml, parseYaml } from "./yaml-lite.js";
+import {
+  getRegisteredIcon,
+  getRegisteredSvgText,
+  registerIcons,
+  registerSvgText,
+  renderSlideToElement,
+  unwrapElement,
+} from "./renderer.js";
+
+const SNAP_THRESHOLD = 6;
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+const state = {
+  mode: "demo", // "workspace" | "fs-writable" | "fs-readonly" | "demo"
+  engineAvailable: false,
+  workspaceRoot: null,
+  lastWorkspace: null, // { dir, title }
+  manifestPath: "demo.pptd",
+  manifestText: "",
+  manifestObj: null,
+  pages: [], // [{ path, content, isJson, obj, dirty }]
+  mediaFiles: [],
+  currentIndex: 0,
+  selectedElIndex: null,
+  zoom: "fit",
+  actualScale: 1,
+  transition: "fade",
+  railOpen: true,
+  drawerOpen: false,
+  presenting: false,
+  revision: 1,
+  revisions: [],
+  aiNotes: [],
+  dirty: false,
+  undoStack: [],
+  redoStack: [],
+  fsRootHandle: null,
+  fsBaseDir: "",
+  fsMediaUrls: new Map(),
+  sse: null,
+};
+
+const dom = {
+  workspaceBody: document.getElementById("workspace-body"),
+  openFolder: document.getElementById("open-folder"),
+  openDemo: document.getElementById("open-demo"),
+  reloadDeck: document.getElementById("reload-deck"),
+  docTitle: document.getElementById("document-title"),
+  docPath: document.getElementById("document-path"),
+  revBadge: document.getElementById("rev-badge"),
+  connStatus: document.getElementById("connection-status"),
+  connLabel: document.getElementById("connection-label"),
+  btnSave: document.getElementById("btn-save"),
+  btnPresent: document.getElementById("btn-present"),
+  btnExportMenu: document.getElementById("btn-export-menu"),
+  exportPopover: document.getElementById("export-popover"),
+  btnExport: document.getElementById("btn-export"),
+  btnToggleDrawer: document.getElementById("btn-toggle-drawer"),
+  btnCloseDrawer: document.getElementById("btn-close-drawer"),
+  inspectorDrawer: document.getElementById("inspector-drawer"),
+  // Subbar
+  btnToggleRail: document.getElementById("btn-toggle-rail"),
+  pageCounter: document.getElementById("page-counter"),
+  btnUndo: document.getElementById("btn-undo"),
+  btnRedo: document.getElementById("btn-redo"),
+  btnZoomOut: document.getElementById("btn-zoom-out"),
+  btnZoomFit: document.getElementById("btn-zoom-fit"),
+  btnZoomIn: document.getElementById("btn-zoom-in"),
+  // Contextual Quick Format Bar
+  qfBar: document.getElementById("quick-format-bar"),
+  qfTag: document.getElementById("qf-tag"),
+  qfTextControls: document.getElementById("qf-text-controls"),
+  qfFontDec: document.getElementById("qf-font-dec"),
+  qfFontVal: document.getElementById("qf-font-val"),
+  qfFontInc: document.getElementById("qf-font-inc"),
+  qfBold: document.getElementById("qf-bold"),
+  qfLayerUp: document.getElementById("qf-layer-up"),
+  qfLayerDown: document.getElementById("qf-layer-down"),
+  qfAiBtn: document.getElementById("qf-ai-btn"),
+  qfMoreBtn: document.getElementById("qf-more-btn"),
+  qfDelete: document.getElementById("qf-delete"),
+  // Rail & Stage
+  slidesList: document.getElementById("slides-list"),
+  btnAddSlide: document.getElementById("btn-add-slide"),
+  btnDupSlide: document.getElementById("btn-dup-slide"),
+  btnMoveUp: document.getElementById("btn-move-up"),
+  btnMoveDown: document.getElementById("btn-move-down"),
+  btnDelSlide: document.getElementById("btn-del-slide"),
+  stageViewport: document.getElementById("stage-viewport"),
+  canvasWrapper: document.getElementById("canvas-wrapper"),
+  canvasHost: document.getElementById("canvas-host"),
+  snapLayer: document.getElementById("snap-layer"),
+  selectionOverlay: document.getElementById("selection-overlay"),
+  // Floating Pill & Popovers
+  addText: document.getElementById("add-text"),
+  mediaGalleryGrid: document.getElementById("media-gallery-grid"),
+  btnInsertBlankImg: document.getElementById("btn-insert-blank-img"),
+  themeSwatchGrid: document.getElementById("theme-swatch-grid"),
+  moreOpenQa: document.getElementById("more-open-qa"),
+  moreOpenYaml: document.getElementById("more-open-yaml"),
+  iconSearchInput: document.getElementById("icon-search-input"),
+  iconPickerGrid: document.getElementById("icon-picker-grid"),
+  // Inspector Drawer Fields
+  elementInspector: document.getElementById("element-inspector"),
+  pageInspector: document.getElementById("page-inspector"),
+  elKindBadge: document.getElementById("el-kind-badge"),
+  elLayerUp: document.getElementById("el-layer-up"),
+  elLayerDown: document.getElementById("el-layer-down"),
+  elDelete: document.getElementById("el-delete"),
+  propX: document.getElementById("prop-x"),
+  propY: document.getElementById("prop-y"),
+  propW: document.getElementById("prop-w"),
+  propH: document.getElementById("prop-h"),
+  propRot: document.getElementById("prop-rot"),
+  propOpacity: document.getElementById("prop-opacity"),
+  propTextSection: document.getElementById("prop-text-section"),
+  propText: document.getElementById("prop-text"),
+  propFontsize: document.getElementById("prop-fontsize"),
+  propAlign: document.getElementById("prop-align"),
+  propColor: document.getElementById("prop-color"),
+  propBold: document.getElementById("prop-bold"),
+  propFillSection: document.getElementById("prop-fill-section"),
+  propFill: document.getElementById("prop-fill"),
+  propRadius: document.getElementById("prop-radius"),
+  propImageSection: document.getElementById("prop-image-section"),
+  propImgSrc: document.getElementById("prop-img-src"),
+  propImgFit: document.getElementById("prop-img-fit"),
+  aiNoteInput: document.getElementById("ai-note-input"),
+  btnSendAiNote: document.getElementById("btn-send-ai-note"),
+  pageFileName: document.getElementById("page-file-name"),
+  canvasSizeLabel: document.getElementById("canvas-size-label"),
+  pageBgColor: document.getElementById("page-bg-color"),
+  pageNotes: document.getElementById("page-notes"),
+  btnValidate: document.getElementById("btn-validate"),
+  qaStatPages: document.getElementById("qa-stat-pages"),
+  qaStatErrors: document.getElementById("qa-stat-errors"),
+  qaStatWarnings: document.getElementById("qa-stat-warnings"),
+  validationSummary: document.getElementById("validation-summary"),
+  validationIssues: document.getElementById("validation-issues"),
+  btnCreateSnapshot: document.getElementById("btn-create-snapshot"),
+  snapshotNoteInput: document.getElementById("snapshot-note-input"),
+  revCountChip: document.getElementById("rev-count-chip"),
+  drawerCurRev: document.getElementById("drawer-cur-rev"),
+  aiCountChip: document.getElementById("ai-count-chip"),
+  aiTargetScope: document.getElementById("ai-target-scope"),
+  quickAiInput: document.getElementById("quick-ai-input"),
+  btnQuickAiAdd: document.getElementById("btn-quick-ai-add"),
+  revisionList: document.getElementById("revision-list"),
+  aiNotesList: document.getElementById("ai-notes-list"),
+  yamlFileLabel: document.getElementById("yaml-file-label"),
+  yamlEditor: document.getElementById("yaml-editor"),
+  yamlStatus: document.getElementById("yaml-status"),
+  btnApplyYaml: document.getElementById("btn-apply-yaml"),
+  // Presentation Mode
+  presentOverlay: document.getElementById("present-overlay"),
+  presentStage: document.getElementById("present-stage"),
+  presentPrev: document.getElementById("present-prev"),
+  presentNext: document.getElementById("present-next"),
+  presentCounter: document.getElementById("present-counter"),
+  presentExit: document.getElementById("present-exit"),
+  // Dialog
+  openDialog: document.getElementById("open-dialog"),
+  closeOpenDialog: document.getElementById("close-open-dialog"),
+  serverDirInput: document.getElementById("server-dir-input"),
+  btnOpenServerDir: document.getElementById("btn-open-server-dir"),
+  recentSection: document.getElementById("recent-section"),
+  recentCards: document.getElementById("recent-cards"),
+  templatesSection: document.getElementById("templates-section"),
+  templateCards: document.getElementById("template-cards"),
+  examplesSection: document.getElementById("examples-section"),
+  exampleCards: document.getElementById("example-cards"),
+  chooseWritableFolder: document.getElementById("choose-writable-folder"),
+  uploadFolder: document.getElementById("upload-folder"),
+  folderFallback: document.getElementById("folder-fallback"),
+  toastRegion: document.getElementById("toast-region"),
+};
+
+let toastTimer = null;
+function toast(message, tone = "info") {
+  if (toastTimer) {
+    clearTimeout(toastTimer);
+    toastTimer = null;
+  }
+  dom.toastRegion.innerHTML = "";
+  const el = document.createElement("div");
+  el.className = `toast tone-${tone}`;
+  el.textContent = message;
+  dom.toastRegion.appendChild(el);
+  const duration = tone === "error" ? 3400 : 1800;
+  toastTimer = setTimeout(() => {
+    el.classList.add("is-leaving");
+    setTimeout(() => el.remove(), 160);
+  }, duration);
+}
+
+function setStatus(kind, label) {
+  dom.connStatus.className = `status-pill status-${kind}`;
+  dom.connLabel.textContent = label;
+}
+
+function setDrawerOpen(open, tabName) {
+  state.drawerOpen = Boolean(open);
+  dom.inspectorDrawer.hidden = !state.drawerOpen;
+  dom.inspectorDrawer.parentElement?.classList.toggle("drawer-open", state.drawerOpen);
+  dom.btnToggleDrawer.classList.toggle("is-active", state.drawerOpen);
+  dom.btnToggleDrawer.setAttribute("aria-expanded", String(state.drawerOpen));
+  if (tabName) activateTab(tabName);
+  setTimeout(() => {
+    if (state.zoom === "fit") renderCurrentSlide();
+  }, 190);
+}
+
+function activateTab(tab) {
+  for (const b of document.querySelectorAll(".tab-btn")) {
+    b.classList.toggle("is-active", b.dataset.tab === tab);
+  }
+  for (const p of document.querySelectorAll(".inspector-pane")) {
+    p.classList.toggle("is-active", p.id === `pane-${tab}`);
+  }
+}
+
+function setRailOpen(open) {
+  state.railOpen = Boolean(open);
+  dom.workspaceBody.classList.toggle("rail-collapsed", !state.railOpen);
+  dom.btnToggleRail.classList.toggle("is-active", state.railOpen);
+  dom.btnToggleRail.setAttribute("aria-pressed", String(state.railOpen));
+  setTimeout(() => {
+    if (state.zoom === "fit") renderCurrentSlide();
+  }, 200);
+}
+
+function getSlideSize() {
+  const s = state.manifestObj?.size;
+  if (Array.isArray(s) && s.length === 2) return [Number(s[0]) || 960, Number(s[1]) || 540];
+  return [960, 540];
+}
+
+function currentPage() {
+  return state.pages[state.currentIndex] || null;
+}
+
+function resolveAssetUrl(src) {
+  if (!src) return "";
+  const str = String(src).trim();
+  if (/^(?:https?:|data:|blob:)/i.test(str)) return str;
+  const clean = str.replace(/^\.\//, "").replace(/^\/+/, "");
+  if (state.mode === "workspace") {
+    return `/api/workspace/media/${encodeURI(clean)}`;
+  }
+  return state.fsMediaUrls.get(clean) || state.fsMediaUrls.get(basename(clean)) || "";
+}
+
+function markDirty() {
+  state.dirty = true;
+  const page = currentPage();
+  if (page) page.dirty = true;
+  const canSave = state.mode === "workspace" || state.mode === "fs-writable";
+  dom.btnSave.disabled = !canSave;
+  dom.btnSave.textContent = "保存";
+  dom.btnSave.classList.toggle("is-dirty", canSave);
+  setStatus("dirty", "未保存");
+}
+
+function pushUndoSnapshot() {
+  const page = currentPage();
+  if (!page) return;
+  state.undoStack.push({
+    pageIndex: state.currentIndex,
+    content: page.content,
+  });
+  if (state.undoStack.length > 50) state.undoStack.shift();
+  state.redoStack = [];
+  updateUndoButtons();
+}
+
+function updateUndoButtons() {
+  dom.btnUndo.disabled = state.undoStack.length === 0;
+  dom.btnRedo.disabled = state.redoStack.length === 0;
+}
+
+function syncCurrentPageYamlFromObj() {
+  const page = currentPage();
+  if (!page) return;
+  page.content = page.isJson
+    ? JSON.stringify(page.obj, null, 2) + "\n"
+    : dumpYaml(page.obj) + "\n";
+  dom.yamlEditor.value = page.content;
+}
+
+function buildDemoDeck() {
+  const manifestContent = `version: v2
+title: "LocalDeck Studio 纯本地演示"
+size: [960, 540]
+theme:
+  colors:
+    bg: "#FFFFFF"
+    surface: "#F8FAFC"
+    border: "#E2E8F0"
+    text: "#0F172A"
+    muted: "#64748B"
+    primary: "#5B5CE6"
+    accent: "#0EA5E9"
+pages:
+  - pages/01.page
+  - pages/02.page
+`;
+  const page1 = `pageType: cover
+background:
+  type: solid
+  color: $bg
+notes: "欢迎使用 LocalDeck Studio：100% 本地运行，无需 Kimi 网页依赖。"
+elements:
+  - elementId: e0
+    elementType: text
+    bounds: [56, 76, 360, 24]
+    content:
+      text: "PURE LOCAL PPTD v2 STUDIO"
+      fontSize: 11
+      bold: true
+      color: $primary
+  - elementId: e1
+    elementType: text
+    bounds: [56, 114, 620, 118]
+    content:
+      text: "零外部依赖的本地 PPTD 预览与编辑工作台"
+      fontSize: 38
+      bold: true
+      color: $text
+  - elementId: e2
+    elementType: text
+    bounds: [56, 248, 560, 56]
+    content:
+      text: "AI 对话生成 PPTD → 本地画布微调与快照 → 确认后一键导出原生可编辑 PPTX"
+      fontSize: 15
+      color: $muted
+  - elementId: e3
+    elementType: shape
+    shapeName: rect
+    bounds: [56, 326, 72, 4]
+    fill:
+      type: solid
+      color: $primary
+`;
+  const page2 = `pageType: content
+background:
+  type: solid
+  color: $bg
+notes: "本页展示 60/40 左图右洞察咨询页蓝图。"
+elements:
+  - elementId: e0
+    elementType: text
+    bounds: [48, 42, 864, 42]
+    content:
+      text: "纯本地引擎将导出耗时缩短 82%，并彻底消除网络与登录态故障"
+      fontSize: 22
+      bold: true
+      color: $text
+  - elementId: e1
+    elementType: line
+    bounds: [48, 94, 864, 2]
+    stroke:
+      color: $border
+      width: 1
+  - elementId: e2
+    elementType: chart
+    bounds: [48, 122, 512, 340]
+    title: "单次 24 页文稿导出耗时对比（秒，越低越好）"
+    data:
+      cols: ["方案", "耗时(秒)"]
+      rows:
+        - ["旧版逆向浏览器", 14.8]
+        - ["本地 ppd2pptx", 1.9]
+    series:
+      - type: bar
+        encode: { x: "方案", y: "耗时(秒)" }
+        fill: "$primary"
+  - elementId: e3
+    elementType: text
+    bounds: [592, 124, 320, 86]
+    content:
+      text: "<p><span style='font-size:40px;font-weight:700;color:$primary'>99.86%</span></p><p>24 页真实工程像素一致率（MAE 0.36/255）</p>"
+      fontSize: 12.5
+      color: $muted
+`;
+  return {
+    mode: "demo",
+    root: null,
+    title: "LocalDeck Studio 纯本地演示",
+    manifestPath: "demo.pptd",
+    manifestContent,
+    revision: 1,
+    revisions: [],
+    aiNotes: [],
+    pages: [
+      { path: "pages/01.page", content: page1 },
+      { path: "pages/02.page", content: page2 },
+    ],
+  };
+}
+
+function loadDeckIntoState(deck, mode) {
+  state.mode = mode;
+  state.workspaceRoot = deck.root || null;
+  state.manifestPath = deck.manifestPath || "deck.pptd";
+  state.manifestText = deck.manifestContent || "";
+  state.manifestObj = parseYaml(state.manifestText) || { version: "v2", size: [960, 540], pages: [] };
+  state.revision = deck.revision || 1;
+  state.revisions = deck.revisions || [];
+  state.aiNotes = deck.aiNotes || [];
+  state.mediaFiles = deck.mediaFiles || [];
+  state.pages = (deck.pages || []).map((p) => ({
+    path: p.path,
+    content: p.content,
+    isJson: String(p.content || "").trimStart().startsWith("{"),
+    obj: parseYaml(p.content) || { elements: [] },
+    dirty: false,
+  }));
+  state.currentIndex = Math.min(state.currentIndex, Math.max(0, state.pages.length - 1));
+  state.selectedElIndex = null;
+  state.dirty = false;
+  state.undoStack = [];
+  state.redoStack = [];
+
+  dom.docTitle.textContent = deck.title || titleFromManifest(state.manifestText, "未命名文稿");
+  dom.docPath.textContent =
+    mode === "workspace"
+      ? `${deck.name}/${deck.manifestPath}`
+      : mode === "demo"
+        ? "demo.pptd · 内置演示"
+        : `${deck.name || "本地文件夹"} (${mode === "fs-writable" ? "可写" : "只读"})`;
+  dom.revBadge.textContent = `v${state.revision}`;
+  if (dom.drawerCurRev) dom.drawerCurRev.textContent = `v${state.revision}`;
+  if (dom.qaStatPages) dom.qaStatPages.textContent = String(state.pages.length);
+  if (dom.qaStatErrors) {
+    dom.qaStatErrors.textContent = "—";
+    dom.qaStatErrors.className = "qa-metric-val";
+  }
+  if (dom.qaStatWarnings) {
+    dom.qaStatWarnings.textContent = "—";
+    dom.qaStatWarnings.className = "qa-metric-val";
+  }
+  if (dom.validationSummary) {
+    dom.validationSummary.className = "qa-status-banner";
+    dom.validationSummary.textContent = "检查语法、素材与对比度";
+  }
+  dom.btnSave.disabled = true;
+  dom.btnSave.textContent = mode === "workspace" || mode === "fs-writable" ? "已保存" : "只读";
+  dom.btnSave.classList.remove("is-dirty");
+  dom.btnExportMenu.disabled = mode !== "workspace" || !state.engineAvailable;
+  dom.btnValidate.disabled = mode !== "workspace" || !state.engineAvailable;
+  dom.btnCreateSnapshot.disabled = mode !== "workspace";
+
+  setStatus("ready", mode === "workspace" ? "已连接" : "离线模式");
+  if (mode === "workspace" && deck.root) {
+    state.lastWorkspace = { dir: deck.root, title: deck.title || deck.name };
+    rememberRecentWorkspace(deck.root, deck.title || deck.name);
+  }
+  updateDemoToggleButton();
+  updateUndoButtons();
+  renderAll();
+  ensureIconsLoadedForDeck();
+}
+
+const pendingIconNames = new Set();
+let iconFlushTimer = null;
+
+function collectIconNamesFromElements(elements, out) {
+  if (!Array.isArray(elements)) return;
+  for (const raw of elements) {
+    const { type, spec } = unwrapElement(raw);
+    if (type === "icon") {
+      const name = String(spec.iconName || spec.name || spec.icon || "").trim();
+      if (name && getRegisteredIcon(name) === undefined) out.add(name);
+    } else if (type === "group" && Array.isArray(spec.elements)) {
+      collectIconNamesFromElements(spec.elements, out);
+    }
+  }
+}
+
+async function fetchAndRegisterIcons(names) {
+  const missing = [...names].filter((n) => n && getRegisteredIcon(n) === undefined);
+  if (!missing.length) return;
+  try {
+    const res = await fetch(`/api/icons/resolve?names=${encodeURIComponent(missing.join(","))}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data?.icons) {
+      registerIcons(data.icons);
+      renderAll();
+      if (state.presenting) renderPresentationSlide();
+    }
+  } catch {
+    // Offline static fallback without server
+  }
+}
+
+function scheduleMissingIconFetch(name) {
+  if (!name || getRegisteredIcon(name) !== undefined) return;
+  pendingIconNames.add(name);
+  if (iconFlushTimer) return;
+  iconFlushTimer = setTimeout(() => {
+    iconFlushTimer = null;
+    const batch = [...pendingIconNames];
+    pendingIconNames.clear();
+    fetchAndRegisterIcons(batch);
+  }, 16);
+}
+
+const pendingSvgSrcs = new Set();
+let svgFlushTimer = null;
+
+async function fetchAndRegisterSvgs(srcs) {
+  const missing = [...srcs].filter((s) => s && getRegisteredSvgText(s) === undefined);
+  if (!missing.length) return;
+  let loadedAny = false;
+  await Promise.all(
+    missing.map(async (rawSrc) => {
+      try {
+        const url = resolveAssetUrl(rawSrc);
+        if (!url) {
+          registerSvgText(rawSrc, null);
+          return;
+        }
+        const res = await fetch(url);
+        if (!res.ok) {
+          registerSvgText(rawSrc, null);
+          return;
+        }
+        const text = await res.text();
+        if (text.includes("<svg")) {
+          registerSvgText(rawSrc, text);
+          loadedAny = true;
+        } else {
+          registerSvgText(rawSrc, null);
+        }
+      } catch {
+        registerSvgText(rawSrc, null);
+      }
+    }),
+  );
+  if (loadedAny) {
+    renderAll();
+    if (state.presenting) renderPresentSlide();
+  }
+}
+
+function scheduleMissingSvgFetch(src) {
+  if (!src || getRegisteredSvgText(src) !== undefined) return;
+  pendingSvgSrcs.add(src);
+  if (svgFlushTimer) return;
+  svgFlushTimer = setTimeout(() => {
+    svgFlushTimer = null;
+    const batch = [...pendingSvgSrcs];
+    pendingSvgSrcs.clear();
+    fetchAndRegisterSvgs(batch);
+  }, 16);
+}
+
+function ensureIconsLoadedForDeck() {
+  const needed = new Set();
+  const neededSvgs = new Set();
+  for (const page of state.pages) {
+    collectIconNamesFromElements(page.obj?.elements, needed);
+    for (const raw of page.obj?.elements || []) {
+      const { type, spec } = unwrapElement(raw);
+      if (type === "image" && typeof spec.src === "string" && /\.svg(?:[?#].*)?$/i.test(spec.src.trim())) {
+        neededSvgs.add(spec.src.trim());
+      }
+    }
+  }
+  if (needed.size > 0) fetchAndRegisterIcons(needed);
+  if (neededSvgs.size > 0) fetchAndRegisterSvgs(neededSvgs);
+}
+
+function updateDemoToggleButton() {
+  if (state.mode === "demo" && state.lastWorkspace) {
+    dom.openDemo.textContent = "← 返回文稿";
+    dom.openDemo.title = `返回 ${state.lastWorkspace.title}`;
+    dom.openDemo.classList.add("button-return");
+  } else {
+    dom.openDemo.textContent = "示例";
+    dom.openDemo.title = "预览内置 2 页演示文稿";
+    dom.openDemo.classList.remove("button-return");
+  }
+}
+
+function loadRecentWorkspaces() {
+  try {
+    const raw = localStorage.getItem("localdeck.recentWorkspaces");
+    const list = JSON.parse(raw || "[]");
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberRecentWorkspace(dir, title) {
+  if (!dir) return;
+  const list = loadRecentWorkspaces().filter((item) => item.dir !== dir);
+  list.unshift({ dir, title: title || basename(dir) });
+  try {
+    localStorage.setItem("localdeck.recentWorkspaces", JSON.stringify(list.slice(0, 6)));
+  } catch {
+    // ignore storage errors
+  }
+  renderRecentWorkspaces();
+}
+
+function renderRecentWorkspaces() {
+  if (!dom.recentSection || !dom.recentCards) return;
+  const list = loadRecentWorkspaces();
+  if (!list.length) {
+    dom.recentSection.hidden = true;
+    return;
+  }
+  dom.recentSection.hidden = false;
+  dom.recentCards.innerHTML = "";
+  for (const item of list) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "example-card";
+    btn.innerHTML = `<strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.dir.split("/").slice(-2).join("/"))}</small>`;
+    btn.title = item.dir;
+    btn.addEventListener("click", () => openServerWorkspace(item.dir).catch((e) => toast(e.message, "error")));
+    dom.recentCards.appendChild(btn);
+  }
+}
+
+function renderAll() {
+  renderThumbnails();
+  renderCurrentSlide();
+  renderInspector();
+  renderQuickFormatBar();
+  renderRevisions();
+  renderAiNotes();
+  renderMediaGallery();
+  updateThemeCompatibilityNotice();
+}
+
+function renderThumbnails() {
+  const [w, h] = getSlideSize();
+  dom.pageCounter.textContent = `${state.pages.length ? state.currentIndex + 1 : 0} / ${state.pages.length}`;
+  dom.slidesList.innerHTML = "";
+  const listInnerW = Math.max(96, (dom.slidesList.clientWidth || 176) - 52);
+  const thumbScale = listInnerW / w;
+
+  state.pages.forEach((page, idx) => {
+    const card = document.createElement("div");
+    card.className = `slide-thumb-card${idx === state.currentIndex ? " is-active" : ""}`;
+    card.addEventListener("click", () => {
+      state.currentIndex = idx;
+      state.selectedElIndex = null;
+      renderAll();
+    });
+
+    const num = document.createElement("div");
+    num.className = "slide-thumb-index";
+    num.textContent = String(idx + 1).padStart(2, "0");
+
+    const frame = document.createElement("div");
+    frame.className = "slide-thumb-frame";
+    frame.style.aspectRatio = `${w} / ${h}`;
+
+    const scaler = document.createElement("div");
+    scaler.className = "slide-thumb-scaler";
+    scaler.style.transform = `scale(${thumbScale})`;
+
+    const { slide } = renderSlideToElement(page.obj, state.manifestObj, {
+      resolveAssetUrl,
+      onIconMissing: scheduleMissingIconFetch,
+      onSvgMissing: scheduleMissingSvgFetch,
+      interactive: false,
+    });
+    scaler.appendChild(slide);
+    frame.appendChild(scaler);
+    card.append(num, frame);
+    dom.slidesList.appendChild(card);
+  });
+}
+
+function computeCanvasScale(w, h) {
+  if (typeof state.zoom === "number") return state.zoom;
+  const rect = dom.stageViewport.getBoundingClientRect();
+  const availW = Math.max(320, rect.width - 72);
+  const availH = Math.max(200, rect.height - 44);
+  return Math.min(availW / w, availH / h, 1.45);
+}
+
+function renderCurrentSlide() {
+  const page = currentPage();
+  dom.canvasHost.innerHTML = "";
+  dom.snapLayer.innerHTML = "";
+  if (!page) {
+    dom.selectionOverlay.hidden = true;
+    return;
+  }
+
+  const [w, h] = getSlideSize();
+  const scale = computeCanvasScale(w, h);
+  state.actualScale = scale;
+  dom.btnZoomFit.textContent = `${Math.round(scale * 100)}%`;
+
+  dom.canvasWrapper.style.width = `${Math.round(w * scale)}px`;
+  dom.canvasWrapper.style.height = `${Math.round(h * scale)}px`;
+  dom.canvasHost.style.width = `${w}px`;
+  dom.canvasHost.style.height = `${h}px`;
+  dom.canvasHost.style.transform = `scale(${scale})`;
+
+  const { slide } = renderSlideToElement(page.obj, state.manifestObj, {
+    resolveAssetUrl,
+    onIconMissing: scheduleMissingIconFetch,
+    onSvgMissing: scheduleMissingSvgFetch,
+    interactive: true,
+    selectedIndex: state.selectedElIndex,
+    onPointerDown: handleElementPointerDown,
+    onDoubleClick: handleElementDoubleClick,
+  });
+  dom.canvasHost.appendChild(slide);
+  updateSelectionOverlay();
+
+  dom.yamlFileLabel.textContent = page.path;
+  dom.yamlEditor.value = page.content;
+}
+
+function updateSelectionOverlay() {
+  const page = currentPage();
+  if (!page || state.selectedElIndex === null) {
+    dom.selectionOverlay.hidden = true;
+    return;
+  }
+  const raw = page.obj?.elements?.[state.selectedElIndex];
+  if (!raw) {
+    dom.selectionOverlay.hidden = true;
+    return;
+  }
+  const { spec } = unwrapElement(raw);
+  const [x = 0, y = 0, w = 100, h = 40] = (spec.bounds || [0, 0, 100, 40]).map(Number);
+  const s = state.actualScale;
+  dom.selectionOverlay.hidden = false;
+  dom.selectionOverlay.style.left = `${x * s}px`;
+  dom.selectionOverlay.style.top = `${y * s}px`;
+  dom.selectionOverlay.style.width = `${Math.max(4, w * s)}px`;
+  dom.selectionOverlay.style.height = `${Math.max(4, h * s)}px`;
+}
+
+function renderQuickFormatBar() {
+  const page = currentPage();
+  if (dom.aiTargetScope) {
+    if (page && state.selectedElIndex !== null) {
+      dom.aiTargetScope.textContent = `P${state.currentIndex + 1} · 元素 #${state.selectedElIndex + 1}`;
+    } else if (page) {
+      dom.aiTargetScope.textContent = `整页 P${state.currentIndex + 1}`;
+    }
+  }
+  if (!page || state.selectedElIndex === null || !page.obj?.elements?.[state.selectedElIndex]) {
+    dom.qfBar.hidden = true;
+    return;
+  }
+  const { type, spec } = unwrapElement(page.obj.elements[state.selectedElIndex]);
+  dom.qfBar.hidden = false;
+  dom.qfTag.textContent = `#${state.selectedElIndex + 1} ${type}`;
+  const isTextLike = type === "text" || type === "shape";
+  dom.qfTextControls.hidden = !isTextLike;
+  if (isTextLike) {
+    dom.qfFontVal.textContent = String(spec.content?.fontSize ?? spec.fontSize ?? 14);
+    const isBold = Boolean(spec.content?.bold ?? spec.bold);
+    dom.qfBold.classList.toggle("is-active", isBold);
+  }
+}
+
+function showSnapGuides(guides) {
+  dom.snapLayer.innerHTML = "";
+  const s = state.actualScale;
+  for (const g of guides) {
+    const line = document.createElement("div");
+    line.className = `snap-line snap-line-${g.axis}`;
+    if (g.axis === "v") line.style.left = `${g.pos * s}px`;
+    else line.style.top = `${g.pos * s}px`;
+    dom.snapLayer.appendChild(line);
+  }
+}
+
+function computeSnap(x, y, w, h, ignoreIdx) {
+  const [cw, ch] = getSlideSize();
+  const xTargets = [0, cw / 2, cw, 48, cw - 48];
+  const yTargets = [0, ch / 2, ch, 48, ch - 48];
+  const elements = currentPage()?.obj?.elements || [];
+
+  elements.forEach((raw, idx) => {
+    if (idx === ignoreIdx) return;
+    const { spec } = unwrapElement(raw);
+    if (!Array.isArray(spec.bounds)) return;
+    const [ex, ey, ew, eh] = spec.bounds.map(Number);
+    xTargets.push(ex, ex + ew / 2, ex + ew);
+    yTargets.push(ey, ey + eh / 2, ey + eh);
+  });
+
+  const guides = [];
+  let snappedX = x;
+  let snappedY = y;
+
+  for (const t of xTargets) {
+    if (Math.abs(x - t) <= SNAP_THRESHOLD) { snappedX = t; guides.push({ axis: "v", pos: t }); break; }
+    if (Math.abs(x + w / 2 - t) <= SNAP_THRESHOLD) { snappedX = t - w / 2; guides.push({ axis: "v", pos: t }); break; }
+    if (Math.abs(x + w - t) <= SNAP_THRESHOLD) { snappedX = t - w; guides.push({ axis: "v", pos: t }); break; }
+  }
+  for (const t of yTargets) {
+    if (Math.abs(y - t) <= SNAP_THRESHOLD) { snappedY = t; guides.push({ axis: "h", pos: t }); break; }
+    if (Math.abs(y + h / 2 - t) <= SNAP_THRESHOLD) { snappedY = t - h / 2; guides.push({ axis: "h", pos: t }); break; }
+    if (Math.abs(y + h - t) <= SNAP_THRESHOLD) { snappedY = t - h; guides.push({ axis: "h", pos: t }); break; }
+  }
+  return { x: Math.round(snappedX), y: Math.round(snappedY), guides };
+}
+
+function handleElementPointerDown(event, index) {
+  state.selectedElIndex = index;
+  renderCurrentSlide();
+  renderInspector();
+  renderQuickFormatBar();
+
+  const page = currentPage();
+  const raw = page?.obj?.elements?.[index];
+  if (!raw) return;
+  const { spec } = unwrapElement(raw);
+  if (!Array.isArray(spec.bounds)) spec.bounds = [0, 0, 100, 40];
+  const [origX, origY, origW, origH] = spec.bounds.map(Number);
+  const startClientX = event.clientX;
+  const startClientY = event.clientY;
+  let moved = false;
+
+  const onMove = (moveEvent) => {
+    const dx = (moveEvent.clientX - startClientX) / state.actualScale;
+    const dy = (moveEvent.clientY - startClientY) / state.actualScale;
+    if (!moved && Math.hypot(dx, dy) < 2) return;
+    if (!moved) {
+      pushUndoSnapshot();
+      moved = true;
+    }
+    const snapped = computeSnap(origX + dx, origY + dy, origW, origH, index);
+    spec.bounds = [snapped.x, snapped.y, origW, origH];
+    const elNode = dom.canvasHost.querySelector(`[data-el-index="${index}"]`);
+    if (elNode) {
+      elNode.style.left = `${snapped.x}px`;
+      elNode.style.top = `${snapped.y}px`;
+    }
+    updateSelectionOverlay();
+    showSnapGuides(snapped.guides);
+    dom.propX.value = String(snapped.x);
+    dom.propY.value = String(snapped.y);
+  };
+
+  const onUp = () => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    showSnapGuides([]);
+    if (moved) {
+      syncCurrentPageYamlFromObj();
+      markDirty();
+      renderThumbnails();
+    }
+  };
+
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+}
+
+// 8-handle resize interaction
+dom.selectionOverlay.addEventListener("pointerdown", (event) => {
+  const handle = event.target.dataset?.handle;
+  if (!handle || state.selectedElIndex === null) return;
+  event.stopPropagation();
+
+  const page = currentPage();
+  const raw = page?.obj?.elements?.[state.selectedElIndex];
+  if (!raw) return;
+  const { spec } = unwrapElement(raw);
+  const [origX, origY, origW, origH] = (spec.bounds || [0, 0, 100, 40]).map(Number);
+  const startX = event.clientX;
+  const startY = event.clientY;
+  pushUndoSnapshot();
+
+  const onMove = (moveEvent) => {
+    const dx = (moveEvent.clientX - startX) / state.actualScale;
+    const dy = (moveEvent.clientY - startY) / state.actualScale;
+    let nx = origX, ny = origY, nw = origW, nh = origH;
+
+    if (handle.includes("e")) nw = Math.max(8, Math.round(origW + dx));
+    if (handle.includes("s")) nh = Math.max(4, Math.round(origH + dy));
+    if (handle.includes("w")) { nw = Math.max(8, Math.round(origW - dx)); nx = Math.round(origX + (origW - nw)); }
+    if (handle.includes("n")) { nh = Math.max(4, Math.round(origH - dy)); ny = Math.round(origY + (origH - nh)); }
+
+    spec.bounds = [nx, ny, nw, nh];
+    const elNode = dom.canvasHost.querySelector(`[data-el-index="${state.selectedElIndex}"]`);
+    if (elNode) {
+      elNode.style.left = `${nx}px`;
+      elNode.style.top = `${ny}px`;
+      elNode.style.width = `${nw}px`;
+      elNode.style.height = `${nh}px`;
+    }
+    updateSelectionOverlay();
+    dom.propX.value = String(nx);
+    dom.propY.value = String(ny);
+    dom.propW.value = String(nw);
+    dom.propH.value = String(nh);
+  };
+
+  const onUp = () => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    syncCurrentPageYamlFromObj();
+    markDirty();
+    renderCurrentSlide();
+    renderThumbnails();
+  };
+
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+});
+
+function handleElementDoubleClick(_event, index) {
+  const page = currentPage();
+  const raw = page?.obj?.elements?.[index];
+  if (!raw) return;
+  const { type, spec } = unwrapElement(raw);
+  if (type !== "text" && type !== "shape") return;
+
+  const [x, y, w, h] = (spec.bounds || [0, 0, 240, 60]).map(Number);
+  const s = state.actualScale;
+  const editor = document.createElement("textarea");
+  editor.className = "inline-text-editor";
+  editor.value = spec.content?.text ?? spec.text ?? "";
+  editor.style.left = `${x * s}px`;
+  editor.style.top = `${y * s}px`;
+  editor.style.width = `${Math.max(120, w * s)}px`;
+  editor.style.height = `${Math.max(44, h * s)}px`;
+  dom.canvasWrapper.appendChild(editor);
+  editor.focus();
+  editor.select();
+
+  const commit = () => {
+    const nextVal = editor.value;
+    editor.remove();
+    const prevVal = spec.content?.text ?? spec.text ?? "";
+    if (nextVal !== prevVal) {
+      pushUndoSnapshot();
+      if (!spec.content || typeof spec.content !== "object") spec.content = {};
+      spec.content.text = nextVal;
+      delete spec.text;
+      syncCurrentPageYamlFromObj();
+      markDirty();
+      renderAll();
+    }
+  };
+
+  editor.addEventListener("blur", commit, { once: true });
+  editor.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") editor.remove();
+    else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) editor.blur();
+  });
+}
+
+function renderInspector() {
+  const page = currentPage();
+  const [w, h] = getSlideSize();
+  dom.canvasSizeLabel.textContent = `${w} × ${h}`;
+
+  if (!page) {
+    dom.elementInspector.hidden = true;
+    dom.pageInspector.hidden = false;
+    return;
+  }
+
+  dom.pageFileName.textContent = page.path;
+  dom.pageBgColor.value = page.obj?.background?.type === "solid" ? page.obj.background.color || "" : "";
+  dom.pageNotes.value = page.obj?.notes || "";
+
+  if (state.selectedElIndex === null || !page.obj?.elements?.[state.selectedElIndex]) {
+    dom.elementInspector.hidden = true;
+    dom.pageInspector.hidden = false;
+    return;
+  }
+
+  dom.elementInspector.hidden = false;
+  dom.pageInspector.hidden = true;
+  const { type, spec } = unwrapElement(page.obj.elements[state.selectedElIndex]);
+  dom.elKindBadge.textContent = `元素 #${state.selectedElIndex + 1} (${type})`;
+
+  const [x = 0, y = 0, bw = 100, bh = 40] = (spec.bounds || [0, 0, 100, 40]).map(Number);
+  dom.propX.value = String(x);
+  dom.propY.value = String(y);
+  dom.propW.value = String(bw);
+  dom.propH.value = String(bh);
+  dom.propRot.value = String(spec.rotation ?? 0);
+  dom.propOpacity.value = String(spec.opacity ?? 1);
+
+  const hasText = type === "text" || type === "shape";
+  dom.propTextSection.hidden = !hasText;
+  if (hasText) {
+    dom.propText.value = spec.content?.text ?? spec.text ?? "";
+    dom.propFontsize.value = String(spec.content?.fontSize ?? spec.fontSize ?? 14);
+    const rawAlign = spec.content?.align ?? spec.align ?? "left";
+    dom.propAlign.value = Array.isArray(rawAlign) ? rawAlign[0] || "left" : rawAlign;
+    dom.propColor.value = spec.content?.color ?? spec.color ?? "";
+    dom.propBold.value = String(Boolean(spec.content?.bold ?? spec.bold));
+  }
+
+  const hasFill = type === "shape" || type === "text";
+  dom.propFillSection.hidden = !hasFill;
+  if (hasFill) {
+    dom.propFill.value = spec.fill?.color ?? (typeof spec.fill === "string" ? spec.fill : "");
+    dom.propRadius.value = String(spec.borderRadius ?? 0);
+  }
+
+  dom.propImageSection.hidden = type !== "image";
+  if (type === "image") {
+    dom.propImgSrc.value = spec.src || "";
+    const fitVal = typeof spec.fit === "object" ? spec.fit?.mode : spec.fit;
+    dom.propImgFit.value = fitVal || "cover";
+  }
+}
+
+function applyInspectorEdit(mutator) {
+  const page = currentPage();
+  if (!page || state.selectedElIndex === null) return;
+  const raw = page.obj?.elements?.[state.selectedElIndex];
+  if (!raw) return;
+  pushUndoSnapshot();
+  const { spec, type } = unwrapElement(raw);
+  mutator(spec, type);
+  syncCurrentPageYamlFromObj();
+  markDirty();
+  renderCurrentSlide();
+  renderInspector();
+  renderQuickFormatBar();
+  renderThumbnails();
+}
+
+// Inspector input bindings
+for (const [el, idx] of [
+  [dom.propX, 0],
+  [dom.propY, 1],
+  [dom.propW, 2],
+  [dom.propH, 3],
+]) {
+  el.addEventListener("change", () => {
+    const val = Number(el.value);
+    if (!Number.isFinite(val)) return;
+    applyInspectorEdit((spec) => {
+      if (!Array.isArray(spec.bounds)) spec.bounds = [0, 0, 100, 40];
+      spec.bounds[idx] = Math.round(val);
+    });
+  });
+}
+
+dom.propRot.addEventListener("change", () => {
+  applyInspectorEdit((spec) => {
+    const v = Number(dom.propRot.value);
+    if (v) spec.rotation = v;
+    else delete spec.rotation;
+  });
+});
+
+dom.propOpacity.addEventListener("change", () => {
+  applyInspectorEdit((spec) => {
+    const v = Math.max(0, Math.min(1, Number(dom.propOpacity.value)));
+    if (v < 1) spec.opacity = v;
+    else delete spec.opacity;
+  });
+});
+
+dom.propText.addEventListener("change", () => {
+  applyInspectorEdit((spec) => {
+    if (!spec.content || typeof spec.content !== "object") spec.content = {};
+    spec.content.text = dom.propText.value;
+    delete spec.text;
+  });
+});
+
+dom.propFontsize.addEventListener("change", () => {
+  applyInspectorEdit((spec) => {
+    if (!spec.content || typeof spec.content !== "object") spec.content = {};
+    spec.content.fontSize = Number(dom.propFontsize.value) || 14;
+  });
+});
+
+dom.propAlign.addEventListener("change", () => {
+  applyInspectorEdit((spec) => {
+    if (!spec.content || typeof spec.content !== "object") spec.content = {};
+    if (Array.isArray(spec.content.align)) {
+      spec.content.align = [dom.propAlign.value, spec.content.align[1] || "top"];
+    } else {
+      spec.content.align = [dom.propAlign.value, "top"];
+    }
+  });
+});
+
+dom.propColor.addEventListener("change", () => {
+  applyInspectorEdit((spec) => {
+    if (!spec.content || typeof spec.content !== "object") spec.content = {};
+    if (dom.propColor.value.trim()) spec.content.color = dom.propColor.value.trim();
+    else delete spec.content.color;
+  });
+});
+
+dom.propBold.addEventListener("change", () => {
+  applyInspectorEdit((spec) => {
+    if (!spec.content || typeof spec.content !== "object") spec.content = {};
+    spec.content.bold = dom.propBold.value === "true";
+  });
+});
+
+dom.propFill.addEventListener("change", () => {
+  applyInspectorEdit((spec) => {
+    const v = dom.propFill.value.trim();
+    if (!v) delete spec.fill;
+    else spec.fill = { type: "solid", color: v };
+  });
+});
+
+dom.propRadius.addEventListener("change", () => {
+  applyInspectorEdit((spec) => {
+    const v = Number(dom.propRadius.value);
+    if (v > 0) spec.borderRadius = v;
+    else delete spec.borderRadius;
+  });
+});
+
+dom.propImgSrc.addEventListener("change", () => {
+  applyInspectorEdit((spec) => {
+    spec.src = dom.propImgSrc.value.trim();
+  });
+});
+
+dom.propImgFit.addEventListener("change", () => {
+  applyInspectorEdit((spec) => {
+    spec.fit = { mode: dom.propImgFit.value };
+  });
+});
+
+// Contextual Quick-Format Bar actions
+dom.qfFontDec.addEventListener("click", () => {
+  applyInspectorEdit((spec) => {
+    if (!spec.content || typeof spec.content !== "object") spec.content = {};
+    const cur = Number(spec.content.fontSize ?? spec.fontSize ?? 14);
+    spec.content.fontSize = Math.max(8, cur - 2);
+  });
+});
+dom.qfFontInc.addEventListener("click", () => {
+  applyInspectorEdit((spec) => {
+    if (!spec.content || typeof spec.content !== "object") spec.content = {};
+    const cur = Number(spec.content.fontSize ?? spec.fontSize ?? 14);
+    spec.content.fontSize = Math.min(120, cur + 2);
+  });
+});
+dom.qfBold.addEventListener("click", () => {
+  applyInspectorEdit((spec) => {
+    if (!spec.content || typeof spec.content !== "object") spec.content = {};
+    spec.content.bold = !(spec.content.bold ?? spec.bold);
+  });
+});
+dom.qfMoreBtn.addEventListener("click", () => setDrawerOpen(true, "props"));
+dom.qfAiBtn.addEventListener("click", () => {
+  setDrawerOpen(true, "props");
+  setTimeout(() => dom.aiNoteInput.focus(), 50);
+});
+
+// Page properties
+dom.pageBgColor.addEventListener("change", () => {
+  const page = currentPage();
+  if (!page) return;
+  pushUndoSnapshot();
+  const v = dom.pageBgColor.value.trim();
+  page.obj.background = { type: "solid", color: v || "$bg" };
+  syncCurrentPageYamlFromObj();
+  markDirty();
+  renderAll();
+});
+
+dom.pageNotes.addEventListener("change", () => {
+  const page = currentPage();
+  if (!page) return;
+  pushUndoSnapshot();
+  page.obj.notes = dom.pageNotes.value;
+  syncCurrentPageYamlFromObj();
+  markDirty();
+});
+
+function moveElementLayer(delta) {
+  const page = currentPage();
+  const idx = state.selectedElIndex;
+  if (!page || idx === null) return;
+  const target = idx + delta;
+  if (target < 0 || target >= page.obj.elements.length) return;
+  pushUndoSnapshot();
+  const [item] = page.obj.elements.splice(idx, 1);
+  page.obj.elements.splice(target, 0, item);
+  state.selectedElIndex = target;
+  syncCurrentPageYamlFromObj();
+  markDirty();
+  renderAll();
+}
+
+function deleteSelectedElement() {
+  const page = currentPage();
+  const idx = state.selectedElIndex;
+  if (!page || idx === null) return;
+  pushUndoSnapshot();
+  page.obj.elements.splice(idx, 1);
+  state.selectedElIndex = null;
+  syncCurrentPageYamlFromObj();
+  markDirty();
+  renderAll();
+}
+
+dom.elLayerUp.addEventListener("click", () => moveElementLayer(1));
+dom.elLayerDown.addEventListener("click", () => moveElementLayer(-1));
+dom.qfLayerUp.addEventListener("click", () => moveElementLayer(1));
+dom.qfLayerDown.addEventListener("click", () => moveElementLayer(-1));
+dom.elDelete.addEventListener("click", deleteSelectedElement);
+dom.qfDelete.addEventListener("click", deleteSelectedElement);
+
+// Insert new elements
+function insertElement(rawObj) {
+  insertElements([rawObj]);
+}
+
+function insertElements(items) {
+  const page = currentPage();
+  if (!page || !Array.isArray(items) || !items.length) return;
+  pushUndoSnapshot();
+  if (!Array.isArray(page.obj.elements)) page.obj.elements = [];
+  const firstIdx = page.obj.elements.length;
+  for (const rawObj of items) page.obj.elements.push(rawObj);
+  state.selectedElIndex = firstIdx;
+  syncCurrentPageYamlFromObj();
+  markDirty();
+  renderAll();
+}
+
+dom.addText.addEventListener("click", () => {
+  closeAllPillPopovers();
+  insertElement({
+    elementId: `e_${Date.now().toString(36)}`,
+    elementType: "text",
+    bounds: [80, 140, 320, 64],
+    content: { text: "双击编辑新文本内容", fontSize: 18, color: "$text", align: ["left", "top"] },
+  });
+});
+
+// --- Bottom 6-Icon Pill Popovers (Shape / Image / Table / Theme / More) ---
+// Minimal offline fallback; live server hydrates full 20-theme palette from /api/palettes (single source of truth: palettes.json)
+let curatedThemes = [
+  { id: "mckinsey-navy", cat: "blue", name: "麦肯锡咨询蓝", desc: "战略 / 高管汇报", colors: { bg: "#FFFFFF", surface: "#F8FAFC", border: "#E2E8F0", text: "#0F172A", muted: "#64748B", primary: "#1E3A8A", accent: "#0EA5E9" } },
+  { id: "feishu-lark-blue", cat: "blue", name: "飞书晴空蓝", desc: "SaaS / 协作产品", colors: { bg: "#FFFFFF", surface: "#F5F7FA", border: "#DEE0E3", text: "#1F2329", muted: "#646A73", primary: "#3370FF", accent: "#00B6B6" } },
+  { id: "carbon-keynote", cat: "dark", name: "深碳发布会", desc: "科技 / AI 宣讲", colors: { bg: "#0B0F19", surface: "#131A2B", border: "#23304A", text: "#F8FAFC", muted: "#94A3B8", primary: "#38BDF8", accent: "#F59E0B" } },
+  { id: "ft-editorial", cat: "editorial", name: "编辑暖纸", desc: "投研 / 行业白皮书", colors: { bg: "#FAF7F2", surface: "#F2ECE1", border: "#E4DACB", text: "#1C1917", muted: "#57534E", primary: "#C2410C", accent: "#0F766E" } },
+];
+let activeThemeCat = "all";
+let activeThemeId = null;
+
+function syncThemeCategoryCounts() {
+  const counts = {
+    all: curatedThemes.length,
+    blue: curatedThemes.filter((t) => t.cat === "blue").length,
+    dark: curatedThemes.filter((t) => t.cat === "dark").length,
+    editorial: curatedThemes.filter((t) => t.cat === "editorial").length,
+  };
+  const labels = { all: "全部", blue: "蓝色商务", dark: "深色发布", editorial: "极简暖调" };
+  for (const btn of document.querySelectorAll(".theme-cat-btn")) {
+    const cat = btn.dataset.cat;
+    if (cat && labels[cat]) btn.textContent = `${labels[cat]} ${counts[cat] ?? 0}`;
+  }
+}
+
+function closeAllPillPopovers() {
+  for (const pop of document.querySelectorAll(".pill-popover")) pop.hidden = true;
+  for (const btn of document.querySelectorAll(".pill-tool[data-pop]")) btn.classList.remove("is-active");
+}
+
+for (const btn of document.querySelectorAll(".pill-tool[data-pop]")) {
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const targetId = btn.dataset.pop;
+    const targetPop = document.getElementById(targetId);
+    const willOpen = targetPop.hidden;
+    closeAllPillPopovers();
+    dom.exportPopover.hidden = true;
+    if (willOpen) {
+      targetPop.hidden = false;
+      btn.classList.add("is-active");
+      if (targetId === "popover-more") loadIconPicker(dom.iconSearchInput?.value || "");
+    }
+  });
+}
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".pill-anchor")) closeAllPillPopovers();
+});
+
+// Shape & Line options
+for (const opt of document.querySelectorAll(".shape-opt")) {
+  opt.addEventListener("click", () => {
+    const kind = opt.dataset.shape;
+    closeAllPillPopovers();
+    if (kind === "line") {
+      insertElement({
+        elementId: `e_${Date.now().toString(36)}`,
+        elementType: "line",
+        bounds: [80, 240, 420, 2],
+        stroke: { color: "$border", width: 1.5 },
+      });
+      return;
+    }
+    insertElement({
+      elementId: `e_${Date.now().toString(36)}`,
+      elementType: "shape",
+      shapeName: kind,
+      bounds: [140, 140, kind === "ellipse" ? 140 : 220, 140],
+      borderRadius: kind === "roundRect" ? 10 : 0,
+      fill: { type: "solid", color: "$surface" },
+      border: { width: 1, color: "$primary" },
+    });
+  });
+}
+
+// Media Gallery inside Image Popover
+function renderMediaGallery() {
+  if (!dom.mediaGalleryGrid) return;
+  dom.mediaGalleryGrid.innerHTML = "";
+  const files = state.mediaFiles || [];
+  if (!files.length) {
+    dom.mediaGalleryGrid.innerHTML = `<div class="muted-note" style="grid-column:1/-1;text-align:center;padding:12px 0;margin:0">当前项目 media/ 下暂无图片，可点击上方插入空白占位图</div>`;
+    return;
+  }
+  for (const rel of files) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "media-thumb-btn";
+    const url = resolveAssetUrl(rel);
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = "";
+    img.loading = "lazy";
+    const label = document.createElement("span");
+    label.textContent = basename(rel);
+    btn.append(img, label);
+    btn.title = rel;
+    btn.addEventListener("click", () => {
+      closeAllPillPopovers();
+      insertElement({
+        elementId: `e_${Date.now().toString(36)}`,
+        elementType: "image",
+        bounds: [120, 110, 320, 200],
+        src: rel,
+        fit: { mode: "cover" },
+        borderRadius: 6,
+      });
+      toast(`已插入图片：${basename(rel)}`, "success");
+    });
+    dom.mediaGalleryGrid.appendChild(btn);
+  }
+}
+
+dom.btnInsertBlankImg?.addEventListener("click", () => {
+  closeAllPillPopovers();
+  insertElement({
+    elementId: `e_${Date.now().toString(36)}`,
+    elementType: "image",
+    bounds: [140, 140, 280, 180],
+    src: "",
+    fit: { mode: "cover" },
+    borderRadius: 6,
+  });
+});
+
+// Table presets
+for (const btn of document.querySelectorAll("[data-table]")) {
+  btn.addEventListener("click", () => {
+    const preset = btn.dataset.table;
+    closeAllPillPopovers();
+    const is4 = preset === "4x4";
+    const rows = is4
+      ? [
+          ["维度", "现状基线", "优化方案", "预期收益"],
+          ["响应耗时", "14.8 s", "1.9 s", "-87%"],
+          ["离线可用", "依赖外网", "100% 本地", "零故障"],
+          ["格式还原", "需手工修", "99.86% 一致", "即改即导"],
+        ]
+      : [
+          ["指标项", "当前值", "目标值"],
+          ["导出耗时", "1.9 秒", "< 2 秒"],
+          ["像素一致率", "99.86%", "≥ 99.5%"],
+        ];
+    insertElement({
+      elementId: `e_${Date.now().toString(36)}`,
+      elementType: "table",
+      bounds: [64, 140, 560, is4 ? 190 : 150],
+      style: {
+        firstRowStyle: { fill: { type: "solid", color: preset === "threeLine" ? "$surface" : "$primary" }, textStyle: { color: preset === "threeLine" ? "$text" : "#FFFFFF", bold: true } },
+        bodyStyles: [{ fill: { type: "solid", color: "$bg" } }, { fill: { type: "solid", color: "$surface" } }],
+      },
+      rows,
+    });
+    toast("已插入原生表格", "success");
+  });
+}
+
+// Theme Palette Switcher (Pure semantic $token theming — zero fragile hex guessing)
+function inspectDeckThemeSupport() {
+  let tokenRefs = 0;
+  let imageBgPages = 0;
+  for (const page of state.pages) {
+    if (page.obj?.background?.type === "image") imageBgPages += 1;
+    const matches = String(page.content || "").match(/\$[a-zA-Z][a-zA-Z0-9_-]*/g);
+    if (matches) tokenRefs += matches.length;
+  }
+  return { tokenRefs, imageBgPages, totalPages: state.pages.length };
+}
+
+function updateThemeCompatibilityNotice() {
+  const notice = document.getElementById("theme-notice");
+  const badge = document.getElementById("theme-mode-badge");
+  if (!notice || !badge) return;
+  const { tokenRefs, imageBgPages, totalPages } = inspectDeckThemeSupport();
+  if (tokenRefs === 0) {
+    badge.textContent = "仅作用于 $token 与新元素";
+    notice.hidden = false;
+    notice.textContent =
+      imageBgPages > 0
+        ? `当前文稿使用固定图片底板（${imageBgPages}/${totalPages} 页）与硬编码色值，未引用 $token 主题变量；切换主题仅更新主题色板与后续新增元素，不会误改已有页面配色。`
+        : "当前文稿页面均为硬编码色值（未使用 $token 变量）；切换主题仅更新主题色板与后续新增元素。";
+  } else {
+    badge.textContent = `支持全局换肤 (${tokenRefs} 处变量)`;
+    notice.hidden = true;
+  }
+}
+
+function renderThemeSwatches() {
+  if (!dom.themeSwatchGrid) return;
+  syncThemeCategoryCounts();
+  dom.themeSwatchGrid.innerHTML = "";
+  const list = activeThemeCat === "all"
+    ? curatedThemes
+    : curatedThemes.filter((t) => t.cat === activeThemeCat);
+
+  for (const theme of list) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "theme-swatch-btn";
+    if (theme.id === activeThemeId) btn.classList.add("is-active");
+    btn.dataset.themeId = theme.id;
+    btn.title = `${theme.name} · ${theme.desc}`;
+    btn.innerHTML = `
+      <div class="theme-mini-slide" style="background:${theme.colors.bg}">
+        <div>
+          <div class="theme-mini-title" style="background:${theme.colors.text}"></div>
+          <div class="theme-mini-sub" style="background:${theme.colors.muted}"></div>
+        </div>
+        <div class="theme-mini-bars">
+          <span class="theme-mini-pill" style="background:${theme.colors.primary}"></span>
+          <span class="theme-mini-dot" style="background:${theme.colors.accent}"></span>
+        </div>
+      </div>
+      <strong>${escapeHtml(theme.name)}</strong>
+    `;
+    btn.addEventListener("click", () => {
+      activeThemeId = theme.id;
+      if (!state.manifestObj.theme) state.manifestObj.theme = {};
+      const existingColors = state.manifestObj.theme.colors || {};
+      const aliasUpdates = {};
+      if ("card" in existingColors) aliasUpdates.card = theme.colors.surface;
+      if ("mantle" in existingColors) aliasUpdates.mantle = theme.colors.surface;
+      if ("overlay" in existingColors) aliasUpdates.overlay = theme.colors.border;
+      if ("header" in existingColors) aliasUpdates.header = theme.colors.primary;
+      if ("secondary" in existingColors) aliasUpdates.secondary = theme.colors.accent;
+      if ("ink" in existingColors) aliasUpdates.ink = theme.colors.text;
+      if ("subtext" in existingColors) aliasUpdates.subtext = theme.colors.muted;
+      state.manifestObj.theme.colors = {
+        ...existingColors,
+        ...theme.colors,
+        ...aliasUpdates,
+      };
+      state.manifestText = state.manifestText.trimStart().startsWith("{")
+        ? JSON.stringify(state.manifestObj, null, 2) + "\n"
+        : dumpYaml(state.manifestObj) + "\n";
+
+      for (const item of dom.themeSwatchGrid.querySelectorAll(".theme-swatch-btn")) {
+        item.classList.toggle("is-active", item.dataset.themeId === theme.id);
+      }
+      markDirty();
+      renderAll();
+      const { tokenRefs } = inspectDeckThemeSupport();
+      toast(
+        tokenRefs > 0
+          ? `已切换主题：${theme.name}`
+          : `已更新主题色板（${theme.name}），将应用于新插入元素`,
+        "success",
+      );
+    });
+    dom.themeSwatchGrid.appendChild(btn);
+  }
+}
+
+for (const catBtn of document.querySelectorAll(".theme-cat-btn")) {
+  catBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    activeThemeCat = catBtn.dataset.cat || "all";
+    for (const b of document.querySelectorAll(".theme-cat-btn")) {
+      b.classList.toggle("is-active", b === catBtn);
+    }
+    renderThemeSwatches();
+  });
+}
+
+renderThemeSwatches();
+
+// More Popover: Vector Icon Picker, Chart inserts & Drawer shortcuts
+let iconSearchTimer = null;
+async function loadIconPicker(query = "") {
+  if (!dom.iconPickerGrid) return;
+  try {
+    const res = await fetch(`/api/icons/search?q=${encodeURIComponent(query)}&limit=18`);
+    if (!res.ok) return;
+    const data = await res.json();
+    const list = data.results || [];
+    dom.iconPickerGrid.innerHTML = "";
+    if (!list.length) {
+      const msg = document.createElement("div");
+      msg.className = "muted-note";
+      msg.style.gridColumn = "1 / -1";
+      msg.style.textAlign = "center";
+      msg.style.margin = "6px 0";
+      msg.textContent = "未找到匹配图标";
+      dom.iconPickerGrid.appendChild(msg);
+      return;
+    }
+    const regMap = {};
+    for (const item of list) regMap[item.name] = item;
+    registerIcons(regMap);
+
+    for (const item of list) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "icon-pick-btn";
+      btn.title = item.name;
+      const [vw, vh] = item.viewBox;
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", `0 0 ${vw} ${vh}`);
+      svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", item.path);
+      path.setAttribute("fill", "currentColor");
+      svg.appendChild(path);
+      btn.appendChild(svg);
+      btn.addEventListener("click", () => {
+        closeAllPillPopovers();
+        insertElement({
+          elementId: `icon_${Date.now().toString(36)}`,
+          elementType: "icon",
+          iconName: item.name,
+          bounds: [120, 120, 40, 40],
+          fill: { type: "solid", color: "$primary" },
+        });
+        toast(`已插入矢量图标：${item.name}`, "success");
+      });
+      dom.iconPickerGrid.appendChild(btn);
+    }
+  } catch {
+    // ignore offline
+  }
+}
+
+dom.iconSearchInput?.addEventListener("input", () => {
+  if (iconSearchTimer) clearTimeout(iconSearchTimer);
+  iconSearchTimer = setTimeout(() => loadIconPicker(dom.iconSearchInput.value), 120);
+});
+
+for (const btn of document.querySelectorAll("[data-chart]")) {
+  btn.addEventListener("click", () => {
+    const chartType = btn.dataset.chart;
+    closeAllPillPopovers();
+    const isDoughnut = chartType === "doughnut";
+    const isLine = chartType === "line";
+    insertElement(
+      isDoughnut
+        ? {
+            elementId: `e_${Date.now().toString(36)}`,
+            elementType: "chart",
+            bounds: [80, 120, 440, 250],
+            title: "核心结构占比",
+            data: {
+              cols: ["类别", "占比"],
+              rows: [
+                ["核心业务", 48],
+                ["增长引擎", 32],
+                ["前沿探索", 20],
+              ],
+            },
+            series: [
+              {
+                type: "pie",
+                innerRadius: 0.52,
+                encode: { category: "类别", value: "占比" },
+                fill: ["$primary", "$accent", "$muted"],
+                dataLabels: { show: true, content: "percentage" },
+              },
+            ],
+          }
+        : {
+            elementId: `e_${Date.now().toString(36)}`,
+            elementType: "chart",
+            bounds: [80, 120, 440, 250],
+            title: "阶段核心指标趋势",
+            data: {
+              cols: ["阶段", "指标"],
+              rows: [
+                ["Q1", 42],
+                ["Q2", 68],
+                ["Q3", 85],
+                ["Q4", 96],
+              ],
+            },
+            series: [
+              isLine
+                ? { type: "line", name: "指标", encode: { x: "阶段", y: "指标" }, lineColor: "$primary", smooth: true }
+                : { type: "bar", name: "指标", encode: { x: "阶段", y: "指标" }, fill: "$primary" },
+            ],
+          },
+    );
+    toast(`已插入 ${chartType} 图表`, "success");
+  });
+}
+
+dom.moreOpenQa?.addEventListener("click", () => {
+  closeAllPillPopovers();
+  setDrawerOpen(true, "review");
+});
+dom.moreOpenYaml?.addEventListener("click", () => {
+  closeAllPillPopovers();
+  setDrawerOpen(true, "yaml");
+});
+
+// Multi-Photo Grids (Lv.2 Photo Collage) & Abstract UI Wireframe Components
+function buildPhotoGridElements(kind) {
+  const [cw, ch] = currentSize();
+  const mx = Math.round(cw * 0.05);
+  const top = Math.round(ch * 0.22);
+  const totalW = cw - mx * 2;
+  const totalH = Math.round(ch * 0.66);
+  const gap = Math.round(cw * 0.016);
+  const prefix = `pg_${Date.now().toString(36).slice(-4)}`;
+
+  const slot = (id, bounds, title, subtitle) => [
+    {
+      elementId: `${prefix}_${id}_box`,
+      elementType: "shape",
+      shapeName: "roundRect",
+      adjustments: [8000],
+      bounds,
+      fill: { type: "solid", color: "$surface" },
+      border: { color: "$border", width: 1.2 },
+    },
+    {
+      elementId: `${prefix}_${id}_lbl`,
+      elementType: "text",
+      role: "label",
+      bounds: [bounds[0] + 14, bounds[1] + Math.round(bounds[3] * 0.42), bounds[2] - 28, 22],
+      content: { text: title, align: ["center", "middle"] },
+    },
+    {
+      elementId: `${prefix}_${id}_sub`,
+      elementType: "text",
+      role: "note",
+      bounds: [bounds[0] + 14, bounds[1] + Math.round(bounds[3] * 0.42) + 24, bounds[2] - 28, 18],
+      content: { text: subtitle, align: ["center", "middle"] },
+    },
+  ];
+
+  if (kind === "hero-grid") {
+    const leftW = Math.round((totalW - gap) * 0.58);
+    const rightW = totalW - gap - leftW;
+    const rightH = Math.round((totalH - gap) / 2);
+    return [
+      ...slot("hero", [mx, top, leftW, totalH], "主视觉图位（Hero）", "替换为产品全景或主场景截图"),
+      ...slot("sub1", [mx + leftW + gap, top, rightW, rightH], "细节图位 01", "核心亮点特写"),
+      ...slot("sub2", [mx + leftW + gap, top + rightH + gap, rightW, totalH - rightH - gap], "细节图位 02", "关键流程或数据佐证"),
+    ];
+  }
+  if (kind === "grid-2x2") {
+    const cellW = Math.round((totalW - gap) / 2);
+    const cellH = Math.round((totalH - gap) / 2);
+    return [
+      ...slot("c1", [mx, top, cellW, cellH], "图位 01", "场景 A"),
+      ...slot("c2", [mx + cellW + gap, top, cellW, cellH], "图位 02", "场景 B"),
+      ...slot("c3", [mx, top + cellH + gap, cellW, cellH], "图位 03", "场景 C"),
+      ...slot("c4", [mx + cellW + gap, top + cellH + gap, cellW, cellH], "图位 04", "场景 D"),
+    ];
+  }
+  if (kind === "magazine-3col") {
+    const colW = Math.round((totalW - gap * 2) / 3);
+    const imgH = Math.round(totalH * 0.78);
+    const capY = top + imgH + 10;
+    const capH = totalH - imgH - 10;
+    const items = [];
+    for (let i = 0; i < 3; i += 1) {
+      const x = mx + i * (colW + gap);
+      items.push(
+        ...slot(`m${i + 1}`, [x, top, colW, imgH], `画廊图位 0${i + 1}`, "16:10 或 4:3 视觉"),
+        {
+          elementId: `${prefix}_cap${i + 1}`,
+          elementType: "text",
+          role: "body",
+          bounds: [x, capY, colW, capH],
+          content: { text: `0${i + 1} · 在此填写该场景的一句话核心结论` },
+        },
+      );
+    }
+    return items;
+  }
+  // slant-collage (staggered editorial gallery)
+  const w1 = Math.round(totalW * 0.44);
+  const w2 = Math.round(totalW * 0.30);
+  const w3 = totalW - w1 - w2 - gap * 2;
+  return [
+    ...slot("s1", [mx, top, w1, Math.round(totalH * 0.86)], "主焦图位", "上对齐主图"),
+    ...slot("s2", [mx + w1 + gap, top + Math.round(totalH * 0.14), w2, Math.round(totalH * 0.86)], "错层中图", "下沉 14% 形成视觉律动"),
+    ...slot("s3", [mx + w1 + w2 + gap * 2, top + Math.round(totalH * 0.06), w3, Math.round(totalH * 0.72)], "补充竖图", "辅助细节"),
+  ];
+}
+
+function buildWireframeElements(kind) {
+  const [cw, ch] = currentSize();
+  const prefix = `wf_${Date.now().toString(36).slice(-4)}`;
+  if (kind === "mobile-frame") {
+    const fw = Math.round(cw * 0.24);
+    const fh = Math.round(ch * 0.72);
+    const fx = Math.round(cw * 0.66);
+    const fy = Math.round(ch * 0.16);
+    return [
+      {
+        elementId: `${prefix}_shell`,
+        elementType: "shape",
+        shapeName: "roundRect",
+        adjustments: [12000],
+        bounds: [fx, fy, fw, fh],
+        fill: { type: "solid", color: "$bg" },
+        border: { color: "$text", width: 2 },
+      },
+      {
+        elementId: `${prefix}_notch`,
+        elementType: "shape",
+        shapeName: "roundRect",
+        adjustments: [50000],
+        bounds: [fx + Math.round(fw * 0.34), fy + 10, Math.round(fw * 0.32), 8],
+        fill: { type: "solid", color: "$border" },
+      },
+      {
+        elementId: `${prefix}_hero`,
+        elementType: "shape",
+        shapeName: "roundRect",
+        adjustments: [8000],
+        bounds: [fx + 14, fy + 32, fw - 28, Math.round(fh * 0.26)],
+        fill: { type: "solid", color: "$primary" },
+      },
+      {
+        elementId: `${prefix}_hero_txt`,
+        elementType: "text",
+        bounds: [fx + 22, fy + 44, fw - 44, 34],
+        content: { text: "核心状态总览\n99.4% 健康度", fontSize: 11, bold: true, color: "$bg", lineHeight: 1.3 },
+      },
+      {
+        elementId: `${prefix}_c1`,
+        elementType: "shape",
+        shapeName: "roundRect",
+        adjustments: [8000],
+        bounds: [fx + 14, fy + 44 + Math.round(fh * 0.26), fw - 28, Math.round(fh * 0.22)],
+        fill: { type: "solid", color: "$surface" },
+        border: { color: "$border", width: 1 },
+      },
+      {
+        elementId: `${prefix}_c2`,
+        elementType: "shape",
+        shapeName: "roundRect",
+        adjustments: [8000],
+        bounds: [fx + 14, fy + 56 + Math.round(fh * 0.48), fw - 28, Math.round(fh * 0.22)],
+        fill: { type: "solid", color: "$surface" },
+        border: { color: "$border", width: 1 },
+      },
+    ];
+  }
+  // saas-window (clean Stripe/Linear-style abstract SaaS browser wireframe)
+  const wx = Math.round(cw * 0.44);
+  const wy = Math.round(ch * 0.18);
+  const ww = Math.round(cw * 0.50);
+  const wh = Math.round(ch * 0.66);
+  const barH = 28;
+  const sideW = Math.round(ww * 0.22);
+  const bodyX = wx + sideW + 14;
+  const bodyW = ww - sideW - 28;
+  const kpiW = Math.round((bodyW - 12) / 2);
+  return [
+    {
+      elementId: `${prefix}_win`,
+      elementType: "shape",
+      shapeName: "roundRect",
+      adjustments: [5000],
+      bounds: [wx, wy, ww, wh],
+      fill: { type: "solid", color: "$bg" },
+      border: { color: "$border", width: 1.5 },
+    },
+    {
+      elementId: `${prefix}_top`,
+      elementType: "shape",
+      shapeName: "rect",
+      bounds: [wx + 1, wy + 1, ww - 2, barH],
+      fill: { type: "solid", color: "$surface" },
+    },
+    {
+      elementId: `${prefix}_url`,
+      elementType: "text",
+      role: "note",
+      bounds: [wx + 16, wy + 6, ww - 32, 16],
+      content: { text: "● ● ●   app.product.local / dashboard", align: ["left", "middle"] },
+    },
+    {
+      elementId: `${prefix}_side`,
+      elementType: "shape",
+      shapeName: "rect",
+      bounds: [wx + 1, wy + barH + 1, sideW, wh - barH - 2],
+      fill: { type: "solid", color: "$surface" },
+    },
+    {
+      elementId: `${prefix}_nav1`,
+      elementType: "shape",
+      shapeName: "roundRect",
+      adjustments: [12000],
+      bounds: [wx + 12, wy + barH + 18, sideW - 24, 18],
+      fill: { type: "solid", color: "$primary" },
+    },
+    {
+      elementId: `${prefix}_nav2`,
+      elementType: "shape",
+      shapeName: "roundRect",
+      adjustments: [12000],
+      bounds: [wx + 12, wy + barH + 46, sideW - 32, 14],
+      fill: { type: "solid", color: "$border" },
+    },
+    {
+      elementId: `${prefix}_nav3`,
+      elementType: "shape",
+      shapeName: "roundRect",
+      adjustments: [12000],
+      bounds: [wx + 12, wy + barH + 70, sideW - 28, 14],
+      fill: { type: "solid", color: "$border" },
+    },
+    {
+      elementId: `${prefix}_kpi1`,
+      elementType: "shape",
+      shapeName: "roundRect",
+      adjustments: [8000],
+      bounds: [bodyX, wy + barH + 16, kpiW, 64],
+      fill: { type: "solid", color: "$surface" },
+      border: { color: "$border", width: 1 },
+    },
+    {
+      elementId: `${prefix}_kpi1_t`,
+      elementType: "text",
+      bounds: [bodyX + 12, wy + barH + 24, kpiW - 24, 46],
+      content: { text: "核心吞吐\n128.4k / s", fontSize: 12, bold: true, color: "$primary", lineHeight: 1.3 },
+    },
+    {
+      elementId: `${prefix}_kpi2`,
+      elementType: "shape",
+      shapeName: "roundRect",
+      adjustments: [8000],
+      bounds: [bodyX + kpiW + 12, wy + barH + 16, kpiW, 64],
+      fill: { type: "solid", color: "$surface" },
+      border: { color: "$border", width: 1 },
+    },
+    {
+      elementId: `${prefix}_kpi2_t`,
+      elementType: "text",
+      bounds: [bodyX + kpiW + 24, wy + barH + 24, kpiW - 24, 46],
+      content: { text: "SLA 可用率\n99.98%", fontSize: 12, bold: true, color: "$accent", lineHeight: 1.3 },
+    },
+    {
+      elementId: `${prefix}_main`,
+      elementType: "shape",
+      shapeName: "roundRect",
+      adjustments: [8000],
+      bounds: [bodyX, wy + barH + 94, bodyW, wh - barH - 110],
+      fill: { type: "solid", color: "$surface" },
+      border: { color: "$border", width: 1 },
+    },
+    {
+      elementId: `${prefix}_main_lbl`,
+      elementType: "text",
+      role: "note",
+      bounds: [bodyX + 14, wy + barH + 106, bodyW - 28, 22],
+      content: { text: "抽象产品主视图区域（可替换为原生图表或关键业务流程条）" },
+    },
+  ];
+}
+
+for (const btn of document.querySelectorAll("[data-photogrid]")) {
+  btn.addEventListener("click", () => {
+    const kind = btn.dataset.photogrid;
+    closeAllPillPopovers();
+    insertElements(buildPhotoGridElements(kind));
+    toast(`已插入多图拼图栅格（${kind}）`, "success");
+  });
+}
+
+for (const btn of document.querySelectorAll("[data-wireframe]")) {
+  btn.addEventListener("click", () => {
+    const kind = btn.dataset.wireframe;
+    closeAllPillPopovers();
+    insertElements(buildWireframeElements(kind));
+    toast(`已插入抽象产品原型组件（${kind}）`, "success");
+  });
+}
+
+// Slide management
+function syncManifestPages() {
+  state.manifestObj.pages = state.pages.map((p) => p.path);
+  state.manifestText = state.manifestText.trimStart().startsWith("{")
+    ? JSON.stringify(state.manifestObj, null, 2) + "\n"
+    : dumpYaml(state.manifestObj) + "\n";
+  markDirty();
+}
+
+dom.btnAddSlide.addEventListener("click", () => {
+  const nextNum = String(state.pages.length + 1).padStart(2, "0");
+  const newPath = `pages/${nextNum}_${Date.now().toString(36).slice(-3)}.page`;
+  const obj = {
+    pageType: "content",
+    background: { type: "solid", color: "$bg" },
+    elements: [
+      {
+        elementId: "e0",
+        elementType: "text",
+        bounds: [48, 44, 620, 44],
+        content: { text: "新页面结论标题", fontSize: 24, bold: true, color: "$text", align: ["left", "top"] },
+      },
+    ],
+  };
+  const useJson = currentPage()?.isJson ?? false;
+  state.pages.splice(state.currentIndex + 1, 0, {
+    path: newPath,
+    isJson: useJson,
+    content: (useJson ? JSON.stringify(obj, null, 2) : dumpYaml(obj)) + "\n",
+    obj,
+    dirty: true,
+  });
+  state.currentIndex += 1;
+  state.selectedElIndex = null;
+  syncManifestPages();
+  renderAll();
+  toast("已新建空白页");
+});
+
+dom.btnDupSlide.addEventListener("click", () => {
+  const page = currentPage();
+  if (!page) return;
+  const copyObj = parseYaml(page.content);
+  const newPath = `pages/${String(state.pages.length + 1).padStart(2, "0")}_copy_${Date.now().toString(36).slice(-3)}.page`;
+  state.pages.splice(state.currentIndex + 1, 0, {
+    path: newPath,
+    isJson: page.isJson,
+    content: (page.isJson ? JSON.stringify(copyObj, null, 2) : dumpYaml(copyObj)) + "\n",
+    obj: copyObj,
+    dirty: true,
+  });
+  state.currentIndex += 1;
+  syncManifestPages();
+  renderAll();
+  toast("已复制当前页");
+});
+
+dom.btnMoveUp.addEventListener("click", () => {
+  if (state.currentIndex <= 0) return;
+  const [p] = state.pages.splice(state.currentIndex, 1);
+  state.pages.splice(state.currentIndex - 1, 0, p);
+  state.currentIndex -= 1;
+  syncManifestPages();
+  renderAll();
+});
+
+dom.btnMoveDown.addEventListener("click", () => {
+  if (state.currentIndex >= state.pages.length - 1) return;
+  const [p] = state.pages.splice(state.currentIndex, 1);
+  state.pages.splice(state.currentIndex + 1, 0, p);
+  state.currentIndex += 1;
+  syncManifestPages();
+  renderAll();
+});
+
+dom.btnDelSlide.addEventListener("click", () => {
+  if (state.pages.length <= 1) {
+    toast("至少保留 1 页幻灯片", "error");
+    return;
+  }
+  state.pages.splice(state.currentIndex, 1);
+  state.currentIndex = Math.max(0, state.currentIndex - 1);
+  state.selectedElIndex = null;
+  syncManifestPages();
+  renderAll();
+  toast("已删除页面");
+});
+
+// Undo / Redo
+dom.btnUndo.addEventListener("click", () => {
+  const snap = state.undoStack.pop();
+  if (!snap) return;
+  const page = state.pages[snap.pageIndex];
+  if (!page) return;
+  state.redoStack.push({ pageIndex: snap.pageIndex, content: page.content });
+  page.content = snap.content;
+  page.obj = parseYaml(snap.content) || { elements: [] };
+  state.currentIndex = snap.pageIndex;
+  markDirty();
+  updateUndoButtons();
+  renderAll();
+});
+
+dom.btnRedo.addEventListener("click", () => {
+  const snap = state.redoStack.pop();
+  if (!snap) return;
+  const page = state.pages[snap.pageIndex];
+  if (!page) return;
+  state.undoStack.push({ pageIndex: snap.pageIndex, content: page.content });
+  page.content = snap.content;
+  page.obj = parseYaml(snap.content) || { elements: [] };
+  state.currentIndex = snap.pageIndex;
+  markDirty();
+  updateUndoButtons();
+  renderAll();
+});
+
+// Zoom controls
+dom.btnZoomIn.addEventListener("click", () => {
+  state.zoom = Math.min(2.2, +(state.actualScale + 0.15).toFixed(2));
+  renderCurrentSlide();
+});
+dom.btnZoomOut.addEventListener("click", () => {
+  state.zoom = Math.max(0.35, +(state.actualScale - 0.15).toFixed(2));
+  renderCurrentSlide();
+});
+dom.btnZoomFit.addEventListener("click", () => {
+  state.zoom = "fit";
+  renderCurrentSlide();
+});
+window.addEventListener("resize", () => {
+  if (state.presenting) renderPresentSlide();
+  else if (state.zoom === "fit") renderCurrentSlide();
+});
+
+// Click blank stage to deselect & close popovers
+dom.stageViewport.addEventListener("pointerdown", (e) => {
+  dom.exportPopover.hidden = true;
+  if (e.target === dom.stageViewport || e.target.classList.contains("pptd-slide-surface")) {
+    state.selectedElIndex = null;
+    renderCurrentSlide();
+    renderInspector();
+    renderQuickFormatBar();
+  }
+});
+
+// Drawer & Rail toggles
+dom.btnToggleRail.addEventListener("click", () => setRailOpen(!state.railOpen));
+dom.btnToggleDrawer.addEventListener("click", () => setDrawerOpen(!state.drawerOpen));
+dom.btnCloseDrawer.addEventListener("click", () => setDrawerOpen(false));
+
+for (const btn of document.querySelectorAll(".tab-btn")) {
+  btn.addEventListener("click", () => activateTab(btn.dataset.tab));
+}
+
+// Export Popover & Transition segmented toggle
+dom.btnExportMenu.addEventListener("click", (e) => {
+  e.stopPropagation();
+  dom.exportPopover.hidden = !dom.exportPopover.hidden;
+});
+document.addEventListener("click", (e) => {
+  if (!dom.exportPopover.hidden && !e.target.closest(".export-anchor")) {
+    dom.exportPopover.hidden = true;
+  }
+});
+for (const seg of document.querySelectorAll(".seg-btn")) {
+  seg.addEventListener("click", () => {
+    state.transition = seg.dataset.transition || "fade";
+    for (const s of document.querySelectorAll(".seg-btn")) {
+      s.classList.toggle("is-active", s === seg);
+    }
+  });
+}
+
+// Fullscreen Presentation Mode
+function renderPresentSlide() {
+  const page = currentPage();
+  if (!page) return;
+  const [w, h] = getSlideSize();
+  const scale = Math.min((window.innerWidth - 48) / w, (window.innerHeight - 88) / h);
+  dom.presentStage.innerHTML = "";
+  dom.presentStage.style.width = `${Math.round(w * scale)}px`;
+  dom.presentStage.style.height = `${Math.round(h * scale)}px`;
+
+  const host = document.createElement("div");
+  host.style.width = `${w}px`;
+  host.style.height = `${h}px`;
+  host.style.transform = `scale(${scale})`;
+  host.style.transformOrigin = "top left";
+  const { slide } = renderSlideToElement(page.obj, state.manifestObj, {
+    resolveAssetUrl,
+    onIconMissing: scheduleMissingIconFetch,
+    onSvgMissing: scheduleMissingSvgFetch,
+    interactive: false,
+  });
+  host.appendChild(slide);
+  dom.presentStage.appendChild(host);
+  dom.presentCounter.textContent = `${state.currentIndex + 1} / ${state.pages.length}`;
+}
+
+function enterPresentation() {
+  if (!state.pages.length) return;
+  state.presenting = true;
+  dom.presentOverlay.hidden = false;
+  renderPresentSlide();
+}
+
+function exitPresentation() {
+  state.presenting = false;
+  dom.presentOverlay.hidden = true;
+}
+
+dom.btnPresent.addEventListener("click", enterPresentation);
+dom.presentExit.addEventListener("click", exitPresentation);
+dom.presentPrev.addEventListener("click", () => {
+  if (state.currentIndex > 0) {
+    state.currentIndex -= 1;
+    renderPresentSlide();
+    renderAll();
+  }
+});
+dom.presentNext.addEventListener("click", () => {
+  if (state.currentIndex < state.pages.length - 1) {
+    state.currentIndex += 1;
+    renderPresentSlide();
+    renderAll();
+  }
+});
+
+// Raw YAML / JSON apply
+dom.btnApplyYaml.addEventListener("click", () => {
+  const page = currentPage();
+  if (!page) return;
+  try {
+    const parsed = parseYaml(dom.yamlEditor.value);
+    if (!parsed || typeof parsed !== "object") throw new Error("根节点必须是对象");
+    pushUndoSnapshot();
+    page.obj = parsed;
+    page.content = dom.yamlEditor.value;
+    page.isJson = page.content.trimStart().startsWith("{");
+    dom.yamlStatus.textContent = "源码已应用到画布";
+    markDirty();
+    renderAll();
+    toast("已应用源码修改", "success");
+  } catch (err) {
+    dom.yamlStatus.textContent = `解析错误：${err.message}`;
+    toast(`解析错误：${err.message}`, "error");
+  }
+});
+
+// Save changes
+async function saveDeckToDisk({ createSnapshot = false, snapshotNote = "" } = {}) {
+  if (state.mode === "workspace") {
+    const res = await fetch("/api/workspace/save", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        manifestContent: state.manifestText,
+        pages: state.pages.map((p) => ({ path: p.path, content: p.content })),
+        createSnapshot,
+        snapshotNote,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "保存失败");
+    state.revision = data.revision;
+    state.revisions = data.revisions || state.revisions;
+    state.dirty = false;
+    dom.revBadge.textContent = `v${state.revision}`;
+    if (dom.drawerCurRev) dom.drawerCurRev.textContent = `v${state.revision}`;
+    dom.btnSave.disabled = true;
+    dom.btnSave.textContent = "已保存";
+    dom.btnSave.classList.remove("is-dirty");
+    setStatus("ready", "已连接");
+    renderRevisions();
+    toast(createSnapshot ? `已保存并创建快照 v${state.revision}` : `已保存 v${state.revision}`, "success");
+    return;
+  }
+
+  if (state.mode === "fs-writable" && state.fsRootHandle) {
+    await writeFsFile(state.manifestPath, state.manifestText);
+    for (const page of state.pages) {
+      const target = assertWritableChangePath(state.fsBaseDir, page.path);
+      await writeFsFile(target, page.content);
+    }
+    state.dirty = false;
+    dom.btnSave.disabled = true;
+    dom.btnSave.textContent = "已保存";
+    dom.btnSave.classList.remove("is-dirty");
+    setStatus("ready", "已写入");
+    toast("已写入授权的本地文件夹", "success");
+  }
+}
+
+dom.btnSave.addEventListener("click", () => {
+  saveDeckToDisk().catch((err) => toast(err.message, "error"));
+});
+
+// Validation
+dom.btnValidate.addEventListener("click", async () => {
+  if (state.mode !== "workspace") return;
+  try {
+    if (state.dirty) await saveDeckToDisk();
+    dom.validationSummary.className = "qa-status-banner";
+    dom.validationSummary.textContent = "正在运行本地语法与对比度检查...";
+    const res = await fetch("/api/workspace/validate", { method: "POST" });
+    const report = await res.json();
+    if (!res.ok) throw new Error(report.error || "校验失败");
+
+    if (dom.qaStatPages) dom.qaStatPages.textContent = String(report.pagesChecked ?? state.pages.length);
+    if (dom.qaStatErrors) {
+      dom.qaStatErrors.textContent = String(report.errors ?? 0);
+      dom.qaStatErrors.className = `qa-metric-val ${(report.errors ?? 0) === 0 ? "is-ok" : "is-err"}`;
+    }
+    if (dom.qaStatWarnings) {
+      dom.qaStatWarnings.textContent = String(report.warnings ?? 0);
+      dom.qaStatWarnings.className = `qa-metric-val ${(report.warnings ?? 0) === 0 ? "is-ok" : "is-warn"}`;
+    }
+    dom.validationSummary.className = `qa-status-banner ${report.ok ? "is-pass" : "is-fail"}`;
+    const da = report.designAudit;
+    const designTag = da
+      ? ` · Lv.1 设计分 ${da.score}/100（平均留白 ${Math.round((da.avgWhitespace ?? 0) * 100)}%）`
+      : "";
+    dom.validationSummary.textContent = report.ok
+      ? `${report.pagesChecked} 页通过${designTag}`
+      : `发现 ${report.errors} 个错误，${report.warnings} 个警告${designTag}`;
+    dom.validationIssues.innerHTML = "";
+    for (const issue of report.issues || []) {
+      const li = document.createElement("li");
+      const level = issue.level || issue.severity || "warning";
+      const loc = issue.location || issue.file || "deck";
+      li.className = `issue-item ${level}`;
+      li.textContent = `[${issue.code}] ${loc}: ${issue.message}`;
+      dom.validationIssues.appendChild(li);
+    }
+    for (const sug of da?.suggestions || []) {
+      const li = document.createElement("li");
+      li.className = "issue-item warning";
+      li.textContent = `[设计建议·${sug.code}] ${sug.location}: ${sug.message}`;
+      dom.validationIssues.appendChild(li);
+    }
+    toast(report.ok ? "文档健康检查通过" : "发现待修复项，请查看面板", report.ok ? "success" : "error");
+  } catch (err) {
+    dom.validationSummary.className = "qa-status-banner is-fail";
+    dom.validationSummary.textContent = `校验失败：${err.message}`;
+    toast(err.message, "error");
+  }
+});
+
+function formatRevNote(rawNote) {
+  const s = String(rawNote || "");
+  if (/^Confirmed export \(fade\)$/i.test(s)) return "导出存档（淡入淡出）";
+  if (/^Confirmed export \(none\)$/i.test(s)) return "导出存档（无切换）";
+  return s || "手动快照";
+}
+
+// Revisions
+function renderRevisions() {
+  if (dom.revCountChip) dom.revCountChip.textContent = String(state.revisions.length);
+  dom.revisionList.innerHTML = "";
+  if (!state.revisions.length) {
+    const empty = document.createElement("li");
+    empty.className = "empty-well is-clickable";
+    empty.setAttribute("role", "button");
+    empty.setAttribute("tabindex", "0");
+    empty.innerHTML = `
+      <svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M10 3.5L16.5 7L10 10.5L3.5 7L10 3.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M3.5 11L10 14.5L16.5 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>暂无快照，点击创建首个存档</span>
+    `;
+    empty.addEventListener("click", () => dom.btnCreateSnapshot.click());
+    dom.revisionList.appendChild(empty);
+    return;
+  }
+  for (const rev of state.revisions) {
+    const li = document.createElement("li");
+    li.className = "rev-item";
+    const time = new Date(rev.createdAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+    const title = formatRevNote(rev.note);
+    li.innerHTML = `
+      <div class="rev-item-top">
+        <span class="rev-item-title">${escapeHtml(title)}</span>
+        <button class="mini-btn" type="button">恢复</button>
+      </div>
+      <div class="rev-item-meta">v${escapeHtml(rev.revision)} · ${escapeHtml(time)} · ${escapeHtml(rev.pageCount)} 页</div>
+    `;
+    li.querySelector("button").addEventListener("click", async () => {
+      try {
+        const res = await fetch(`/api/workspace/revisions/${encodeURIComponent(rev.id)}/restore`, {
+          method: "POST",
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "恢复失败");
+        loadDeckIntoState(data.deck, "workspace");
+        toast(`已恢复快照 v${rev.revision}`, "success");
+      } catch (err) {
+        toast(err.message, "error");
+      }
+    });
+    dom.revisionList.appendChild(li);
+  }
+}
+
+async function createManualSnapshot() {
+  if (state.mode !== "workspace") {
+    toast("请先挂载本地项目目录后再创建快照", "error");
+    return;
+  }
+  const customNote = dom.snapshotNoteInput?.value?.trim() || "";
+  try {
+    if (state.dirty) {
+      await saveDeckToDisk({
+        createSnapshot: true,
+        snapshotNote: customNote || `手动快照 v${state.revision + 1}`,
+      });
+    } else {
+      const res = await fetch("/api/workspace/revisions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note: customNote || `手动快照 v${state.revision}` }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "创建快照失败");
+      state.revisions = data.revisions || [];
+      renderRevisions();
+      toast(`已创建版本快照 (${customNote || `v${state.revision}`})`, "success");
+    }
+    if (dom.snapshotNoteInput) dom.snapshotNoteInput.value = "";
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+dom.btnCreateSnapshot.addEventListener("click", createManualSnapshot);
+dom.snapshotNoteInput?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    createManualSnapshot();
+  }
+});
+
+// AI Edit Notes
+function renderAiNotes() {
+  if (dom.aiCountChip) dom.aiCountChip.textContent = String(state.aiNotes.length);
+  dom.aiNotesList.innerHTML = "";
+  if (!state.aiNotes.length) {
+    const empty = document.createElement("li");
+    empty.className = "empty-well is-clickable";
+    empty.innerHTML = `
+      <svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M10 3L11.6 8.4L17 10L11.6 11.6L10 17L8.4 11.6L3 10L8.4 8.4L10 3Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+      <span>暂无待处理修改</span>
+    `;
+    empty.addEventListener("click", () => dom.quickAiInput?.focus());
+    dom.aiNotesList.appendChild(empty);
+    return;
+  }
+  for (const note of state.aiNotes) {
+    const li = document.createElement("li");
+    li.className = "ai-note-item";
+    const targetTag = note.elementIndex !== null && note.elementIndex !== undefined
+      ? `${note.pagePath} #${note.elementIndex + 1}`
+      : `${note.pagePath} (整页)`;
+    li.innerHTML = `
+      <div class="ai-note-top">
+        <code>${escapeHtml(targetTag)}</code>
+        <div class="ai-note-actions">
+          <button class="mini-btn" data-act="copy" type="button">复制</button>
+          <button class="mini-btn danger" data-act="del" type="button">移除</button>
+        </div>
+      </div>
+      <div>${escapeHtml(note.instruction)}</div>
+    `;
+    li.querySelector('[data-act="copy"]').addEventListener("click", async () => {
+      const promptText = `请修改 ${targetTag}${note.elementSummary ? `（${note.elementSummary}）` : ""}：${note.instruction}`;
+      try {
+        await navigator.clipboard?.writeText(promptText);
+        toast("已复制 AI 修改指令", "success");
+      } catch {
+        toast("请手动复制指令", "error");
+      }
+    });
+    li.querySelector('[data-act="del"]').addEventListener("click", async () => {
+      const res = await fetch(`/api/workspace/ai-notes/${encodeURIComponent(note.id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (res.ok) {
+        state.aiNotes = data.notes || [];
+        renderAiNotes();
+      }
+    });
+    dom.aiNotesList.appendChild(li);
+  }
+}
+
+async function submitAiNote(instructionText) {
+  const page = currentPage();
+  const instruction = String(instructionText || "").trim();
+  if (!page || !instruction) {
+    toast("请先填写修改说明", "error");
+    return false;
+  }
+
+  let elementIndex = null;
+  let summary = "整页修改";
+  let promptText = `请修改 ${page.path}：${instruction}`;
+
+  if (state.selectedElIndex !== null && page.obj?.elements?.[state.selectedElIndex]) {
+    elementIndex = state.selectedElIndex;
+    const raw = page.obj.elements[elementIndex];
+    const { type, spec } = unwrapElement(raw);
+    summary = `${type} bounds=${JSON.stringify(spec.bounds || [])}`;
+    promptText = `请修改 ${page.path} 的第 ${elementIndex + 1} 个元素（${summary}）：${instruction}`;
+  }
+
+  try {
+    await navigator.clipboard?.writeText(promptText);
+  } catch {
+    // ignore clipboard errors
+  }
+
+  if (state.mode === "workspace") {
+    const res = await fetch("/api/workspace/ai-notes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        pagePath: page.path,
+        elementIndex,
+        elementSummary: summary,
+        instruction,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      toast(data.error || "写入 AI 队列失败", "error");
+      return false;
+    }
+    state.aiNotes = data.notes || [];
+    renderAiNotes();
+  }
+  toast("已写入 AI 修改队列并复制指令", "success");
+  return true;
+}
+
+dom.btnSendAiNote.addEventListener("click", async () => {
+  if (await submitAiNote(dom.aiNoteInput.value)) dom.aiNoteInput.value = "";
+});
+
+dom.btnQuickAiAdd?.addEventListener("click", async () => {
+  if (await submitAiNote(dom.quickAiInput.value)) dom.quickAiInput.value = "";
+});
+
+dom.quickAiInput?.addEventListener("keydown", async (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    if (await submitAiNote(dom.quickAiInput.value)) dom.quickAiInput.value = "";
+  }
+});
+
+// Confirm & Export PPTX
+dom.btnExport.addEventListener("click", async () => {
+  if (state.mode !== "workspace") {
+    toast("请先挂载本地项目目录后再导出 PPTX", "error");
+    return;
+  }
+  const label = dom.btnExport.querySelector("span") || dom.btnExport;
+  try {
+    dom.btnExport.disabled = true;
+    label.textContent = "正在本地导出...";
+    if (state.dirty) await saveDeckToDisk();
+
+    const res = await fetch("/api/workspace/export", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ transition: state.transition, snapshot: true }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "导出失败");
+
+    dom.exportPopover.hidden = true;
+    toast(`导出成功：${data.fileName} (${data.slides} 页 · ${Math.round(data.bytes / 1024)} KB)`, "success");
+    const revRes = await fetch("/api/workspace/revisions");
+    if (revRes.ok) {
+      const revData = await revRes.json();
+      state.revisions = revData.revisions || [];
+      renderRevisions();
+    }
+    const a = document.createElement("a");
+    a.href = data.downloadUrl;
+    a.download = data.fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } catch (err) {
+    toast(`导出失败：${err.message}`, "error");
+  } finally {
+    dom.btnExport.disabled = false;
+    label.textContent = "确认并导出 PPTX";
+  }
+});
+
+// Server Workspace & SSE
+async function openServerWorkspace(dir) {
+  const res = await fetch("/api/workspace/open", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ dir }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "打开目录失败");
+  loadDeckIntoState(data.deck, "workspace");
+  dom.openDialog.close();
+  toast(`已打开：${data.deck.title}`, "success");
+}
+
+async function reloadFromServer() {
+  const res = await fetch("/api/workspace");
+  const data = await res.json();
+  if (res.ok && data.open && data.deck) {
+    loadDeckIntoState(data.deck, "workspace");
+    return true;
+  }
+  if (state.lastWorkspace?.dir) {
+    await openServerWorkspace(state.lastWorkspace.dir);
+    return true;
+  }
+  return false;
+}
+
+function connectSse() {
+  if (state.sse) state.sse.close();
+  const es = new EventSource("/api/events");
+  es.addEventListener("deck-changed", async (event) => {
+    if (state.mode !== "workspace") return;
+    if (state.dirty) {
+      toast("磁盘文件已被外部修改，点击 ↻ 手动重载");
+      return;
+    }
+    try {
+      const payload = JSON.parse(event.data || "{}");
+      await reloadFromServer();
+      toast(`画布已热刷新 (${payload.file || "外部变更"})`, "success");
+    } catch {
+      // ignore
+    }
+  });
+  state.sse = es;
+}
+
+// Browser File System fallback
+async function writeFsFile(relPath, content) {
+  const parts = normalizeRelativePath(relPath).split("/");
+  const fileName = parts.pop();
+  let dir = state.fsRootHandle;
+  for (const seg of parts) {
+    dir = await dir.getDirectoryHandle(seg, { create: true });
+  }
+  const fh = await dir.getFileHandle(fileName, { create: true });
+  const writable = await fh.createWritable();
+  await writable.write(content);
+  await writable.close();
+}
+
+async function indexFsDirectory(dirHandle, prefix = "", map = new Map()) {
+  for await (const [name, handle] of dirHandle.entries()) {
+    if (name.startsWith(".")) continue;
+    const p = prefix ? `${prefix}/${name}` : name;
+    if (handle.kind === "file") map.set(p, handle);
+    else if (handle.kind === "directory") await indexFsDirectory(handle, p, map);
+  }
+  return map;
+}
+
+async function openBrowserDirectory(writable) {
+  if (writable && typeof window.showDirectoryPicker === "function") {
+    const dirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+    const indexed = await indexFsDirectory(dirHandle);
+    const manifests = [...indexed.keys()].filter((p) => p.toLowerCase().endsWith(".pptd")).sort();
+    if (!manifests.length) throw new Error("未找到 .pptd 清单文件");
+    const manifestPath = manifests[0];
+    const manifestContent = await (await indexed.get(manifestPath).getFile()).text();
+    const base = dirname(manifestPath);
+    const pagePaths = extractPagePaths(manifestContent);
+
+    state.fsMediaUrls.forEach((u) => URL.revokeObjectURL(u));
+    state.fsMediaUrls.clear();
+    for (const [p, handle] of indexed.entries()) {
+      if (/\.(?:png|jpe?g|gif|svg|webp)$/i.test(p)) {
+        const file = await handle.getFile();
+        state.fsMediaUrls.set(p, URL.createObjectURL(file));
+      }
+    }
+
+    const pages = [];
+    for (const entry of pagePaths) {
+      const fullKey = joinDeckPath(base, entry);
+      const handle = indexed.get(fullKey);
+      if (!handle) throw new Error(`缺少页面文件：${fullKey}`);
+      pages.push({ path: entry, content: await (await handle.getFile()).text() });
+    }
+
+    state.fsRootHandle = dirHandle;
+    state.fsBaseDir = base;
+    loadDeckIntoState(
+      {
+        name: dirHandle.name,
+        title: titleFromManifest(manifestContent, dirHandle.name),
+        manifestPath,
+        manifestContent,
+        pages,
+      },
+      "fs-writable",
+    );
+    dom.openDialog.close();
+    toast(`已打开：${dirHandle.name}`, "success");
+    return;
+  }
+
+  dom.folderFallback.value = "";
+  dom.folderFallback.click();
+}
+
+dom.folderFallback.addEventListener("change", async () => {
+  const files = [...(dom.folderFallback.files || [])];
+  if (!files.length) return;
+  try {
+    const indexed = new Map();
+    for (const file of files) {
+      const rel = normalizeRelativePath(file.webkitRelativePath || file.name);
+      indexed.set(rel, file);
+    }
+    const manifests = [...indexed.keys()].filter((p) => p.toLowerCase().endsWith(".pptd")).sort();
+    if (!manifests.length) throw new Error("未找到 .pptd 清单文件");
+    const manifestPath = manifests[0];
+    const manifestContent = await indexed.get(manifestPath).text();
+    const base = dirname(manifestPath);
+    const pagePaths = extractPagePaths(manifestContent);
+
+    state.fsMediaUrls.forEach((u) => URL.revokeObjectURL(u));
+    state.fsMediaUrls.clear();
+    for (const [p, file] of indexed.entries()) {
+      if (/\.(?:png|jpe?g|gif|svg|webp)$/i.test(p)) {
+        const trimmed = base && p.startsWith(`${base}/`) ? p.slice(base.length + 1) : p;
+        state.fsMediaUrls.set(trimmed, URL.createObjectURL(file));
+      }
+    }
+
+    const pages = [];
+    for (const entry of pagePaths) {
+      const fullKey = joinDeckPath(base, entry);
+      const file = indexed.get(fullKey);
+      if (!file) throw new Error(`缺少页面文件：${fullKey}`);
+      pages.push({ path: entry, content: await file.text() });
+    }
+
+    loadDeckIntoState(
+      {
+        name: base || "已上传文件夹",
+        title: titleFromManifest(manifestContent, base || "文稿"),
+        manifestPath,
+        manifestContent,
+        pages,
+      },
+      "fs-readonly",
+    );
+    dom.openDialog.close();
+    toast("已以只读模式打开文件夹", "success");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+// Dialog focus management (ui-ux-pro-max accessibility)
+let dialogOpener = null;
+dom.openFolder.addEventListener("click", () => {
+  dialogOpener = document.activeElement;
+  dom.openDialog.showModal();
+  dom.serverDirInput.focus();
+});
+dom.closeOpenDialog.addEventListener("click", () => dom.openDialog.close());
+dom.openDialog.addEventListener("close", () => {
+  dialogOpener?.focus?.();
+});
+
+dom.openDemo.addEventListener("click", async () => {
+  if (state.mode === "demo" && state.lastWorkspace) {
+    try {
+      await reloadFromServer();
+      toast(`已返回：${state.lastWorkspace.title}`, "success");
+    } catch (e) {
+      toast(e.message, "error");
+    }
+    return;
+  }
+  loadDeckIntoState(buildDemoDeck(), "demo");
+  if (state.lastWorkspace) {
+    toast("正在预览示例，点击「← 返回文稿」可随时切回原项目");
+  }
+});
+dom.reloadDeck.addEventListener("click", () => {
+  reloadFromServer()
+    .then((ok) => toast(ok ? "已从磁盘重新载入" : "当前无已挂载的磁盘目录"))
+    .catch((e) => toast(e.message, "error"));
+});
+dom.btnOpenServerDir.addEventListener("click", () => {
+  const dir = dom.serverDirInput.value.trim();
+  if (!dir) return;
+  openServerWorkspace(dir).catch((e) => toast(e.message, "error"));
+});
+dom.chooseWritableFolder.addEventListener("click", () => {
+  openBrowserDirectory(true).catch((e) => {
+    if (e.name !== "AbortError") toast(e.message, "error");
+  });
+});
+dom.uploadFolder.addEventListener("click", () => openBrowserDirectory(false));
+
+// Keyboard shortcuts
+window.addEventListener("keydown", (event) => {
+  if (state.presenting) {
+    if (event.key === "Escape") exitPresentation();
+    else if (event.key === "ArrowRight" || event.key === " " || event.key === "PageDown") {
+      event.preventDefault();
+      dom.presentNext.click();
+    } else if (event.key === "ArrowLeft" || event.key === "PageUp") {
+      event.preventDefault();
+      dom.presentPrev.click();
+    }
+    return;
+  }
+
+  if (event.key === "Escape") {
+    dom.exportPopover.hidden = true;
+    if (state.drawerOpen) setDrawerOpen(false);
+    return;
+  }
+
+  const activeTag = document.activeElement?.tagName;
+  const inInput = activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT";
+
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+    event.preventDefault();
+    if (!dom.btnSave.disabled) saveDeckToDisk().catch((e) => toast(e.message, "error"));
+    return;
+  }
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z" && !inInput) {
+    event.preventDefault();
+    if (event.shiftKey) dom.btnRedo.click();
+    else dom.btnUndo.click();
+    return;
+  }
+  if (inInput) return;
+
+  if ((event.key === "Delete" || event.key === "Backspace") && state.selectedElIndex !== null) {
+    event.preventDefault();
+    deleteSelectedElement();
+    return;
+  }
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key) && state.selectedElIndex !== null) {
+    event.preventDefault();
+    const step = event.shiftKey ? 10 : 1;
+    applyInspectorEdit((spec) => {
+      if (!Array.isArray(spec.bounds)) spec.bounds = [0, 0, 100, 40];
+      if (event.key === "ArrowLeft") spec.bounds[0] -= step;
+      if (event.key === "ArrowRight") spec.bounds[0] += step;
+      if (event.key === "ArrowUp") spec.bounds[1] -= step;
+      if (event.key === "ArrowDown") spec.bounds[1] += step;
+    });
+    return;
+  }
+  if (event.key === "PageDown" && state.currentIndex < state.pages.length - 1) {
+    state.currentIndex += 1;
+    state.selectedElIndex = null;
+    renderAll();
+  } else if (event.key === "PageUp" && state.currentIndex > 0) {
+    state.currentIndex -= 1;
+    state.selectedElIndex = null;
+    renderAll();
+  }
+});
+
+// Bootstrap
+async function init() {
+  try {
+    const [healthRes, wsRes, exRes, palRes] = await Promise.all([
+      fetch("/api/health"),
+      fetch("/api/workspace"),
+      fetch("/api/examples"),
+      fetch("/api/palettes"),
+    ]);
+    if (healthRes.ok) {
+      const health = await healthRes.json();
+      state.engineAvailable = Boolean(health.engineAvailable);
+    }
+    if (palRes.ok) {
+      const palData = await palRes.json();
+      if (Array.isArray(palData.themes) && palData.themes.length > 0) {
+        curatedThemes = palData.themes;
+        renderThemeSwatches();
+      }
+    }
+    if (exRes.ok) {
+      const { examples = [], templates = [] } = await exRes.json();
+      if (templates.length > 0 && dom.templatesSection && dom.templateCards) {
+        dom.templatesSection.hidden = false;
+        dom.templateCards.innerHTML = "";
+        for (const tpl of templates) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "example-card";
+          btn.innerHTML = `<strong>${escapeHtml(tpl.title)}</strong><small>${escapeHtml(tpl.id)}</small>`;
+          btn.addEventListener("click", () => openServerWorkspace(tpl.dir).catch((e) => toast(e.message, "error")));
+          dom.templateCards.appendChild(btn);
+        }
+      }
+      if (examples.length > 0) {
+        dom.examplesSection.hidden = false;
+        dom.exampleCards.innerHTML = "";
+        for (const ex of examples) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "example-card";
+          btn.innerHTML = `<strong>${escapeHtml(ex.title)}</strong><small>${escapeHtml(ex.id)}</small>`;
+          btn.addEventListener("click", () => openServerWorkspace(ex.dir).catch((e) => toast(e.message, "error")));
+          dom.exampleCards.appendChild(btn);
+        }
+      }
+    }
+    connectSse();
+
+    if (wsRes.ok) {
+      const wsData = await wsRes.json();
+      if (wsData.open && wsData.deck) {
+        loadDeckIntoState(wsData.deck, "workspace");
+        return;
+      }
+    }
+  } catch {
+    // Offline static fallback
+  }
+  loadDeckIntoState(buildDemoDeck(), "demo");
+}
+
+init();

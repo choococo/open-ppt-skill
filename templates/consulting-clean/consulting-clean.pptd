@@ -1,0 +1,60 @@
+version: v2
+title: 麦肯锡极简咨询风模板
+size: [960, 540]
+theme:
+  colors:
+    bg: "#FFFFFF"
+    surface: "#F8FAFC"
+    border: "#E2E8F0"
+    primary: "#1E3A8A"
+    accent: "#0EA5E9"
+    positive: "#10B981"
+    negative: "#EF4444"
+    text: "#0F172A"
+    muted: "#64748B"
+  textStyles:
+    kicker:
+      fontSize: 10
+      color: "$accent"
+      bold: true
+      letterSpacing: 2
+      fontFamily: "微软雅黑"
+    actionTitle:
+      fontSize: 22
+      color: "$text"
+      bold: true
+      lineHeight: 1.25
+      fontFamily: "微软雅黑"
+    subtitle:
+      fontSize: 12
+      color: "$muted"
+      lineHeight: 1.4
+      fontFamily: "微软雅黑"
+    body:
+      fontSize: 12.5
+      color: "$text"
+      lineHeight: 1.6
+      fontFamily: "微软雅黑"
+    note:
+      fontSize: 9.5
+      color: "$muted"
+      fontFamily: "微软雅黑"
+  tableStyles:
+    consulting:
+      cellStyle:
+        fontSize: 11
+        color: "$text"
+        fontFamily: "微软雅黑"
+        border: [null, null, {style: solid, width: 0.5, color: "$border"}, null]
+      firstRowStyle:
+        fill: {type: solid, color: "$primary"}
+        color: "#FFFFFF"
+        bold: true
+        border: null
+      bodyStyles:
+        - {fill: {type: solid, color: "#FFFFFF"}}
+        - {fill: {type: solid, color: "$surface"}}
+pages:
+  - pages/01_cover.page
+  - pages/02_chart_insight.page
+  - pages/03_table_kpi.page

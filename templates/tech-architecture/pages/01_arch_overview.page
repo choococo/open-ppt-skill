@@ -1,0 +1,142 @@
+pageType: content
+background:
+  type: solid
+  color: "$bg"
+elements:
+  - elementId: kicker
+    elementType: text
+    bounds: [48, 30, 400, 18]
+    content:
+      style: "$kicker"
+      text: "SYSTEM ARCHITECTURE"
+  - elementId: title
+    elementType: text
+    bounds: [48, 50, 864, 34]
+    content:
+      style: "$title"
+      text: "分层解耦架构：从对话生成到原生交付的确定性管线"
+  - elementId: l1-tag
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [12000]
+    bounds: [48, 112, 130, 96]
+    fill: {type: solid, color: "$primary"}
+  - elementId: l1-txt
+    elementType: text
+    bounds: [56, 136, 114, 48]
+    content:
+      fontSize: 14
+      color: "$bg"
+      bold: true
+      align: [center, middle]
+      fontFamily: "微软雅黑"
+      text: "交互编排层"
+  - elementId: l1-b1
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [10000]
+    bounds: [198, 112, 224, 96]
+    fill: {type: solid, color: "$card"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: l1-b1-t
+    elementType: text
+    bounds: [214, 128, 192, 66]
+    content:
+      fontFamily: "微软雅黑"
+      text: '<p><strong style="font-size:13px; color:$text;">AI 对话智能体</strong></p><p style="margin-top:6px"><span style="font-size:11px; color:$muted;">按 PPTD v2 规范生成页面与素材</span></p>'
+  - elementId: l1-b2
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [10000]
+    bounds: [442, 112, 224, 96]
+    fill: {type: solid, color: "$card"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: l1-b2-t
+    elementType: text
+    bounds: [458, 128, 192, 66]
+    content:
+      fontFamily: "微软雅黑"
+      text: '<p><strong style="font-size:13px; color:$text;">纯本地画布编辑器</strong></p><p style="margin-top:6px"><span style="font-size:11px; color:$muted;">拖拽缩放、改字换图与版本快照</span></p>'
+  - elementId: l1-b3
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [10000]
+    bounds: [686, 112, 226, 96]
+    fill: {type: solid, color: "$card"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: l1-b3-t
+    elementType: text
+    bounds: [702, 128, 194, 66]
+    content:
+      fontFamily: "微软雅黑"
+      text: '<p><strong style="font-size:13px; color:$text;">人机协同反馈</strong></p><p style="margin-top:6px"><span style="font-size:11px; color:$muted;">圈选指定元素发给 AI 局部重排</span></p>'
+  - elementId: arrow1
+    elementType: line
+    bounds: [460, 212, 40, 28]
+    viewBox: [40, 28]
+    points: "20,0 20,28"
+    arrow: [null, arrow]
+    border: {style: solid, width: 1.5, color: "$primary"}
+  - elementId: l2-tag
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [12000]
+    bounds: [48, 246, 130, 96]
+    fill: {type: solid, color: "#0F172A"}
+  - elementId: l2-txt
+    elementType: text
+    bounds: [56, 270, 114, 48]
+    content:
+      fontSize: 14
+      color: "$bg"
+      bold: true
+      align: [center, middle]
+      fontFamily: "微软雅黑"
+      text: "确定性引擎层"
+  - elementId: l2-b1
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [10000]
+    bounds: [198, 246, 346, 96]
+    fill: {type: solid, color: "$primarySoft"}
+    border: {style: solid, width: 1, color: "$primary"}
+  - elementId: l2-b1-t
+    elementType: text
+    bounds: [216, 262, 310, 66]
+    content:
+      fontFamily: "微软雅黑"
+      text: '<p><strong style="font-size:13px; color:$primary;">静态校验器 validate_pptd.py</strong></p><p style="margin-top:6px"><span style="font-size:11px; color:$text;">Schema / 主题变量 / 媒体路径 / 图表列名 / DAG 环路检查</span></p>'
+  - elementId: l2-b2
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [10000]
+    bounds: [564, 246, 348, 96]
+    fill: {type: solid, color: "$primarySoft"}
+    border: {style: solid, width: 1, color: "$primary"}
+  - elementId: l2-b2-t
+    elementType: text
+    bounds: [582, 262, 312, 66]
+    content:
+      fontFamily: "微软雅黑"
+      text: '<p><strong style="font-size:13px; color:$primary;">PPTX 编译器 ppd2pptx.py</strong></p><p style="margin-top:6px"><span style="font-size:11px; color:$text;">1:1 EMU 绝对定位 · 13 种现代图表 · 2163 离线矢量图标</span></p>'
+  - elementId: arrow2
+    elementType: line
+    bounds: [460, 346, 40, 28]
+    viewBox: [40, 28]
+    points: "20,0 20,28"
+    arrow: [null, arrow]
+    border: {style: solid, width: 1.5, color: "$accent"}
+  - elementId: l3-bar
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [10000]
+    bounds: [48, 380, 864, 96]
+    fill: {type: solid, color: "$card"}
+    border: {style: solid, width: 1.2, color: "$accent"}
+  - elementId: l3-txt
+    elementType: text
+    bounds: [72, 398, 816, 62]
+    content:
+      fontFamily: "微软雅黑"
+      align: [center, middle]
+      text: '<p><strong style="font-size:15px; color:$text;">交付与质检闭环：原生可编辑 .pptx + LibreOffice 离线视觉验收 + pptx2pptd 模板逆向复用</strong></p><p style="margin-top:6px"><span style="font-size:11.5px; color:$muted;">兼容 PowerPoint / WPS / Keynote · 支持私有化部署 · Python 3.9+ 开箱即用</span></p>'

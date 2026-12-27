@@ -1,0 +1,75 @@
+pageType: content
+background:
+  type: solid
+  color: "$bg"
+elements:
+  - elementId: kicker
+    elementType: text
+    bounds: [48, 28, 400, 18]
+    content: {style: "$kicker", text: "ARCHITECTURE TRADEOFFS"}
+  - elementId: title
+    elementType: text
+    bounds: [48, 48, 864, 36]
+    content: {style: "$title", text: "DSL 确定性编译 vs 传统方案多维对比"}
+  - elementId: code-box
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [5000]
+    bounds: [48, 104, 444, 392]
+    fill: {type: solid, color: "$mantle"}
+    border: {style: solid, width: 1, color: "$surface"}
+  - elementId: code-hdr
+    elementType: text
+    bounds: [68, 120, 400, 22]
+    content:
+      fontSize: 11
+      color: "$primary"
+      bold: true
+      fontFamily: {latin: "Consolas", ea: "微软雅黑"}
+      text: "pages/slide.page  (YAML 声明式片段)"
+  - elementId: code-body
+    elementType: text
+    bounds: [68, 152, 404, 326]
+    content:
+      style: "$code"
+      text: |
+        <p><span style="color:#CBA6F7;">elements:</span></p>
+        <p>  - <span style="color:#89B4FA;">elementId:</span> kpi-card</p>
+        <p>    <span style="color:#89B4FA;">elementType:</span> <span style="color:#A6E3A1;">shape</span></p>
+        <p>    <span style="color:#89B4FA;">shapeName:</span> <span style="color:#FAB387;">roundRect</span></p>
+        <p>    <span style="color:#89B4FA;">bounds:</span> [48, 104, 400, 180]</p>
+        <p>    <span style="color:#89B4FA;">fill:</span> {type: solid, color: "$surface"}</p>
+        <p style="margin-top:10px">  - <span style="color:#89B4FA;">elementId:</span> badge-icon</p>
+        <p>    <span style="color:#89B4FA;">elementType:</span> <span style="color:#A6E3A1;">icon</span></p>
+        <p>    <span style="color:#89B4FA;">iconName:</span> <span style="color:#FAB387;">"fas:bolt"</span></p>
+        <p>    <span style="color:#89B4FA;">fill:</span> {type: solid, color: "$primary"}</p>
+        <p style="margin-top:14px"><span style="color:#6C7086;"># 1:1 映射为原生 OOXML，零浏览器开销</span></p>
+  - elementId: radar-card
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [5000]
+    bounds: [512, 104, 400, 392]
+    fill: {type: solid, color: "$surface"}
+    border: {style: solid, width: 1, color: "$overlay"}
+  - elementId: radar
+    elementType: chart
+    bounds: [526, 118, 372, 364]
+    title: "综合工程能力评分（满分 100）"
+    data:
+      cols: [dim, pptd_local, html_shot, raw_code]
+      rows:
+        - [可编辑性, 96, 20, 82]
+        - [几何还原, 98, 92, 65]
+        - [离线可控, 100, 60, 95]
+        - [AI易生成, 92, 85, 58]
+        - [转换速度, 97, 45, 90]
+    spokeAxis: {min: 0, max: 100}
+    series:
+      - type: radar
+        encode: {category: dim, y: pptd_local}
+        name: "PPTD 本地引擎"
+        lineColor: "#89B4FA"
+      - type: radar
+        encode: {category: dim, y: html_shot}
+        name: "网页整页截图"
+        lineColor: "#FAB387"

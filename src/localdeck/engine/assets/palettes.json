@@ -1,0 +1,353 @@
+{
+  "version": "2.0.0",
+  "rules": {
+    "proportion": "60-30-10 (60% bg canvas, 30% neutral surface/text/border, 10% primary/accent focal)",
+    "wcagContrast": {
+      "normalTextMin": 4.5,
+      "largeTextOrGraphicMin": 3.0
+    }
+  },
+  "recommendedTools": [
+    { "name": "Happy Hues", "url": "https://www.happyhues.co", "bestFor": "在真实排版语境下预览背景/标题/正文/强调色的层次分工" },
+    { "name": "Realtime Colors", "url": "https://www.realtimecolors.com", "bestFor": "实时测试投影与屏幕 WCAG 对比度与可读性" },
+    { "name": "Coolors", "url": "https://coolors.co", "bestFor": "锁定品牌主色（如企业蓝）快速生成和谐辅助色板" },
+    { "name": "Huemint", "url": "https://huemint.com", "bestFor": "AI 驱动的界面/演示角色色自动映射" },
+    { "name": "Color Hunt", "url": "https://colorhunt.co", "bestFor": "按情绪与行业快速浏览高审美社区精选色卡" },
+    { "name": "ColorBrewer 2.0", "url": "https://colorbrewer2.org", "bestFor": "色觉障碍友好的数据图表与地图序列化配色" }
+  ],
+  "themes": {
+    "mckinsey-navy": {
+      "category": "blue",
+      "name": "麦肯锡咨询蓝",
+      "mode": "light",
+      "scenario": "战略咨询 / 经营复盘 / 高管汇报",
+      "colors": {
+        "bg": "#FFFFFF",
+        "surface": "#F8FAFC",
+        "border": "#E2E8F0",
+        "text": "#0F172A",
+        "muted": "#64748B",
+        "primary": "#1E3A8A",
+        "accent": "#0EA5E9",
+        "positive": "#10B981",
+        "negative": "#EF4444"
+      },
+      "chart": ["#1E3A8A", "#0EA5E9", "#64748B", "#10B981", "#F59E0B", "#94A3B8"]
+    },
+    "ibm-carbon-blue": {
+      "category": "blue",
+      "name": "IBM 工程蓝",
+      "mode": "light",
+      "scenario": "企业架构 / 云计算 / 系统平台",
+      "source": "https://carbondesignsystem.com/elements/color/overview/",
+      "colors": {
+        "bg": "#FFFFFF",
+        "surface": "#F4F4F4",
+        "border": "#E0E0E0",
+        "text": "#161616",
+        "muted": "#525252",
+        "primary": "#0F62FE",
+        "accent": "#1192E8"
+      },
+      "chart": ["#0F62FE", "#1192E8", "#005D5D", "#6929C4", "#198038", "#6F6F6F"]
+    },
+    "feishu-lark-blue": {
+      "category": "blue",
+      "name": "飞书晴空蓝",
+      "mode": "light",
+      "scenario": "SaaS 产品 / 团队协作 / 项目周报",
+      "colors": {
+        "bg": "#FFFFFF",
+        "surface": "#F5F7FA",
+        "border": "#DEE0E3",
+        "text": "#1F2329",
+        "muted": "#646A73",
+        "primary": "#3370FF",
+        "accent": "#00B6B6"
+      },
+      "chart": ["#3370FF", "#00B6B6", "#7F3BF5", "#FF8800", "#34C724", "#8F959E"]
+    },
+    "stripe-indigo": {
+      "category": "blue",
+      "name": "Stripe 靛蓝",
+      "mode": "light",
+      "scenario": "金融科技 / 开发者工具 / 商业融资",
+      "colors": {
+        "bg": "#F6F9FC",
+        "surface": "#FFFFFF",
+        "border": "#E3E8EE",
+        "text": "#0A2540",
+        "muted": "#425466",
+        "primary": "#635BFF",
+        "accent": "#00A3C4"
+      },
+      "chart": ["#635BFF", "#00A3C4", "#0A2540", "#00D4B6", "#F59E0B", "#8792A2"]
+    },
+    "apple-ocean-blue": {
+      "category": "blue",
+      "name": "苹果海洋蓝",
+      "mode": "light",
+      "scenario": "新品介绍 / 消费科技 / 清爽商务",
+      "colors": {
+        "bg": "#FBFBFD",
+        "surface": "#F2F5F9",
+        "border": "#D2D2D7",
+        "text": "#1D1D1F",
+        "muted": "#6E6E73",
+        "primary": "#0066CC",
+        "accent": "#0099E5"
+      },
+      "chart": ["#0066CC", "#0099E5", "#34C759", "#FF9500", "#5856D6", "#86868B"]
+    },
+    "nordic-ice-blue": {
+      "category": "blue",
+      "name": "北欧冰川蓝",
+      "mode": "light",
+      "scenario": "数据中台 / 智慧医疗 / 清雅方案",
+      "colors": {
+        "bg": "#F8FBFF",
+        "surface": "#EDF4FC",
+        "border": "#D5E3F3",
+        "text": "#0F2942",
+        "muted": "#4D6882",
+        "primary": "#026AA7",
+        "accent": "#00A3BF"
+      },
+      "chart": ["#026AA7", "#00A3BF", "#2B6CB0", "#38A169", "#D69E2E", "#718096"]
+    },
+    "tailwind-slate": {
+      "category": "blue",
+      "name": "工程靛蓝",
+      "mode": "light",
+      "scenario": "架构评审 / SaaS 产品 / 研发方案",
+      "colors": {
+        "bg": "#F8FAFC",
+        "surface": "#FFFFFF",
+        "border": "#E2E8F0",
+        "text": "#0F172A",
+        "muted": "#475569",
+        "primary": "#4F46E5",
+        "accent": "#10B981"
+      },
+      "chart": ["#4F46E5", "#0EA5E9", "#10B981", "#F59E0B", "#EC4899", "#64748B"]
+    },
+    "carbon-keynote": {
+      "category": "dark",
+      "name": "深碳发布会",
+      "mode": "dark",
+      "scenario": "产品发布会 / AI 宣讲 / 硬件发布",
+      "colors": {
+        "bg": "#0B0F19",
+        "surface": "#131A2B",
+        "border": "#23304A",
+        "text": "#F8FAFC",
+        "muted": "#94A3B8",
+        "primary": "#38BDF8",
+        "accent": "#F59E0B"
+      },
+      "chart": ["#38BDF8", "#F59E0B", "#34D399", "#A78BFA", "#FB7185", "#94A3B8"]
+    },
+    "linear-midnight": {
+      "category": "dark",
+      "name": "Linear 午夜蓝",
+      "mode": "dark",
+      "scenario": "效率工具 / 研发年度复盘 / 架构演讲",
+      "colors": {
+        "bg": "#0A0E1A",
+        "surface": "#12182B",
+        "border": "#242E4C",
+        "text": "#F1F5F9",
+        "muted": "#8B98B8",
+        "primary": "#60A5FA",
+        "accent": "#818CF8"
+      },
+      "chart": ["#60A5FA", "#818CF8", "#34D399", "#FBBF24", "#F472B6", "#64748B"]
+    },
+    "xiaomi-ev-emerald": {
+      "category": "dark",
+      "name": "极夜翡翠金",
+      "mode": "dark",
+      "scenario": "智能汽车 / 高端硬件 / 旗舰发布",
+      "colors": {
+        "bg": "#071412",
+        "surface": "#0F2421",
+        "border": "#1E3B36",
+        "text": "#F0F7F5",
+        "muted": "#8FA8A3",
+        "primary": "#34D399",
+        "accent": "#EAB308"
+      },
+      "chart": ["#34D399", "#EAB308", "#38BDF8", "#A7F3D0", "#F97316", "#6B8E88"]
+    },
+    "nord-arctic": {
+      "category": "dark",
+      "name": "Nord 极地蓝",
+      "mode": "dark",
+      "scenario": "云原生 / 数据安全 / 基础设施",
+      "source": "https://github.com/nordtheme/nord",
+      "colors": {
+        "bg": "#2E3440",
+        "surface": "#3B4252",
+        "border": "#4C566A",
+        "text": "#ECEFF4",
+        "muted": "#D8DEE9",
+        "primary": "#88C0D0",
+        "accent": "#EBCB8B"
+      },
+      "chart": ["#88C0D0", "#81A1C1", "#A3BE8C", "#EBCB8B", "#D08770", "#B48EAD"]
+    },
+    "tokyo-night": {
+      "category": "dark",
+      "name": "Tokyo Night",
+      "mode": "dark",
+      "scenario": "开发者大会 / 大模型评测 / 性能压测",
+      "source": "https://github.com/folke/tokyonight.nvim",
+      "colors": {
+        "bg": "#1A1B26",
+        "surface": "#24283B",
+        "border": "#414868",
+        "text": "#C0CAF5",
+        "muted": "#9AA5CE",
+        "primary": "#7AA2F7",
+        "accent": "#BB9AF7"
+      },
+      "chart": ["#7AA2F7", "#7DCFFF", "#9ECE6A", "#E0AF68", "#BB9AF7", "#F7768E"]
+    },
+    "catppuccin-mocha": {
+      "category": "dark",
+      "name": "Catppuccin 柔暗",
+      "mode": "dark",
+      "scenario": "研发分享 / 开源介绍 / 极客演讲",
+      "source": "https://github.com/catppuccin/catppuccin",
+      "colors": {
+        "bg": "#1E1E2E",
+        "surface": "#313244",
+        "border": "#45475A",
+        "text": "#CDD6F4",
+        "muted": "#A6ADC8",
+        "primary": "#89B4FA",
+        "accent": "#CBA6F7"
+      },
+      "chart": ["#89B4FA", "#A6E3A1", "#FAB387", "#CBA6F7", "#F38BA8", "#94E2D5"]
+    },
+    "liquid-glass-frost": {
+      "category": "editorial",
+      "name": "液态玻璃冰白",
+      "mode": "light",
+      "scenario": "AI 新品 / 苹果风清透 / 创意提案",
+      "colors": {
+        "bg": "#F4F7FB",
+        "surface": "#FFFFFF",
+        "border": "#DCE4F0",
+        "text": "#111827",
+        "muted": "#5B6475",
+        "primary": "#2563EB",
+        "accent": "#7C3AED"
+      },
+      "chart": ["#2563EB", "#7C3AED", "#06B6D4", "#10B981", "#F59E0B", "#64748B"]
+    },
+    "claude-parchment": {
+      "category": "editorial",
+      "name": "暖陶羊皮纸",
+      "mode": "light",
+      "scenario": "深度观点 / 思想白皮书 / 产品哲学",
+      "colors": {
+        "bg": "#FAF8F5",
+        "surface": "#F2EDE4",
+        "border": "#E2D9C8",
+        "text": "#1F1D1A",
+        "muted": "#6B655C",
+        "primary": "#B85432",
+        "accent": "#2E6F65"
+      },
+      "chart": ["#B85432", "#2E6F65", "#3B6EA5", "#C48A2C", "#7A5B8C", "#8C857B"]
+    },
+    "ft-editorial": {
+      "category": "editorial",
+      "name": "编辑暖纸",
+      "mode": "light",
+      "scenario": "金融投研 / 行业白皮书 / 宏观报告",
+      "colors": {
+        "bg": "#FAF7F2",
+        "surface": "#F2ECE1",
+        "border": "#E5DDD0",
+        "text": "#1C1917",
+        "muted": "#57534E",
+        "primary": "#C2410C",
+        "accent": "#0F766E"
+      },
+      "chart": ["#C2410C", "#0F766E", "#1D4ED8", "#A16207", "#6D28D9", "#78716C"]
+    },
+    "eco-forest": {
+      "category": "editorial",
+      "name": "森林生态绿",
+      "mode": "light",
+      "scenario": "新能源 / ESG / 碳中和 / 生态环保",
+      "colors": {
+        "bg": "#F7FAF7",
+        "surface": "#ECF5EE",
+        "border": "#D1E7D6",
+        "text": "#132A1E",
+        "muted": "#4B6B58",
+        "primary": "#15803D",
+        "accent": "#D97706"
+      },
+      "chart": ["#15803D", "#0D9488", "#D97706", "#65A30D", "#0284C7", "#64748B"]
+    },
+    "medtech-teal": {
+      "category": "editorial",
+      "name": "医疗青碧",
+      "mode": "light",
+      "scenario": "医疗健康 / 生物科技 / 智慧医药",
+      "colors": {
+        "bg": "#FFFFFF",
+        "surface": "#F0FDFA",
+        "border": "#CCFBF1",
+        "text": "#134E4A",
+        "muted": "#475569",
+        "primary": "#0F766E",
+        "accent": "#0284C7"
+      },
+      "chart": ["#0F766E", "#0284C7", "#14B8A6", "#6366F1", "#F59E0B", "#64748B"]
+    },
+    "metropolis-academic": {
+      "category": "editorial",
+      "name": "学术答辩灰橙",
+      "mode": "light",
+      "scenario": "论文答辩 / 组会 / 学术会议",
+      "source": "https://github.com/matze/mtheme",
+      "colors": {
+        "bg": "#FAFAFA",
+        "surface": "#F1F4F5",
+        "border": "#D5DDE0",
+        "text": "#1E292B",
+        "muted": "#526468",
+        "primary": "#23373B",
+        "accent": "#EB811B"
+      },
+      "chart": ["#23373B", "#EB811B", "#14B03D", "#0072B2", "#CC79A7", "#64748B"]
+    },
+    "swiss-grid": {
+      "category": "editorial",
+      "name": "瑞士极简红黑",
+      "mode": "light",
+      "scenario": "极简宣言 / 优先级评审 / 品牌规范",
+      "colors": {
+        "bg": "#FFFFFF",
+        "surface": "#F5F5F5",
+        "border": "#E5E5E5",
+        "text": "#111111",
+        "muted": "#525252",
+        "primary": "#111111",
+        "accent": "#E11D48"
+      },
+      "chart": ["#111111", "#E11D48", "#525252", "#A3A3A3", "#2563EB", "#D4D4D4"]
+    }
+  },
+  "dataVizPalettes": {
+    "okabe-ito": ["#0072B2", "#E69F00", "#009E73", "#56B4E9", "#D55E00", "#CC79A7", "#F0E442", "#334155"],
+    "paul-tol-muted": ["#332288", "#88CCEE", "#44AA99", "#117733", "#DDCC77", "#CC6677", "#882255", "#AA4499"],
+    "ibm-carbon": ["#6929C4", "#1192E8", "#005D5D", "#9F1853", "#FA4D56", "#570408", "#198038", "#002D9C"],
+    "modern-slate": ["#2563EB", "#0EA5E9", "#10B981", "#F59E0B", "#6366F1", "#64748B", "#EC4899", "#14B8A6"]
+  }
+}

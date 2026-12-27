@@ -1,0 +1,61 @@
+pageType: cover
+background:
+  type: gradient
+  gradientType: linear
+  angle: 135
+  stops:
+    - {position: 0, color: "$bg"}
+    - {position: 0.6, color: "$surface"}
+    - {position: 1, color: "$bg"}
+elements:
+  - elementId: kicker
+    elementType: text
+    bounds: [72, 148, 520, 20]
+    content:
+      style: "$kicker"
+      text: "NEXT-GEN AI INFRASTRUCTURE · 2026 KEYNOTE"
+  - elementId: title
+    elementType: text
+    bounds: [72, 186, 800, 120]
+    content:
+      fontSize: 52
+      bold: true
+      lineHeight: 1.2
+      fontFamily: "微软雅黑"
+      gradient:
+        type: gradient
+        gradientType: linear
+        angle: 0
+        stops:
+          - {position: 0, color: "$text"}
+          - {position: 1, color: "$primary"}
+      text: |
+        <p>全链路确定性</p>
+        <p>智能体工作台</p>
+  - elementId: sub
+    elementType: text
+    bounds: [72, 336, 680, 48]
+    content:
+      fontSize: 15
+      color: "$muted"
+      lineHeight: 1.6
+      fontFamily: "微软雅黑"
+      text: "零外部黑盒依赖 · 本地毫秒级渲染 · 原生可编辑企业级交付"
+  - elementId: stat1
+    elementType: text
+    bounds: [72, 428, 180, 62]
+    content:
+      fontFamily: "微软雅黑"
+      text: '<p><span style="font-size:28px; font-weight:700; color:$text;">100%</span></p><p><span style="font-size:11px; color:$muted;">纯离线本地可控</span></p>'
+  - elementId: stat2
+    elementType: text
+    bounds: [272, 428, 180, 62]
+    content:
+      fontFamily: "微软雅黑"
+      text: '<p><span style="font-size:28px; font-weight:700; color:$primary;">13+</span></p><p><span style="font-size:11px; color:$muted;">全量现代统计图表</span></p>'
+  - elementId: stat3
+    elementType: text
+    bounds: [472, 428, 180, 62]
+    content:
+      fontFamily: "微软雅黑"
+      text: '<p><span style="font-size:28px; font-weight:700; color:$accent;">&lt; 1s</span></p><p><span style="font-size:11px; color:$muted;">高保真 PPTX 导出</span></p>'

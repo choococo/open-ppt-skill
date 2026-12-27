@@ -1,0 +1,49 @@
+pageType: content
+background:
+  type: solid
+  color: "$bg"
+elements:
+  - elementId: kicker
+    elementType: text
+    bounds: [56, 36, 400, 18]
+    content:
+      style: "$kicker"
+      text: "PERFORMANCE BENCHMARK"
+  - elementId: title
+    elementType: text
+    bounds: [56, 58, 848, 42]
+    content:
+      style: "$title"
+      text: "吞吐量提升 3.4 倍的同时，推理延迟下降 62%"
+  - elementId: chart-panel
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [5000]
+    bounds: [56, 118, 848, 376]
+    fill: {type: solid, color: "$surface"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: combo
+    elementType: chart
+    bounds: [76, 134, 808, 344]
+    title: "各版本并发吞吐（QPS）与 P99 延迟趋势"
+    data:
+      cols: [version, qps, p99_ms]
+      rows:
+        - [v1.0, 420, 310]
+        - [v1.5, 760, 215]
+        - [v2.0, 1120, 148]
+        - [v2.5, 1450, 118]
+    yAxis:
+      - {title: "QPS"}
+      - {title: "P99 延迟 (ms)"}
+    series:
+      - type: bar
+        encode: {x: version, y: qps}
+        name: "并发吞吐 (QPS)"
+        fill: "$primary"
+      - type: line
+        encode: {x: version, y: p99_ms}
+        name: "P99 延迟 (ms)"
+        yAxisIndex: 1
+        lineColor: "$accent"
+        width: 2.5

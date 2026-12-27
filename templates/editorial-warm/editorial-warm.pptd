@@ -1,0 +1,33 @@
+version: v2
+title: 杂志编辑暖调模板
+size: [960, 540]
+theme:
+  colors:
+    bg: "#FAF7F2"
+    surface: "#F2ECE1"
+    border: "#E5DDD0"
+    primary: "#C2410C"
+    accent: "#0F766E"
+    text: "#1C1917"
+    muted: "#78716C"
+  textStyles:
+    kicker:
+      fontSize: 10
+      color: "$primary"
+      bold: true
+      letterSpacing: 3
+      fontFamily: "微软雅黑"
+    title:
+      fontSize: 30
+      color: "$text"
+      bold: true
+      lineHeight: 1.3
+      fontFamily: "宋体"
+    body:
+      fontSize: 13
+      color: "$muted"
+      lineHeight: 1.75
+      fontFamily: "微软雅黑"
+pages:
+  - pages/01_editorial_cover.page
+  - pages/02_editorial_trend.page

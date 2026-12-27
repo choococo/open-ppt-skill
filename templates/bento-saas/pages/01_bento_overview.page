@@ -1,0 +1,149 @@
+pageType: cover
+background:
+  type: solid
+  color: "$bg"
+elements:
+  - elementId: kicker
+    elementType: text
+    bounds: [40, 26, 400, 18]
+    content: {style: "$kicker", text: "SERIES A PITCH · PRODUCT OVERVIEW"}
+  - elementId: title
+    elementType: text
+    bounds: [40, 46, 880, 34]
+    content: {style: "$title", text: "下一代企业级 AI 协作引擎：核心壁垒一屏全览"}
+  - elementId: b1
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [10000]
+    bounds: [40, 96, 430, 240]
+    fill:
+      type: gradient
+      gradientType: linear
+      angle: 135
+      stops:
+        - {position: 0, color: "#111827"}
+        - {position: 1, color: "#312E81"}
+  - elementId: b1-ic
+    elementType: icon
+    iconName: "fas:wand-magic-sparkles"
+    bounds: [68, 122, 30, 30]
+    fill: {type: solid, color: "#A5B4FC"}
+  - elementId: b1-t
+    elementType: text
+    bounds: [68, 168, 374, 80]
+    content:
+      fontSize: 28
+      color: "#FFFFFF"
+      bold: true
+      lineHeight: 1.25
+      fontFamily: "微软雅黑"
+      text: |
+        <p>自然语言驱动</p>
+        <p>确定性文档交付</p>
+  - elementId: b1-sub
+    elementType: text
+    bounds: [68, 260, 374, 52]
+    content:
+      fontSize: 12
+      color: "#CBD5E1"
+      lineHeight: 1.55
+      fontFamily: "微软雅黑"
+      text: "把不可控的生成式内容沉淀为结构化 DSL，兼顾 AI 创作速度与人类像素级精修。"
+  - elementId: b2
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [10000]
+    bounds: [486, 96, 208, 152]
+    fill: {type: solid, color: "$card"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: b2-v
+    elementType: text
+    bounds: [506, 118, 168, 52]
+    content:
+      fontFamily: "微软雅黑"
+      text: '<p><span style="font-size:36px; font-weight:700; color:$primary;">3.8×</span></p>'
+  - elementId: b2-l
+    elementType: text
+    bounds: [506, 174, 168, 56]
+    content:
+      style: "$body"
+      text: "<p><strong style=\"color:$text\">年度 ARR 增速</strong></p><p>连续 6 季度超预期</p>"
+  - elementId: b3
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [10000]
+    bounds: [710, 96, 210, 152]
+    fill: {type: solid, color: "$card"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: b3-v
+    elementType: text
+    bounds: [730, 118, 170, 52]
+    content:
+      fontFamily: "微软雅黑"
+      text: '<p><span style="font-size:36px; font-weight:700; color:$accent;">99.4%</span></p>'
+  - elementId: b3-l
+    elementType: text
+    bounds: [730, 174, 170, 56]
+    content:
+      style: "$body"
+      text: "<p><strong style=\"color:$text\">导出兼容率</strong></p><p>覆盖 Office / WPS</p>"
+  - elementId: b4
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [10000]
+    bounds: [486, 264, 434, 240]
+    fill: {type: solid, color: "$card"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: b4-chart
+    elementType: chart
+    bounds: [502, 276, 402, 216]
+    title: "客户行业分布占比"
+    data:
+      cols: [seg, pct]
+      rows:
+        - [互联网科技, 42]
+        - [金融与咨询, 28]
+        - [先进制造, 18]
+        - [高校科研, 12]
+    series:
+      - type: pie
+        encode: {category: seg, value: pct}
+        innerRadius: 0.52
+        fill: ["$primary", "$accent", "#0EA5E9", "#F59E0B"]
+        dataLabels: {show: true, content: percentage}
+  - elementId: b5
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [10000]
+    bounds: [40, 352, 207, 152]
+    fill: {type: solid, color: "$card"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: b5-ic
+    elementType: icon
+    iconName: "fas:lock"
+    bounds: [60, 372, 24, 24]
+    fill: {type: solid, color: "$primary"}
+  - elementId: b5-t
+    elementType: text
+    bounds: [60, 406, 168, 82]
+    content:
+      style: "$body"
+      text: '<p><strong style="color:$text">纯私有化部署</strong></p><p style="margin-top:4px">零外网接口依赖，数据不出内网安全边界。</p>'
+  - elementId: b6
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [10000]
+    bounds: [263, 352, 207, 152]
+    fill: {type: solid, color: "$card"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: b6-ic
+    elementType: icon
+    iconName: "fas:cubes"
+    bounds: [283, 372, 24, 24]
+    fill: {type: solid, color: "$accent"}
+  - elementId: b6-t
+    elementType: text
+    bounds: [283, 406, 168, 82]
+    content:
+      style: "$body"
+      text: '<p><strong style="color:$text">多模型即插即用</strong></p><p style="margin-top:4px">解耦底层大模型，自由切换 DeepSeek / Claude / Gemini。</p>'

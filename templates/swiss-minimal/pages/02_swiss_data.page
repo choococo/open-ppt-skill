@@ -1,0 +1,72 @@
+pageType: content
+background:
+  type: solid
+  color: "$bg"
+elements:
+  - elementId: top-rule
+    elementType: shape
+    shapeName: rect
+    bounds: [48, 36, 864, 2]
+    fill: {type: solid, color: "$ink"}
+  - elementId: lbl
+    elementType: text
+    bounds: [48, 48, 360, 18]
+    content: {style: "$label", text: "02 / PRIORITY RANKING"}
+  - elementId: title
+    elementType: text
+    bounds: [48, 70, 864, 42]
+    content: {style: "$title", text: "核心投入优先级：研发自动化与交付效率居前两位"}
+  - elementId: hbar
+    elementType: chart
+    bounds: [48, 134, 548, 348]
+    title: "各部门自动化提效贡献度（%）"
+    data:
+      cols: [dept, score]
+      rows:
+        - [研发工程, 88]
+        - [产品交付, 76]
+        - [运营分析, 61]
+        - [客户成功, 49]
+        - [行政支持, 34]
+    series:
+      - type: bar
+        encode: {x: score, y: dept}
+        name: "提效贡献 (%)"
+        fill: "$ink"
+        dataLabels: {show: true}
+  - elementId: v-div
+    elementType: shape
+    shapeName: rect
+    bounds: [622, 134, 1.5, 348]
+    fill: {type: solid, color: "$ink"}
+  - elementId: r-num
+    elementType: text
+    bounds: [648, 144, 260, 74]
+    content:
+      fontSize: 56
+      color: "$red"
+      bold: true
+      fontFamily: {latin: "Arial", ea: "微软雅黑"}
+      text: "88%"
+  - elementId: r-head
+    elementType: text
+    bounds: [648, 224, 260, 32]
+    content:
+      fontSize: 16
+      color: "$ink"
+      bold: true
+      fontFamily: "微软雅黑"
+      text: "研发工程自动化覆盖率"
+  - elementId: r-body
+    elementType: text
+    bounds: [648, 266, 260, 198]
+    content:
+      style: "$body"
+      text: |
+        <p>通过将重复文档编排、测试回归与报告产出全部标准化，团队每周释放 <strong style="color:$text;">14.5 小时/人</strong> 深度研发时间。</p>
+        <p style="margin-top:12px"><strong style="color:$accent;">下一步：</strong>将同一套模板与确定性导出管线推广至产品交付与运营分析团队。</p>
+  - elementId: bot-rule
+    elementType: shape
+    shapeName: rect
+    bounds: [48, 502, 864, 1.5]
+    fill: {type: solid, color: "$ink"}

@@ -1,0 +1,97 @@
+pageType: content
+background:
+  type: solid
+  color: "$bg"
+elements:
+  - elementId: kicker
+    elementType: text
+    bounds: [48, 30, 400, 18]
+    content:
+      style: "$kicker"
+      text: "CORE CAPABILITIES"
+  - elementId: title
+    elementType: text
+    bounds: [48, 50, 864, 34]
+    content:
+      style: "$title"
+      text: "四大核心工程特性，支撑生产级智能体集成"
+  - elementId: c1
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [8000]
+    bounds: [48, 112, 416, 172]
+    fill: {type: solid, color: "$card"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: c1-ic
+    elementType: icon
+    iconName: "fas:shield-halved"
+    bounds: [72, 136, 32, 32]
+    fill: {type: solid, color: "$primary"}
+  - elementId: c1-t
+    elementType: text
+    bounds: [120, 136, 320, 26]
+    content: {style: "$cardTitle", text: "零外部依赖 · 可完全离线运行"}
+  - elementId: c1-b
+    elementType: text
+    bounds: [72, 180, 368, 84]
+    content: {style: "$body", text: "不调用任何第三方逆向接口，所有图标、字体、图表与转换管线全部本地化执行，满足金融与政企内网安全合规要求。"}
+  - elementId: c2
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [8000]
+    bounds: [496, 112, 416, 172]
+    fill: {type: solid, color: "$card"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: c2-ic
+    elementType: icon
+    iconName: "fas:bolt"
+    bounds: [520, 136, 32, 32]
+    fill: {type: solid, color: "$accent"}
+  - elementId: c2-t
+    elementType: text
+    bounds: [568, 136, 320, 26]
+    content: {style: "$cardTitle", text: "毫秒级并发安全编译"}
+  - elementId: c2-b
+    elementType: text
+    bounds: [520, 180, 368, 84]
+    content: {style: "$body", text: "纯 Python 确定性构建 OOXML，每次任务独立沙盒临时目录，24 页完整汇报 0.5 秒内即可导出并附带标准 fade 切换动画。"}
+  - elementId: c3
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [8000]
+    bounds: [48, 308, 416, 172]
+    fill: {type: solid, color: "$card"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: c3-ic
+    elementType: icon
+    iconName: "fas:chart-column"
+    bounds: [72, 332, 32, 32]
+    fill: {type: solid, color: "$primary"}
+  - elementId: c3-t
+    elementType: text
+    bounds: [120, 332, 320, 26]
+    content: {style: "$cardTitle", text: "13 类咨询级数据图表"}
+  - elementId: c3-b
+    elementType: text
+    bounds: [72, 376, 368, 84]
+    content: {style: "$body", text: "内置现代极简图表美学，自动去除杂乱网格与粗框线，明暗背景自适应配色，常规图表保留 PowerPoint 原生可编辑数据表。"}
+  - elementId: c4
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [8000]
+    bounds: [496, 308, 416, 172]
+    fill: {type: solid, color: "$card"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: c4-ic
+    elementType: icon
+    iconName: "fas:layer-group"
+    bounds: [520, 332, 32, 32]
+    fill: {type: solid, color: "$accent"}
+  - elementId: c4-t
+    elementType: text
+    bounds: [568, 332, 320, 26]
+    content: {style: "$cardTitle", text: "双向模板复用（PPTX ↔ PPTD）"}
+  - elementId: c4-b
+    elementType: text
+    bounds: [520, 376, 368, 84]
+    content: {style: "$body", text: "内置 pptx2pptd 反向提取器，可将企业既有 PPTX 母版或外部开源模板一键转为 PPTD，供智能体稳定复刻风格。"}

@@ -1,0 +1,65 @@
+pageType: cover
+background:
+  type: solid
+  color: "$bg"
+elements:
+  - elementId: h-rule-top
+    elementType: shape
+    shapeName: rect
+    bounds: [48, 44, 864, 2]
+    fill: {type: solid, color: "$ink"}
+  - elementId: v-rule
+    elementType: shape
+    shapeName: rect
+    bounds: [310, 44, 1.5, 452]
+    fill: {type: solid, color: "$ink"}
+  - elementId: red-sq
+    elementType: shape
+    shapeName: rect
+    bounds: [48, 66, 28, 28]
+    fill: {type: solid, color: "$red"}
+  - elementId: left-idx
+    elementType: text
+    bounds: [48, 120, 230, 120]
+    content:
+      fontSize: 84
+      color: "$ink"
+      bold: true
+      fontFamily: {latin: "Arial", ea: "微软雅黑"}
+      text: "01"
+  - elementId: left-note
+    elementType: text
+    bounds: [48, 390, 236, 90]
+    content:
+      style: "$body"
+      text: |
+        <p><strong style="color:$text;">SWISS GRID SYSTEM</strong></p>
+        <p style="margin-top:6px">强秩序栅格 · 绝对黑白对比 · 单一焦点红</p>
+  - elementId: right-label
+    elementType: text
+    bounds: [344, 68, 540, 20]
+    content: {style: "$label", text: "QUARTERLY EXECUTIVE BRIEFING · 2026"}
+  - elementId: right-title
+    elementType: text
+    bounds: [344, 114, 560, 190]
+    content:
+      fontSize: 46
+      color: "$ink"
+      bold: true
+      lineHeight: 1.18
+      fontFamily: "微软雅黑"
+      text: |
+        <p>少即是多：</p>
+        <p>高辨识度极简</p>
+        <p>战略汇报框架</p>
+  - elementId: right-sub
+    elementType: text
+    bounds: [344, 344, 540, 68]
+    content:
+      style: "$body"
+      text: "去除一切多余装饰，仅通过字号层级、严格网格与单一品牌强调色，让核心决策信息在三秒内直达听众。"
+  - elementId: h-rule-bot
+    elementType: shape
+    shapeName: rect
+    bounds: [48, 496, 864, 2]
+    fill: {type: solid, color: "$ink"}

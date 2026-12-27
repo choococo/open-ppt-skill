@@ -1,0 +1,38 @@
+version: v2
+title: 现代学术答辩模板（Metropolis 风格）
+size: [960, 540]
+theme:
+  colors:
+    bg: "#FAFAFA"
+    header: "#23373B"
+    accent: "#EB811B"
+    secondary: "#14B03D"
+    surface: "#F1F4F5"
+    border: "#D5DDE0"
+    primary: "#23373B"
+    text: "#1E292B"
+    muted: "#5A6B70"
+  textStyles:
+    title:
+      fontSize: 20
+      color: "$bg"
+      bold: true
+      fontFamily: "微软雅黑"
+    body:
+      fontSize: 12.5
+      color: "$text"
+      lineHeight: 1.65
+      fontFamily: "宋体"
+    note:
+      fontSize: 9.5
+      color: "$muted"
+      fontFamily: "微软雅黑"
+  tableStyles:
+    threeLine:
+      cellStyle:
+        fontSize: 11.5
+        color: "$text"
+        fontFamily: "宋体"
+pages:
+  - pages/01_academic_cover.page
+  - pages/02_method_results.page

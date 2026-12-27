@@ -1,0 +1,33 @@
+version: v2
+title: 深色科技发布会模板
+size: [960, 540]
+theme:
+  colors:
+    bg: "#0B0F19"
+    surface: "#131A2B"
+    border: "#23304A"
+    primary: "#38BDF8"
+    accent: "#F59E0B"
+    text: "#F8FAFC"
+    muted: "#94A3B8"
+  textStyles:
+    kicker:
+      fontSize: 10
+      color: "$primary"
+      bold: true
+      letterSpacing: 3
+      fontFamily: "微软雅黑"
+    title:
+      fontSize: 32
+      color: "$text"
+      bold: true
+      lineHeight: 1.25
+      fontFamily: "微软雅黑"
+    body:
+      fontSize: 13
+      color: "$muted"
+      lineHeight: 1.65
+      fontFamily: "微软雅黑"
+pages:
+  - pages/01_cover.page
+  - pages/02_dark_chart.page

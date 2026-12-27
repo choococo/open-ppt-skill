@@ -1,0 +1,38 @@
+version: v2
+title: 工程架构汇报模板
+size: [960, 540]
+theme:
+  colors:
+    bg: "#F8FAFC"
+    card: "#FFFFFF"
+    border: "#E2E8F0"
+    primary: "#4F46E5"
+    primarySoft: "#EEF2FF"
+    accent: "#10B981"
+    text: "#0F172A"
+    muted: "#64748B"
+  textStyles:
+    kicker:
+      fontSize: 10
+      color: "$primary"
+      bold: true
+      letterSpacing: 2
+      fontFamily: "微软雅黑"
+    title:
+      fontSize: 24
+      color: "$text"
+      bold: true
+      fontFamily: "微软雅黑"
+    cardTitle:
+      fontSize: 14
+      color: "$text"
+      bold: true
+      fontFamily: "微软雅黑"
+    body:
+      fontSize: 11.5
+      color: "$muted"
+      lineHeight: 1.55
+      fontFamily: "微软雅黑"
+pages:
+  - pages/01_arch_overview.page
+  - pages/02_capabilities.page

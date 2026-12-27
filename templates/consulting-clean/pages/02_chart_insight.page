@@ -1,0 +1,71 @@
+pageType: content
+background:
+  type: solid
+  color: "$bg"
+elements:
+  - elementId: title
+    elementType: text
+    bounds: [48, 34, 864, 34]
+    content:
+      style: "$actionTitle"
+      text: "Q3 经营现金流净增 120 万，核心来自企业版订阅高增长"
+  - elementId: subtitle
+    elementType: text
+    bounds: [48, 72, 864, 20]
+    content:
+      style: "$subtitle"
+      text: "单位：人民币万元 · 剔除非经常性一次性损益"
+  - elementId: wf-chart
+    elementType: chart
+    bounds: [48, 108, 560, 365]
+    title: "Q3 现金流桥接分析（万元）"
+    data:
+      cols: [stage, amount, is_total]
+      rows:
+        - [期初余额, 500, true]
+        - [企业版新增, 260, null]
+        - [续费扩张, 95, null]
+        - [研发投入, -155, null]
+        - [市场与运营, -80, null]
+        - [期末余额, 620, true]
+    series:
+      - type: waterfall
+        encode: {x: stage, y: amount, isTotal: is_total}
+        totalBars: {fill: "$primary"}
+        increaseBars: {fill: "$positive"}
+        decreaseBars: {fill: "$negative"}
+        dataLabels: {show: true}
+  - elementId: insight-card
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [6000]
+    bounds: [636, 114, 276, 355]
+    fill: {type: solid, color: "$surface"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: insight-hdr
+    elementType: text
+    bounds: [656, 134, 236, 26]
+    content:
+      fontSize: 14
+      color: "$primary"
+      bold: true
+      fontFamily: "微软雅黑"
+      text: "关键洞察（So What）"
+  - elementId: insight-body
+    elementType: text
+    bounds: [656, 172, 236, 276]
+    content:
+      style: "$body"
+      text: |
+        <p><strong>1. 订阅引擎强劲</strong></p>
+        <p>企业版与续费合计贡献 <span style="color:$accent; font-weight:700;">+355 万</span> 现金流入，占总增量 100%。</p>
+        <p style="margin-top:12px"><strong>2. 投入结构健康</strong></p>
+        <p>研发占比 66%，市场费用环比下降 14%，获客效率显著提升。</p>
+        <p style="margin-top:12px"><strong>3. Q4 行动建议</strong></p>
+        <p>将 70% 销售激励向年付大客户倾斜，目标期末现金流突破 750 万。</p>
+  - elementId: footnote
+    elementType: text
+    bounds: [48, 502, 864, 18]
+    content:
+      style: "$note"
+      text: "数据来源：财务部 Q3 管理报表（未经审计） · 第 2 页"

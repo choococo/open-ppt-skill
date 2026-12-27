@@ -1,0 +1,68 @@
+pageType: content
+background:
+  type: solid
+  color: "$bg"
+elements:
+  - elementId: kicker
+    elementType: text
+    bounds: [40, 26, 400, 18]
+    content: {style: "$kicker", text: "TRACTION & UNIT ECONOMICS"}
+  - elementId: title
+    elementType: text
+    bounds: [40, 46, 880, 34]
+    content: {style: "$title", text: "商业化漏斗高效转化，企业版客单价持续攀升"}
+  - elementId: left-card
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [8000]
+    bounds: [40, 96, 560, 408]
+    fill: {type: solid, color: "$card"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: sankey
+    elementType: chart
+    bounds: [56, 110, 528, 380]
+    title: "季度线索到付费转化桑基图"
+    data:
+      cols: [src, tgt, users]
+      rows:
+        - [开源社区, 免费试用, 4200]
+        - [技术内容, 免费试用, 2600]
+        - [免费试用, 团队版, 1450]
+        - [免费试用, 企业版, 520]
+        - [免费试用, 未转化, 4830]
+    series:
+      - type: sankey
+        encode: {source: src, target: tgt, flow: users}
+        fill: ["#4F46E5", "#0EA5E9", "#6366F1", "#059669", "#D97706", "#CBD5E1"]
+  - elementId: r1
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [8000]
+    bounds: [616, 96, 304, 196]
+    fill: {type: solid, color: "$card"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: r1-t
+    elementType: text
+    bounds: [638, 118, 260, 152]
+    content:
+      style: "$body"
+      text: |
+        <p><span style="font-size:11px; color:$primary; font-weight:700;">LTV / CAC</span></p>
+        <p><span style="font-size:38px; font-weight:700; color:$text;">6.4×</span></p>
+        <p style="margin-top:8px">开源获客使单个企业线索成本低于行业均值 58%，回本周期仅 4.2 个月。</p>
+  - elementId: r2
+    elementType: shape
+    shapeName: roundRect
+    adjustments: [8000]
+    bounds: [616, 308, 304, 196]
+    fill: {type: solid, color: "$cardDark"}
+  - elementId: r2-t
+    elementType: text
+    bounds: [638, 330, 260, 152]
+    content:
+      fontFamily: "微软雅黑"
+      lineHeight: 1.55
+      text: |
+        <p><span style="font-size:11px; color:#34D399; font-weight:700;">本轮融资规划</span></p>
+        <p style="margin-top:6px"><span style="font-size:20px; font-weight:700; color:#FFFFFF;">A 轮 · 加速生态建设</span></p>
+        <p style="margin-top:10px"><span style="font-size:11.5px; color:#CBD5E1;">50% 引擎研发与编辑器体验 · 30% 企业交付生态 · 20% 全球开发者社区运营</span></p>

@@ -1,0 +1,64 @@
+pageType: cover
+background:
+  type: solid
+  color: "$bg"
+elements:
+  - elementId: top-rule
+    elementType: shape
+    shapeName: rect
+    bounds: [56, 44, 848, 1.5]
+    fill: {type: solid, color: "$text"}
+  - elementId: issue
+    elementType: text
+    bounds: [56, 56, 420, 18]
+    content:
+      style: "$kicker"
+      text: "ANNUAL DESIGN & RESEARCH REPORT · NO. 04"
+  - elementId: right-meta
+    elementType: text
+    bounds: [620, 56, 284, 18]
+    content:
+      fontSize: 10
+      color: "$muted"
+      align: [right, middle]
+      fontFamily: "微软雅黑"
+      text: "SHANGHAI · AUTUMN 2026"
+  - elementId: big-title
+    elementType: text
+    bounds: [56, 138, 600, 180]
+    content:
+      fontSize: 48
+      color: "$text"
+      bold: true
+      lineHeight: 1.25
+      fontFamily: "宋体"
+      text: |
+        <p>克制与秩序：</p>
+        <p>信息密度时代的设计语言</p>
+  - elementId: side-panel
+    elementType: shape
+    shapeName: rect
+    bounds: [704, 118, 200, 360]
+    fill: {type: solid, color: "$surface"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: side-vert
+    elementType: text
+    bounds: [782, 134, 44, 326]
+    content:
+      fontSize: 21
+      color: "$primary"
+      bold: true
+      textDirection: vertical
+      fontFamily: "宋体"
+      text: "二〇二六年度专题研究"
+  - elementId: desc
+    elementType: text
+    bounds: [56, 356, 580, 92]
+    content:
+      style: "$body"
+      text: "以留白、暖灰纸感与低饱和陶土主色建立阅读呼吸感，适用于品牌叙事、行业白皮书、人文洞察与深度专题分享。"
+  - elementId: bot-rule
+    elementType: shape
+    shapeName: rect
+    bounds: [56, 492, 848, 1]
+    fill: {type: solid, color: "$border"}
