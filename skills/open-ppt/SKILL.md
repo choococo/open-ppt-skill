@@ -1,6 +1,17 @@
 ---
 name: open-ppt
-description: Create, edit, replicate, preview, validate, and export presentations 100% locally with zero Node.js or external API dependencies. Default deliverables are BOTH (1) a self-contained PPTD v2 project folder (.pptd + pages/ + media/) and (2) a locally exported native editable .pptx (fade or morph transitions). Use for any presentation, PowerPoint, PPT/PPTX, slide deck, PPTD, infographic, or poster task.
+description: Create, edit, replicate, preview, validate, and export native editable PowerPoint (.pptx) presentations 100% locally with zero Node.js or external API dependencies. Use whenever the user asks to make a PPT, slide deck, pitch deck, keynote, architecture presentation, infographic, poster, or edit/convert a .pptx/.pptd file (做PPT、生成演示文稿、美化PPT). Default deliverables are BOTH a self-contained PPTD v2 project folder (.pptd + pages/ + media/) and a locally exported editable .pptx (fade or morph transitions).
+license: MIT
+compatibility: Python 3.9+ (python-pptx, PyYAML, Pillow, matplotlib). 100% offline capable, zero Node.js required; LibreOffice optional for slide image QA.
+metadata:
+  version: "0.1.0"
+  tags:
+    - ppt
+    - pptx
+    - presentation
+    - slides
+    - pptd
+    - local-first
 ---
 
 # OpenPPT — Pure-Python Local Presentation Skill

@@ -1,0 +1,21 @@
+{
+  "name": "open-ppt-skill",
+  "owner": {
+    "name": "OpenPPT Contributors"
+  },
+  "metadata": {
+    "description": "100% pure-local, zero-Node.js AI presentation skill, pure-Python visual Studio, Lv.1 Design Linter, and deterministic PPTX engine.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "open-ppt",
+      "description": "Create, edit, preview, validate, and export native editable PPTX presentations 100% locally via PPTD v2.",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/open-ppt"
+      ]
+    }
+  ]
+}
