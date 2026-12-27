@@ -30,6 +30,8 @@ Rendered directly from a 10-slide PPTD v2 deck exported via `openppt export --tr
 
 ## Architecture & Workflow
 
+![OpenPPT System Architecture](docs/images/architecture.png)
+
 ```text
 AI Agent (skills/open-ppt)
         │  Generates structured YAML/JSON slides + $theme tokens

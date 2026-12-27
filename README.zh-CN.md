@@ -28,7 +28,9 @@
 
 ---
 
-## 核心工作流
+## 核心架构与工作流
+
+![OpenPPT 系统架构图](docs/images/architecture.png)
 
 ```text
 AI 智能体（skills/open-ppt）
