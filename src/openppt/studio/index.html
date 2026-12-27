@@ -302,11 +302,53 @@
                 </div>
               </div>
 
-              <!-- More Tools Popover (Charts, Icons, Composites, Photo Grids, Wireframes, QA) -->
-              <div class="pill-popover pill-popover-more" id="popover-more" hidden role="menu" aria-label="更多插入与工具">
-                <div class="pill-pop-head">
-                  <span class="pill-pop-title">矢量图标</span>
-                  <span class="pill-pop-meta">2,163 离线库</span>
+              <!-- The 6-icon Floating Pill (Exact Kimi Visual Rhythm) -->
+              <div class="floating-pill" role="toolbar" aria-label="插入与主题工具">
+                <button class="pill-tool" id="add-text" type="button" title="插入文本框" aria-label="插入文本框">
+                  <svg width="17" height="17" viewBox="0 0 18 18" fill="none"><path d="M3.5 4.2H14.5M9 4.2V14M6.8 14H11.2" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/></svg>
+                </button>
+                <button class="pill-tool" id="pill-shape-btn" data-pop="popover-shape" type="button" title="插入形状与线条" aria-label="插入形状">
+                  <svg width="17" height="17" viewBox="0 0 18 18" fill="none"><circle cx="7" cy="7" r="3.8" stroke="currentColor" stroke-width="1.45"/><rect x="8.4" y="8.4" width="6.4" height="6.4" rx="1.4" fill="#ffffff" stroke="currentColor" stroke-width="1.45"/></svg>
+                </button>
+                <button class="pill-tool" id="pill-image-btn" data-pop="popover-image" type="button" title="插入图片" aria-label="插入图片">
+                  <svg width="17" height="17" viewBox="0 0 18 18" fill="none"><rect x="2.5" y="3.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.45"/><circle cx="6.6" cy="7.2" r="1.2" fill="currentColor"/><path d="M3.2 12.6L6.8 9.4L9.7 11.8L12.1 9.9L14.8 12.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <button class="pill-tool" id="pill-table-btn" data-pop="popover-table" type="button" title="插入表格" aria-label="插入表格">
+                  <svg width="17" height="17" viewBox="0 0 18 18" fill="none"><rect x="2.5" y="3.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.45"/><path d="M2.5 7.2H15.5M2.5 10.8H15.5M6.8 3.5V14.5M11.2 3.5V14.5" stroke="currentColor" stroke-width="1.3"/></svg>
+                </button>
+                <button class="pill-tool" id="pill-theme-btn" data-pop="popover-theme" type="button" title="一键主题配色" aria-label="一键主题配色">
+                  <svg width="17" height="17" viewBox="0 0 18 18" fill="none"><path d="M7.5 3H10.5V5.8H13.5C14.05 5.8 14.5 6.25 14.5 6.8V8.5H3.5V6.8C3.5 6.25 3.95 5.8 4.5 5.8H7.5V3Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M4.5 8.5L3.8 13.8C3.75 14.2 4.05 14.5 4.45 14.5H10.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M13.5 10.2L14.1 12L15.8 12.6L14.1 13.2L13.5 15L12.9 13.2L11.2 12.6L12.9 12L13.5 10.2Z" fill="currentColor"/></svg>
+                </button>
+                <button class="pill-tool" id="pill-more-btn" type="button" title="打开右侧素材与图标库" aria-label="素材与图标库">
+                  <svg width="17" height="17" viewBox="0 0 18 18" fill="none"><circle cx="4.5" cy="9" r="1.25" fill="currentColor"/><circle cx="9" cy="9" r="1.25" fill="currentColor"/><circle cx="13.5" cy="9" r="1.25" fill="currentColor"/></svg>
+                </button>
+              </div>
+            </div>
+            <span class="pill-handle-bar" aria-hidden="true"></span>
+          </div>
+
+          <!-- Floating Collapsible Slide-Over Right Drawer (Closed by default for Zen Canvas) -->
+          <aside class="inspector-drawer" id="inspector-drawer" aria-label="属性与素材抽屉" hidden>
+            <div class="drawer-header">
+              <nav class="drawer-seg-tabs" role="tablist">
+                <button class="tab-btn is-active" data-tab="props" type="button">属性</button>
+                <button class="tab-btn" data-tab="assets" type="button">素材</button>
+                <button class="tab-btn" data-tab="review" type="button">质检</button>
+                <button class="tab-btn" data-tab="yaml" type="button">源码</button>
+              </nav>
+              <button class="icon-btn-flat" id="btn-close-drawer" type="button" title="收起面板 (Esc)" aria-label="关闭面板">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M4 4L12 12M12 4L4 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+
+            <!-- Assets & Components Library Pane -->
+            <section class="inspector-pane pane-cards" id="pane-assets">
+              <div class="drawer-card">
+                <div class="card-head">
+                  <span class="card-title-group">
+                    <strong>矢量图标</strong>
+                  </span>
+                  <span class="pill-pop-meta" id="icon-count-meta">2,163 离线库</span>
                 </div>
                 <input
                   type="text"
@@ -314,11 +356,20 @@
                   id="icon-search-input"
                   placeholder="搜索图标，如 bolt / shield / cloud / chart..."
                 />
-                <div class="icon-picker-grid" id="icon-picker-grid"></div>
+                <div class="icon-cat-chips" id="icon-cat-chips" role="tablist" aria-label="图标分类">
+                  <button class="icon-cat-chip is-active" data-icon-q="" type="button">常用</button>
+                  <button class="icon-cat-chip" data-icon-q="chart" type="button">图表</button>
+                  <button class="icon-cat-chip" data-icon-q="arrow" type="button">箭头</button>
+                  <button class="icon-cat-chip" data-icon-q="cloud" type="button">云与网</button>
+                  <button class="icon-cat-chip" data-icon-q="user" type="button">人物</button>
+                  <button class="icon-cat-chip" data-icon-q="fab:" type="button">品牌</button>
+                </div>
+                <div class="icon-picker-grid in-drawer" id="icon-picker-grid"></div>
+              </div>
 
-                <div class="pill-pop-divider"></div>
-                <div class="pill-pop-head">
-                  <span class="pill-pop-title">原生数据图表</span>
+              <div class="drawer-card">
+                <div class="card-head">
+                  <span class="card-title-group"><strong>原生数据图表</strong></span>
                   <span class="pill-pop-meta">可编辑 OOXML</span>
                 </div>
                 <div class="pill-tile-grid cols-3">
@@ -341,10 +392,11 @@
                     <strong>环形图</strong>
                   </button>
                 </div>
+              </div>
 
-                <div class="pill-pop-divider"></div>
-                <div class="pill-pop-head">
-                  <span class="pill-pop-title">复合业务组件</span>
+              <div class="drawer-card">
+                <div class="card-head">
+                  <span class="card-title-group"><strong>复合业务组件</strong></span>
                   <span class="pill-pop-meta">一键插入整组</span>
                 </div>
                 <div class="pill-tile-grid cols-2">
@@ -353,8 +405,8 @@
                       <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M2 5.5H6M2 9.5H5M10 5.5H14M10 9.5H13M8 3V13" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
                     </span>
                     <span class="menu-item-copy">
-                      <strong>KPI 三联指标</strong>
-                      <small>大数字 + 竖细线</small>
+                      <strong>KPI 三联</strong>
+                      <small>大数字+细线</small>
                     </span>
                   </button>
                   <button class="pill-menu-item has-icon compact" data-composite="process-chain" type="button">
@@ -362,8 +414,8 @@
                       <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><circle cx="3" cy="8" r="1.7" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="1.7" stroke="currentColor" stroke-width="1.2"/><circle cx="13" cy="8" r="1.7" fill="currentColor"/><path d="M4.8 8H6.2M9.8 8H11.2" stroke="currentColor" stroke-width="1.2"/></svg>
                     </span>
                     <span class="menu-item-copy">
-                      <strong>3 步流程链</strong>
-                      <small>编号 + 箭头连线</small>
+                      <strong>3 步流程</strong>
+                      <small>图标+箭头链</small>
                     </span>
                   </button>
                   <button class="pill-menu-item has-icon compact" data-composite="versus-split" type="button">
@@ -371,7 +423,7 @@
                       <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M8 2.5V13.5" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 1.5"/><path d="M2 5H6M2 8H5.5M10 5H14M10 8H13.5M10 11H12.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
                     </span>
                     <span class="menu-item-copy">
-                      <strong>左右双栏对比</strong>
+                      <strong>双栏对比</strong>
                       <small>无框极简分栏</small>
                     </span>
                   </button>
@@ -380,15 +432,16 @@
                       <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M1.5 8H14.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="3.5" cy="8" r="1.6" fill="currentColor"/><circle cx="8" cy="8" r="1.6" fill="currentColor" opacity="0.65"/><circle cx="12.5" cy="8" r="1.6" fill="currentColor" opacity="0.4"/></svg>
                     </span>
                     <span class="menu-item-copy">
-                      <strong>水平时间轴</strong>
-                      <small>Q1–Q4 里程碑</small>
+                      <strong>时间轴</strong>
+                      <small>Q1–Q4 节点</small>
                     </span>
                   </button>
                 </div>
+              </div>
 
-                <div class="pill-pop-divider"></div>
-                <div class="pill-pop-head">
-                  <span class="pill-pop-title">多图排版与线框</span>
+              <div class="drawer-card">
+                <div class="card-head">
+                  <span class="card-title-group"><strong>多图排版与线框</strong></span>
                   <span class="pill-pop-meta">栅格骨架</span>
                 </div>
                 <div class="pill-tile-grid cols-2">
@@ -397,8 +450,8 @@
                       <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="1.5" y="2.5" width="7.2" height="11" rx="1.5" stroke="currentColor" stroke-width="1.2"/><rect x="10.2" y="2.5" width="4.3" height="4.8" rx="1.2" stroke="currentColor" stroke-width="1.2"/><rect x="10.2" y="8.7" width="4.3" height="4.8" rx="1.2" stroke="currentColor" stroke-width="1.2"/></svg>
                     </span>
                     <span class="menu-item-copy">
-                      <strong>1 大 2 小拼图</strong>
-                      <small>Hero 主视觉</small>
+                      <strong>1 大 2 小</strong>
+                      <small>Hero 拼图</small>
                     </span>
                   </button>
                   <button class="pill-menu-item has-icon compact" data-photogrid="grid-2x2" type="button">
@@ -407,7 +460,7 @@
                     </span>
                     <span class="menu-item-copy">
                       <strong>2 × 2 画廊</strong>
-                      <small>四象限案例</small>
+                      <small>四象限展示</small>
                     </span>
                   </button>
                   <button class="pill-menu-item has-icon compact" data-photogrid="magazine-3col" type="button">
@@ -415,8 +468,8 @@
                       <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="1.5" y="2.5" width="3.4" height="11" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="6.3" y="2.5" width="3.4" height="11" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="11.1" y="2.5" width="3.4" height="11" rx="1" stroke="currentColor" stroke-width="1.2"/></svg>
                     </span>
                     <span class="menu-item-copy">
-                      <strong>3 列杂志画廊</strong>
-                      <small>三图并列</small>
+                      <strong>3 列画廊</strong>
+                      <small>杂志三图</small>
                     </span>
                   </button>
                   <button class="pill-menu-item has-icon compact" data-photogrid="slant-collage" type="button">
@@ -425,7 +478,7 @@
                     </span>
                     <span class="menu-item-copy">
                       <strong>错落拼贴</strong>
-                      <small>大中错层节奏</small>
+                      <small>大中错层</small>
                     </span>
                   </button>
                   <button class="pill-menu-item has-icon compact" data-wireframe="saas-window" type="button">
@@ -442,72 +495,13 @@
                       <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="4.5" y="1.5" width="7" height="13" rx="1.8" stroke="currentColor" stroke-width="1.2"/><path d="M7 12.3H9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
                     </span>
                     <span class="menu-item-copy">
-                      <strong>移动端线框</strong>
-                      <small>App 界面占位</small>
-                    </span>
-                  </button>
-                </div>
-
-                <div class="pill-pop-divider"></div>
-                <div class="pill-tile-grid cols-2">
-                  <button class="pill-menu-item has-icon compact" id="more-open-qa" type="button">
-                    <span class="menu-item-ico" aria-hidden="true">
-                      <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M8 2L13 4V8C13 11.2 10.8 13.4 8 14.2C5.2 13.4 3 11.2 3 8V4L8 2Z" stroke="currentColor" stroke-width="1.2"/><path d="M5.8 8.2L7.3 9.7L10.3 6.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    </span>
-                    <span class="menu-item-copy">
-                      <strong>质检与快照</strong>
-                      <small>Lv.1 体检 / 回滚</small>
-                    </span>
-                  </button>
-                  <button class="pill-menu-item has-icon compact" id="more-open-yaml" type="button">
-                    <span class="menu-item-ico" aria-hidden="true">
-                      <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M5.5 4.5L2 8L5.5 11.5M10.5 4.5L14 8L10.5 11.5M9 3.5L7 12.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    </span>
-                    <span class="menu-item-copy">
-                      <strong>源码模式</strong>
-                      <small>YAML / JSON</small>
+                      <strong>移动端</strong>
+                      <small>App 线框</small>
                     </span>
                   </button>
                 </div>
               </div>
-
-              <!-- The 6-icon Floating Pill (Exact Kimi Visual Rhythm) -->
-              <div class="floating-pill" role="toolbar" aria-label="插入与主题工具">
-                <button class="pill-tool" id="add-text" type="button" title="插入文本框" aria-label="插入文本框">
-                  <svg width="17" height="17" viewBox="0 0 18 18" fill="none"><path d="M3.5 4.2H14.5M9 4.2V14M6.8 14H11.2" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/></svg>
-                </button>
-                <button class="pill-tool" id="pill-shape-btn" data-pop="popover-shape" type="button" title="插入形状与线条" aria-label="插入形状">
-                  <svg width="17" height="17" viewBox="0 0 18 18" fill="none"><circle cx="7" cy="7" r="3.8" stroke="currentColor" stroke-width="1.45"/><rect x="8.4" y="8.4" width="6.4" height="6.4" rx="1.4" fill="#ffffff" stroke="currentColor" stroke-width="1.45"/></svg>
-                </button>
-                <button class="pill-tool" id="pill-image-btn" data-pop="popover-image" type="button" title="插入图片" aria-label="插入图片">
-                  <svg width="17" height="17" viewBox="0 0 18 18" fill="none"><rect x="2.5" y="3.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.45"/><circle cx="6.6" cy="7.2" r="1.2" fill="currentColor"/><path d="M3.2 12.6L6.8 9.4L9.7 11.8L12.1 9.9L14.8 12.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </button>
-                <button class="pill-tool" id="pill-table-btn" data-pop="popover-table" type="button" title="插入表格" aria-label="插入表格">
-                  <svg width="17" height="17" viewBox="0 0 18 18" fill="none"><rect x="2.5" y="3.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.45"/><path d="M2.5 7.2H15.5M2.5 10.8H15.5M6.8 3.5V14.5M11.2 3.5V14.5" stroke="currentColor" stroke-width="1.3"/></svg>
-                </button>
-                <button class="pill-tool" id="pill-theme-btn" data-pop="popover-theme" type="button" title="一键主题配色" aria-label="一键主题配色">
-                  <svg width="17" height="17" viewBox="0 0 18 18" fill="none"><path d="M7.5 3H10.5V5.8H13.5C14.05 5.8 14.5 6.25 14.5 6.8V8.5H3.5V6.8C3.5 6.25 3.95 5.8 4.5 5.8H7.5V3Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M4.5 8.5L3.8 13.8C3.75 14.2 4.05 14.5 4.45 14.5H10.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M13.5 10.2L14.1 12L15.8 12.6L14.1 13.2L13.5 15L12.9 13.2L11.2 12.6L12.9 12L13.5 10.2Z" fill="currentColor"/></svg>
-                </button>
-                <button class="pill-tool" id="pill-more-btn" data-pop="popover-more" type="button" title="图表与更多工具" aria-label="更多工具">
-                  <svg width="17" height="17" viewBox="0 0 18 18" fill="none"><circle cx="4.5" cy="9" r="1.25" fill="currentColor"/><circle cx="9" cy="9" r="1.25" fill="currentColor"/><circle cx="13.5" cy="9" r="1.25" fill="currentColor"/></svg>
-                </button>
-              </div>
-            </div>
-            <span class="pill-handle-bar" aria-hidden="true"></span>
-          </div>
-
-          <!-- Floating Collapsible Slide-Over Right Drawer (Closed by default for Zen Canvas) -->
-          <aside class="inspector-drawer" id="inspector-drawer" aria-label="属性与版本抽屉" hidden>
-            <div class="drawer-header">
-              <nav class="drawer-seg-tabs" role="tablist">
-                <button class="tab-btn is-active" data-tab="props" type="button">属性</button>
-                <button class="tab-btn" data-tab="review" type="button">质检与版本</button>
-                <button class="tab-btn" data-tab="yaml" type="button">源码</button>
-              </nav>
-              <button class="icon-btn-flat" id="btn-close-drawer" type="button" title="收起面板 (Esc)" aria-label="关闭面板">
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M4 4L12 12M12 4L4 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-              </button>
-            </div>
+            </section>
 
             <!-- Props Pane -->
             <section class="inspector-pane pane-cards is-active" id="pane-props">

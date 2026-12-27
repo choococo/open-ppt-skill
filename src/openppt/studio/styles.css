@@ -1204,6 +1204,42 @@ body {
   outline-offset: 1px;
 }
 
+.icon-cat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.icon-cat-chip {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 120ms var(--ease);
+}
+
+.icon-cat-chip:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+.icon-cat-chip.is-active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #ffffff;
+}
+
+.icon-picker-grid.in-drawer {
+  max-height: 224px;
+  margin-bottom: 0;
+}
+
 .pill-popover-more {
   width: 384px;
   max-width: calc(100vw - 32px);

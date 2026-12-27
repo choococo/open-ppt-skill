@@ -239,6 +239,9 @@ function activateTab(tab) {
   for (const p of document.querySelectorAll(".inspector-pane")) {
     p.classList.toggle("is-active", p.id === `pane-${tab}`);
   }
+  if (tab === "assets" && dom.iconPickerGrid && !dom.iconPickerGrid.children.length) {
+    loadIconPicker(dom.iconSearchInput?.value || "");
+  }
 }
 
 function setRailOpen(open) {
@@ -1474,16 +1477,30 @@ for (const btn of document.querySelectorAll(".pill-tool[data-pop]")) {
     e.stopPropagation();
     const targetId = btn.dataset.pop;
     const targetPop = document.getElementById(targetId);
+    if (!targetPop) return;
     const willOpen = targetPop.hidden;
     closeAllPillPopovers();
     dom.exportPopover.hidden = true;
     if (willOpen) {
       targetPop.hidden = false;
       btn.classList.add("is-active");
-      if (targetId === "popover-more") loadIconPicker(dom.iconSearchInput?.value || "");
     }
   });
 }
+
+document.getElementById("pill-more-btn")?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  closeAllPillPopovers();
+  dom.exportPopover.hidden = true;
+  const isAssetsActive =
+    state.drawerOpen && document.getElementById("pane-assets")?.classList.contains("is-active");
+  if (isAssetsActive) {
+    setDrawerOpen(false);
+  } else {
+    setDrawerOpen(true, "assets");
+    loadIconPicker(dom.iconSearchInput?.value || "");
+  }
+});
 
 document.addEventListener("click", (e) => {
   if (!e.target.closest(".pill-anchor")) closeAllPillPopovers();
@@ -1706,22 +1723,24 @@ for (const catBtn of document.querySelectorAll(".theme-cat-btn")) {
 
 renderThemeSwatches();
 
-// More Popover: Vector Icon Picker, Chart inserts & Drawer shortcuts
+// Right Drawer Assets Tab: Vector Icon Picker (up to 60 results + category chips)
 let iconSearchTimer = null;
 async function loadIconPicker(query = "") {
   if (!dom.iconPickerGrid) return;
   try {
-    const res = await fetch(`/api/icons/search?q=${encodeURIComponent(query)}&limit=18`);
+    const res = await fetch(`/api/icons/search?q=${encodeURIComponent(query)}&limit=60`);
     if (!res.ok) return;
     const data = await res.json();
     const list = data.results || [];
+    const metaEl = document.getElementById("icon-count-meta");
+    if (metaEl) metaEl.textContent = query ? `匹配 ${list.length} 枚` : `精选 ${list.length} / 2,163`;
     dom.iconPickerGrid.innerHTML = "";
     if (!list.length) {
       const msg = document.createElement("div");
       msg.className = "muted-note";
       msg.style.gridColumn = "1 / -1";
       msg.style.textAlign = "center";
-      msg.style.margin = "6px 0";
+      msg.style.margin = "8px 0";
       msg.textContent = "未找到匹配图标";
       dom.iconPickerGrid.appendChild(msg);
       return;
@@ -1745,7 +1764,6 @@ async function loadIconPicker(query = "") {
       svg.appendChild(path);
       btn.appendChild(svg);
       btn.addEventListener("click", () => {
-        closeAllPillPopovers();
         insertElement({
           elementId: `icon_${Date.now().toString(36)}`,
           elementType: "icon",
@@ -1763,9 +1781,19 @@ async function loadIconPicker(query = "") {
 }
 
 dom.iconSearchInput?.addEventListener("input", () => {
+  document.querySelectorAll(".icon-cat-chip").forEach((c) => c.classList.remove("is-active"));
   if (iconSearchTimer) clearTimeout(iconSearchTimer);
   iconSearchTimer = setTimeout(() => loadIconPicker(dom.iconSearchInput.value), 120);
 });
+
+for (const chip of document.querySelectorAll(".icon-cat-chip")) {
+  chip.addEventListener("click", () => {
+    document.querySelectorAll(".icon-cat-chip").forEach((c) => c.classList.toggle("is-active", c === chip));
+    const q = chip.dataset.iconQ || "";
+    if (dom.iconSearchInput) dom.iconSearchInput.value = q;
+    loadIconPicker(q);
+  });
+}
 
 for (const btn of document.querySelectorAll("[data-chart]")) {
   btn.addEventListener("click", () => {
