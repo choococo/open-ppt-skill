@@ -597,12 +597,16 @@ class WorkspaceManager:
         )
 
         size_bytes = output_full.stat().st_size if output_full.is_file() else 0
+        deck = self.read_deck() or {}
+        slide_count = len(deck.get("pages") or [])
         from urllib.parse import quote
 
         return {
             "ok": True,
             "output": str(output_full),
             "fileName": clean_name,
+            "slides": slide_count,
+            "bytes": size_bytes,
             "sizeBytes": size_bytes,
             "transition": safe_transition,
             "validation": validation,

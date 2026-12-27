@@ -16,6 +16,9 @@ import {
   renderSlideToElement,
   unwrapElement,
 } from "./renderer.js";
+import { createWorkspaceAdapter } from "./adapter.js";
+
+let embedAdapter = null;
 
 const SNAP_THRESHOLD = 6;
 
@@ -40,6 +43,7 @@ const state = {
   mediaFiles: [],
   currentIndex: 0,
   selectedElIndex: null,
+  selectedElIndices: new Set(),
   zoom: "fit",
   actualScale: 1,
   transition: "fade",
@@ -262,6 +266,9 @@ function resolveAssetUrl(src) {
   const str = String(src).trim();
   if (/^(?:https?:|data:|blob:)/i.test(str)) return str;
   const clean = str.replace(/^\.\//, "").replace(/^\/+/, "");
+  if (state.mode === "embed" && embedAdapter) {
+    return embedAdapter.mediaUrl(clean);
+  }
   if (state.mode === "workspace") {
     return `/api/workspace/media/${encodeURI(clean)}`;
   }
@@ -272,11 +279,14 @@ function markDirty() {
   state.dirty = true;
   const page = currentPage();
   if (page) page.dirty = true;
-  const canSave = state.mode === "workspace" || state.mode === "fs-writable";
+  const canSave = state.mode === "workspace" || state.mode === "fs-writable" || state.mode === "embed";
   dom.btnSave.disabled = !canSave;
   dom.btnSave.textContent = "保存";
   dom.btnSave.classList.toggle("is-dirty", canSave);
   setStatus("dirty", "未保存");
+  if (state.mode === "embed" && embedAdapter) {
+    embedAdapter.notifyDirty(true);
+  }
 }
 
 function pushUndoSnapshot() {
@@ -830,11 +840,103 @@ function computeSnap(x, y, w, h, ignoreIdx) {
   return { x: Math.round(snappedX), y: Math.round(snappedY), guides };
 }
 
+function alignSelectedElements(axis) {
+  const page = currentPage();
+  const elements = page?.obj?.elements || [];
+  const indices = [...state.selectedElIndices].filter((i) => elements[i]);
+  if (indices.length < 2) return;
+  const specs = indices.map((i) => unwrapElement(elements[i]).spec);
+  const boxes = specs.map((s) => (Array.isArray(s.bounds) ? s.bounds.map(Number) : [0, 0, 100, 40]));
+  pushUndoSnapshot();
+  if (axis === "left") {
+    const minX = Math.min(...boxes.map((b) => b[0]));
+    specs.forEach((s, k) => { s.bounds = [minX, boxes[k][1], boxes[k][2], boxes[k][3]]; });
+  } else if (axis === "right") {
+    const maxR = Math.max(...boxes.map((b) => b[0] + b[2]));
+    specs.forEach((s, k) => { s.bounds = [Math.round(maxR - boxes[k][2]), boxes[k][1], boxes[k][2], boxes[k][3]]; });
+  } else if (axis === "centerX") {
+    const minX = Math.min(...boxes.map((b) => b[0]));
+    const maxR = Math.max(...boxes.map((b) => b[0] + b[2]));
+    const mid = (minX + maxR) / 2;
+    specs.forEach((s, k) => { s.bounds = [Math.round(mid - boxes[k][2] / 2), boxes[k][1], boxes[k][2], boxes[k][3]]; });
+  } else if (axis === "top") {
+    const minY = Math.min(...boxes.map((b) => b[1]));
+    specs.forEach((s, k) => { s.bounds = [boxes[k][0], minY, boxes[k][2], boxes[k][3]]; });
+  } else if (axis === "bottom") {
+    const maxB = Math.max(...boxes.map((b) => b[1] + b[3]));
+    specs.forEach((s, k) => { s.bounds = [boxes[k][0], Math.round(maxB - boxes[k][3]), boxes[k][2], boxes[k][3]]; });
+  } else if (axis === "centerY") {
+    const minY = Math.min(...boxes.map((b) => b[1]));
+    const maxB = Math.max(...boxes.map((b) => b[1] + b[3]));
+    const mid = (minY + maxB) / 2;
+    specs.forEach((s, k) => { s.bounds = [boxes[k][0], Math.round(mid - boxes[k][3] / 2), boxes[k][2], boxes[k][3]]; });
+  }
+  syncCurrentPageYamlFromObj();
+  markDirty();
+  renderCurrentSlide();
+  renderThumbnails();
+  renderMultiAlignBar();
+}
+
+function renderMultiAlignBar() {
+  let bar = document.getElementById("multiAlignBar");
+  const nodes = dom.canvasHost?.querySelectorAll("[data-el-index]") || [];
+  nodes.forEach((n) => {
+    const idx = Number(n.dataset.elIndex);
+    n.classList.toggle("is-multi-selected", state.selectedElIndices.size >= 2 && state.selectedElIndices.has(idx));
+  });
+  if (state.selectedElIndices.size < 2) {
+    if (bar) bar.hidden = true;
+    return;
+  }
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "multiAlignBar";
+    bar.className = "multi-align-bar";
+    bar.innerHTML = [
+      '<span class="multi-align-count"></span>',
+      '<button type="button" data-align="left" title="左对齐">左</button>',
+      '<button type="button" data-align="centerX" title="水平居中">中</button>',
+      '<button type="button" data-align="right" title="右对齐">右</button>',
+      '<button type="button" data-align="top" title="顶对齐">顶</button>',
+      '<button type="button" data-align="centerY" title="垂直居中">垂中</button>',
+      '<button type="button" data-align="bottom" title="底对齐">底</button>',
+    ].join("");
+    bar.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-align]");
+      if (btn) alignSelectedElements(btn.dataset.align);
+    });
+    dom.canvasWrapper.parentElement?.appendChild(bar);
+  }
+  const countEl = bar.querySelector(".multi-align-count");
+  if (countEl) countEl.textContent = `已选 ${state.selectedElIndices.size} 项`;
+  bar.hidden = false;
+}
+
 function handleElementPointerDown(event, index) {
+  if (event.shiftKey) {
+    if (state.selectedElIndices.size === 0 && state.selectedElIndex !== null) {
+      state.selectedElIndices.add(state.selectedElIndex);
+    }
+    if (state.selectedElIndices.has(index)) {
+      state.selectedElIndices.delete(index);
+    } else {
+      state.selectedElIndices.add(index);
+    }
+    state.selectedElIndex = index;
+    renderCurrentSlide();
+    renderInspector();
+    renderQuickFormatBar();
+    renderMultiAlignBar();
+    return;
+  }
+  state.selectedElIndices.clear();
+  state.selectedElIndices.add(index);
   state.selectedElIndex = index;
   renderCurrentSlide();
   renderInspector();
   renderQuickFormatBar();
+  renderMultiAlignBar();
 
   const page = currentPage();
   const raw = page?.obj?.elements?.[index];
@@ -935,11 +1037,63 @@ dom.selectionOverlay.addEventListener("pointerdown", (event) => {
   window.addEventListener("pointerup", onUp);
 });
 
-function handleElementDoubleClick(_event, index) {
+function handleElementDoubleClick(event, index) {
   const page = currentPage();
   const raw = page?.obj?.elements?.[index];
   if (!raw) return;
   const { type, spec } = unwrapElement(raw);
+
+  if (type === "table") {
+    const cellNode = event?.target?.closest?.("td, th");
+    const rowNode = cellNode?.closest?.("tr");
+    if (!cellNode || !rowNode || !Array.isArray(spec.data)) return;
+    const rIdx = rowNode.rowIndex;
+    const cIdx = cellNode.cellIndex;
+    if (!Array.isArray(spec.data[rIdx]) || cIdx >= spec.data[rIdx].length) return;
+    const rawCell = spec.data[rIdx][cIdx];
+    const origText = typeof rawCell === "object" && rawCell !== null ? String(rawCell.text ?? "") : String(rawCell ?? "");
+
+    const wrapRect = dom.canvasWrapper.getBoundingClientRect();
+    const cellRect = cellNode.getBoundingClientRect();
+    const editor = document.createElement("textarea");
+    editor.className = "inline-text-editor";
+    editor.value = origText;
+    editor.style.left = `${cellRect.left - wrapRect.left}px`;
+    editor.style.top = `${cellRect.top - wrapRect.top}px`;
+    editor.style.width = `${Math.max(80, cellRect.width)}px`;
+    editor.style.height = `${Math.max(28, cellRect.height)}px`;
+    dom.canvasWrapper.appendChild(editor);
+    editor.focus();
+    editor.select();
+
+    const commitCell = () => {
+      const nextVal = editor.value;
+      editor.remove();
+      if (nextVal !== origText) {
+        pushUndoSnapshot();
+        if (typeof rawCell === "object" && rawCell !== null) {
+          rawCell.text = nextVal;
+        } else {
+          spec.data[rIdx][cIdx] = nextVal;
+        }
+        syncCurrentPageYamlFromObj();
+        markDirty();
+        renderAll();
+      }
+    };
+    editor.addEventListener("blur", commitCell);
+    editor.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") {
+        editor.removeEventListener("blur", commitCell);
+        editor.remove();
+      } else if (ev.key === "Enter" && !ev.shiftKey) {
+        ev.preventDefault();
+        editor.blur();
+      }
+    });
+    return;
+  }
+
   if (type !== "text" && type !== "shape") return;
 
   const [x, y, w, h] = (spec.bounds || [0, 0, 240, 60]).map(Number);
@@ -2190,6 +2344,23 @@ dom.btnApplyYaml.addEventListener("click", () => {
 
 // Save changes
 async function saveDeckToDisk({ createSnapshot = false, snapshotNote = "" } = {}) {
+  if (state.mode === "embed" && embedAdapter) {
+    await embedAdapter.saveChanges({
+      manifestContent: state.manifestText,
+      pages: state.pages.map((p) => ({ path: p.path, content: p.content })),
+      createSnapshot,
+      snapshotNote,
+    });
+    state.dirty = false;
+    embedAdapter.notifyDirty(false);
+    dom.btnSave.disabled = true;
+    dom.btnSave.textContent = "已保存";
+    dom.btnSave.classList.remove("is-dirty");
+    setStatus("ready", "已同步宿主");
+    toast("已同步修改至宿主平台", "success");
+    return;
+  }
+
   if (state.mode === "workspace") {
     const res = await fetch("/api/workspace/save", {
       method: "POST",
@@ -2458,6 +2629,16 @@ async function submitAiNote(instructionText) {
     // ignore clipboard errors
   }
 
+  if (state.mode === "embed" && embedAdapter) {
+    embedAdapter.aiAnnotate({
+      pagePath: page.path,
+      elementId: elementIndex !== null ? unwrapElement(page.obj?.elements?.[elementIndex])?.spec?.elementId : null,
+      instruction,
+    });
+    toast("已发送 AI 改写指令给宿主对话框", "success");
+    return true;
+  }
+
   if (state.mode === "workspace") {
     const res = await fetch("/api/workspace/ai-notes", {
       method: "POST",
@@ -2498,6 +2679,13 @@ dom.quickAiInput?.addEventListener("keydown", async (e) => {
 
 // Confirm & Export PPTX
 dom.btnExport.addEventListener("click", async () => {
+  if (state.mode === "embed" && embedAdapter) {
+    if (state.dirty) await saveDeckToDisk();
+    embedAdapter.exportPptx({ transition: state.transition });
+    dom.exportPopover.hidden = true;
+    toast("已请求宿主平台导出 PPTX...", "success");
+    return;
+  }
   if (state.mode !== "workspace") {
     toast("请先挂载本地项目目录后再导出 PPTX", "error");
     return;
@@ -2819,6 +3007,50 @@ window.addEventListener("keydown", (event) => {
 
 // Bootstrap
 async function init() {
+  const urlParams = new URLSearchParams(window.location.search);
+  if (urlParams.get("embed") === "1") {
+    try {
+      embedAdapter = createWorkspaceAdapter();
+      embedAdapter.on("deck:load", (payload) => {
+        if (payload && payload.manifestContent) {
+          loadDeckIntoState(payload, "embed");
+          setStatus("ready", "宿主已连接");
+        }
+      });
+      embedAdapter.on("deck:patch-page", (payload) => {
+        if (!payload?.path || typeof payload.content !== "string") return;
+        const target = state.pages.find((p) => p.path === payload.path);
+        if (target) {
+          target.content = payload.content;
+          target.isJson = payload.content.trimStart().startsWith("{");
+          target.obj = parseYaml(payload.content);
+          target.dirty = false;
+          renderAll();
+          toast(`已热更新页面：${payload.path}`, "success");
+        }
+      });
+      embedAdapter.on("deck:export-result", (payload) => {
+        if (payload?.ok && payload.downloadUrl) {
+          toast("PPTX 导出完成，开始下载", "success");
+          const a = document.createElement("a");
+          a.href = payload.downloadUrl;
+          a.download = payload.fileName || "deck.pptx";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        } else if (payload?.error) {
+          toast(`导出失败：${payload.error}`, "error");
+        }
+      });
+      setStatus("ready", "等待宿主载入");
+      embedAdapter.ready();
+      return;
+    } catch (err) {
+      toast(`嵌入模式初始化失败：${err.message}`, "error");
+      return;
+    }
+  }
+
   try {
     const [healthRes, wsRes, exRes, palRes] = await Promise.all([
       fetch("/api/health"),
