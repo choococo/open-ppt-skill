@@ -665,7 +665,7 @@ function renderAll() {
   updateThemeCompatibilityNotice();
 }
 
-function selectSlide(idx) {
+function selectSlide(idx, { scrollIntoView = false } = {}) {
   if (idx < 0 || idx >= state.pages.length) return;
   state.currentIndex = idx;
   state.selectedElIndex = null;
@@ -673,6 +673,9 @@ function selectSlide(idx) {
   dom.pageCounter.textContent = `${state.pages.length ? state.currentIndex + 1 : 0} / ${state.pages.length}`;
   const cards = dom.slidesList.querySelectorAll(".slide-thumb-card");
   cards.forEach((c, i) => c.classList.toggle("is-active", i === state.currentIndex));
+  if (scrollIntoView && cards[state.currentIndex]) {
+    cards[state.currentIndex].scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
   renderCurrentSlide();
   renderInspector();
   renderQuickFormatBar();
@@ -3011,14 +3014,23 @@ window.addEventListener("keydown", (event) => {
     });
     return;
   }
-  if (event.key === "PageDown" && state.currentIndex < state.pages.length - 1) {
-    state.currentIndex += 1;
-    state.selectedElIndex = null;
-    renderAll();
-  } else if (event.key === "PageUp" && state.currentIndex > 0) {
-    state.currentIndex -= 1;
-    state.selectedElIndex = null;
-    renderAll();
+  if (
+    (event.key === "PageDown" || event.key === "ArrowDown" || event.key === "ArrowRight") &&
+    state.selectedElIndex === null &&
+    state.currentIndex < state.pages.length - 1
+  ) {
+    event.preventDefault();
+    selectSlide(state.currentIndex + 1, { scrollIntoView: true });
+    return;
+  }
+  if (
+    (event.key === "PageUp" || event.key === "ArrowUp" || event.key === "ArrowLeft") &&
+    state.selectedElIndex === null &&
+    state.currentIndex > 0
+  ) {
+    event.preventDefault();
+    selectSlide(state.currentIndex - 1, { scrollIntoView: true });
+    return;
   }
 });
 
