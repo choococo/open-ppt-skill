@@ -194,3 +194,28 @@ def test_csrf_and_symlink_security_guards(studio_env, tmp_path: Path):
     os.symlink(secret_file, media_dir / "escape.png")
     code, err = _http_json(f"{base}/api/workspace/media/media/escape.png")
     assert code == 400 and "escapes" in err["error"].lower()
+
+
+def test_open_json_manifest_workspace(studio_env, tmp_path: Path):
+    base, _, _ = studio_env
+    json_deck = tmp_path / "json_deck"
+    (json_deck / "pages").mkdir(parents=True)
+    (json_deck / "deck.pptd").write_text(
+        json.dumps(
+            {
+                "version": "v2",
+                "title": "JSON Manifest Deck",
+                "size": [960, 540],
+                "pages": ["pages/01.page"],
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    (json_deck / "pages" / "01.page").write_text('{"pageType": "cover", "elements": []}', encoding="utf-8")
+
+    code, res = _http_json(f"{base}/api/workspace/open", method="POST", body={"dir": str(json_deck)})
+    assert code == 200 and res["open"] is True
+    assert res["deck"]["title"] == "JSON Manifest Deck"
+    assert len(res["deck"]["pages"]) == 1

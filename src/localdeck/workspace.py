@@ -15,6 +15,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from localdeck.engine import ppd2pptx, pptd_icon, validate_pptd
 
 STUDIO_DIR = ".pptd-studio"
@@ -59,14 +61,25 @@ def normalize_relative_path(value: str) -> str:
 
 
 def extract_page_paths(manifest_text: str) -> list[str]:
-    """Extract ordered page relative paths from .pptd YAML manifest."""
+    """Extract ordered page relative paths from JSON or YAML .pptd manifest."""
+    trimmed = str(manifest_text or "").strip()
+    if not trimmed:
+        return []
+    # JSON is valid YAML 1.2, so yaml.safe_load handles both JSON and YAML manifests cleanly.
+    try:
+        parsed = yaml.safe_load(trimmed)
+        if isinstance(parsed, dict) and isinstance(parsed.get("pages"), list):
+            return [normalize_relative_path(str(p)) for p in parsed["pages"] if str(p or "").strip()]
+    except yaml.YAMLError:
+        pass
+
     paths: list[str] = []
     in_pages = False
-    for raw_line in str(manifest_text or "").splitlines():
-        trimmed = raw_line.strip()
-        if not trimmed or trimmed.startswith("#"):
+    for raw_line in trimmed.splitlines():
+        trimmed_line = raw_line.strip()
+        if not trimmed_line or trimmed_line.startswith("#"):
             continue
-        if re.match(r"^pages\s*:", trimmed):
+        if re.match(r"^pages\s*:", trimmed_line):
             in_pages = True
             continue
         if in_pages:
@@ -80,12 +93,20 @@ def extract_page_paths(manifest_text: str) -> list[str]:
                     val = val[1:-1]
                 val = re.sub(r"\s+#.*$", "", val).strip()
                 if val:
-                    paths.append(val)
+                    paths.append(normalize_relative_path(val))
     return paths
 
 
 def title_from_manifest(manifest_text: str, fallback: str) -> str:
-    for raw_line in str(manifest_text or "").splitlines():
+    trimmed = str(manifest_text or "").strip()
+    if trimmed:
+        try:
+            parsed = yaml.safe_load(trimmed)
+            if isinstance(parsed, dict) and parsed.get("title"):
+                return str(parsed["title"]).strip() or fallback
+        except yaml.YAMLError:
+            pass
+    for raw_line in trimmed.splitlines():
         m = re.match(r"^\s*title\s*:\s*(.+?)\s*$", raw_line)
         if m:
             val = m.group(1).strip()

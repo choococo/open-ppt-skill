@@ -65,6 +65,14 @@ class LocalDeckHTTPServer(ThreadingHTTPServer):
         self.studio_real_dir = Path(os.path.realpath(self.studio_dir))
         self.workspace = workspace
 
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        import sys
+
+        _, exc, _ = sys.exc_info()
+        if isinstance(exc, (ConnectionResetError, BrokenPipeError, TimeoutError)):
+            return
+        super().handle_error(request, client_address)
+
     def server_close(self) -> None:
         self.workspace.close()
         super().server_close()
