@@ -2746,18 +2746,64 @@ dom.btnExport.addEventListener("click", async () => {
   }
 });
 
+function setLoadingOverlay(visible, text = "正在加载 PPTD 文稿...") {
+  const host = dom.openDialog?.open ? dom.openDialog : document.body;
+  let el = document.getElementById("studioLoadingOverlay");
+  if (!visible) {
+    if (el) el.remove();
+    return;
+  }
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "studioLoadingOverlay";
+    el.className = "studio-loading-overlay";
+    el.innerHTML = '<div class="studio-loading-card"><span class="studio-spinner"></span><span class="studio-loading-text"></span></div>';
+  }
+  const textNode = el.querySelector(".studio-loading-text");
+  if (textNode) textNode.textContent = text;
+  if (el.parentElement !== host) host.appendChild(el);
+}
+
+function showOpenDialogError(message) {
+  if (dom.openDialog?.open) {
+    let banner = dom.openDialog.querySelector(".dialog-error-banner");
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.className = "dialog-error-banner";
+      dom.openDialog.querySelector(".modal-body")?.prepend(banner);
+    }
+    banner.textContent = message;
+    banner.hidden = false;
+  }
+  toast(message, "error");
+}
+
+function clearOpenDialogError() {
+  const banner = dom.openDialog?.querySelector(".dialog-error-banner");
+  if (banner) banner.hidden = true;
+}
+
 // Server Workspace & SSE
 async function openServerWorkspace(dir) {
-  const res = await fetch("/api/workspace/open", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ dir }),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "打开目录失败");
-  loadDeckIntoState(data.deck, "workspace");
-  dom.openDialog.close();
-  toast(`已打开：${data.deck.title}`, "success");
+  clearOpenDialogError();
+  setLoadingOverlay(true, "正在加载本地 PPTD 目录...");
+  try {
+    const res = await fetch("/api/workspace/open", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dir }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "打开目录失败");
+    loadDeckIntoState(data.deck, "workspace");
+    if (dom.openDialog.open) dom.openDialog.close();
+    toast(`已打开：${data.deck.title}`, "success");
+  } catch (err) {
+    showOpenDialogError(err.message || "打开目录失败");
+    throw err;
+  } finally {
+    setLoadingOverlay(false);
+  }
 }
 
 async function reloadFromServer() {
@@ -2775,6 +2821,7 @@ async function reloadFromServer() {
 }
 
 function connectSse() {
+  if (new URLSearchParams(window.location.search).get("nosse") === "1") return;
   if (state.sse) state.sse.close();
   const es = new EventSource("/api/events");
   es.addEventListener("deck-changed", async (event) => {
@@ -2808,58 +2855,69 @@ async function writeFsFile(relPath, content) {
   await writable.close();
 }
 
-async function indexFsDirectory(dirHandle, prefix = "", map = new Map()) {
+async function indexFsDirectory(dirHandle, prefix = "", map = new Map(), depth = 0) {
+  if (depth > 4) return map;
   for await (const [name, handle] of dirHandle.entries()) {
-    if (name.startsWith(".")) continue;
+    if (name.startsWith(".") || name === "node_modules" || name === "__pycache__") continue;
     const p = prefix ? `${prefix}/${name}` : name;
     if (handle.kind === "file") map.set(p, handle);
-    else if (handle.kind === "directory") await indexFsDirectory(handle, p, map);
+    else if (handle.kind === "directory") await indexFsDirectory(handle, p, map, depth + 1);
   }
   return map;
 }
 
 async function openBrowserDirectory(writable) {
+  clearOpenDialogError();
   if (writable && typeof window.showDirectoryPicker === "function") {
     const dirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
-    const indexed = await indexFsDirectory(dirHandle);
-    const manifests = [...indexed.keys()].filter((p) => p.toLowerCase().endsWith(".pptd")).sort();
-    if (!manifests.length) throw new Error("未找到 .pptd 清单文件");
-    const manifestPath = manifests[0];
-    const manifestContent = await (await indexed.get(manifestPath).getFile()).text();
-    const base = dirname(manifestPath);
-    const pagePaths = extractPagePaths(manifestContent);
+    setLoadingOverlay(true, `正在读取「${dirHandle.name}」...`);
+    try {
+      const indexed = await indexFsDirectory(dirHandle);
+      const manifests = [...indexed.keys()].filter((p) => p.toLowerCase().endsWith(".pptd")).sort();
+      if (!manifests.length) throw new Error("该文件夹内未找到 .pptd 清单文件");
+      const manifestPath = manifests[0];
+      const manifestContent = await (await indexed.get(manifestPath).getFile()).text();
+      const base = dirname(manifestPath);
+      const pagePaths = extractPagePaths(manifestContent);
 
-    state.fsMediaUrls.forEach((u) => URL.revokeObjectURL(u));
-    state.fsMediaUrls.clear();
-    for (const [p, handle] of indexed.entries()) {
-      if (/\.(?:png|jpe?g|gif|svg|webp)$/i.test(p)) {
-        const file = await handle.getFile();
-        state.fsMediaUrls.set(p, URL.createObjectURL(file));
+      state.fsMediaUrls.forEach((u) => URL.revokeObjectURL(u));
+      state.fsMediaUrls.clear();
+      for (const [p, handle] of indexed.entries()) {
+        if (/\.(?:png|jpe?g|gif|svg|webp)$/i.test(p)) {
+          const file = await handle.getFile();
+          const trimmed = base && p.startsWith(`${base}/`) ? p.slice(base.length + 1) : p;
+          state.fsMediaUrls.set(trimmed, URL.createObjectURL(file));
+        }
       }
-    }
 
-    const pages = [];
-    for (const entry of pagePaths) {
-      const fullKey = joinDeckPath(base, entry);
-      const handle = indexed.get(fullKey);
-      if (!handle) throw new Error(`缺少页面文件：${fullKey}`);
-      pages.push({ path: entry, content: await (await handle.getFile()).text() });
-    }
+      const pages = [];
+      for (const entry of pagePaths) {
+        const fullKey = joinDeckPath(base, entry);
+        const handle = indexed.get(fullKey);
+        if (!handle) throw new Error(`缺少页面文件：${fullKey}`);
+        pages.push({ path: entry, content: await (await handle.getFile()).text() });
+      }
 
-    state.fsRootHandle = dirHandle;
-    state.fsBaseDir = base;
-    loadDeckIntoState(
-      {
-        name: dirHandle.name,
-        title: titleFromManifest(manifestContent, dirHandle.name),
-        manifestPath,
-        manifestContent,
-        pages,
-      },
-      "fs-writable",
-    );
-    dom.openDialog.close();
-    toast(`已打开：${dirHandle.name}`, "success");
+      state.fsRootHandle = dirHandle;
+      state.fsBaseDir = base;
+      loadDeckIntoState(
+        {
+          name: dirHandle.name,
+          title: titleFromManifest(manifestContent, dirHandle.name),
+          manifestPath,
+          manifestContent,
+          pages,
+        },
+        "fs-writable",
+      );
+      if (dom.openDialog.open) dom.openDialog.close();
+      toast(`已打开：${dirHandle.name}`, "success");
+    } catch (err) {
+      showOpenDialogError(err.message || "读取文件夹失败");
+      throw err;
+    } finally {
+      setLoadingOverlay(false);
+    }
     return;
   }
 
@@ -2870,6 +2928,8 @@ async function openBrowserDirectory(writable) {
 dom.folderFallback.addEventListener("change", async () => {
   const files = [...(dom.folderFallback.files || [])];
   if (!files.length) return;
+  clearOpenDialogError();
+  setLoadingOverlay(true, `正在解析 ${files.length} 个文件...`);
   try {
     const indexed = new Map();
     for (const file of files) {
@@ -2877,7 +2937,7 @@ dom.folderFallback.addEventListener("change", async () => {
       indexed.set(rel, file);
     }
     const manifests = [...indexed.keys()].filter((p) => p.toLowerCase().endsWith(".pptd")).sort();
-    if (!manifests.length) throw new Error("未找到 .pptd 清单文件");
+    if (!manifests.length) throw new Error("该文件夹内未找到 .pptd 清单文件");
     const manifestPath = manifests[0];
     const manifestContent = await indexed.get(manifestPath).text();
     const base = dirname(manifestPath);
@@ -2910,16 +2970,19 @@ dom.folderFallback.addEventListener("change", async () => {
       },
       "fs-readonly",
     );
-    dom.openDialog.close();
+    if (dom.openDialog.open) dom.openDialog.close();
     toast("已以只读模式打开文件夹", "success");
   } catch (err) {
-    toast(err.message, "error");
+    showOpenDialogError(err.message || "读取文件夹失败");
+  } finally {
+    setLoadingOverlay(false);
   }
 });
 
 // Dialog focus management (ui-ux-pro-max accessibility)
 let dialogOpener = null;
 dom.openFolder.addEventListener("click", () => {
+  clearOpenDialogError();
   dialogOpener = document.activeElement;
   dom.openDialog.showModal();
   dom.serverDirInput.focus();
