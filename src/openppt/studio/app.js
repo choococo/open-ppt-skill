@@ -2094,6 +2094,266 @@ function buildWireframeElements(kind) {
   ];
 }
 
+let clipboardElement = null;
+
+function buildCompositeElements(kind) {
+  const [cw, ch] = getSlideSize();
+  const s = cw / 960;
+  const rx = (v) => Math.round(v * s);
+  const ry = (v) => Math.round(v * (ch / 540));
+  const prefix = `cmp_${Date.now().toString(36).slice(-4)}`;
+
+  if (kind === "kpi-spotlight") {
+    const items = [
+      { num: "99.98%", label: "系统可用性 SLA", sub: "较上季度 +0.12%" },
+      { num: "3.4×", label: "交付效率提升", sub: "纯本地零外部等待" },
+      { num: "-68%", label: "人工返工成本", sub: "画布直改 + 确定性导出" },
+    ];
+    const colW = rx(260);
+    const gap = rx(36);
+    const startX = rx(54);
+    const topY = ry(170);
+    const out = [];
+    items.forEach((it, idx) => {
+      const x = startX + idx * (colW + gap);
+      if (idx > 0) {
+        out.push({
+          elementId: `${prefix}_div_${idx}`,
+          elementType: "line",
+          bounds: [x - Math.round(gap / 2), topY + ry(8), 0, ry(140)],
+          stroke: { color: "$border", width: 1 },
+        });
+      }
+      out.push(
+        {
+          elementId: `${prefix}_num_${idx}`,
+          elementType: "text",
+          bounds: [x, topY, colW, ry(66)],
+          content: { text: it.num, fontSize: 42, bold: true, color: idx === 0 ? "$primary" : "$text", align: ["left", "top"] },
+        },
+        {
+          elementId: `${prefix}_lbl_${idx}`,
+          elementType: "text",
+          role: "label",
+          bounds: [x, topY + ry(72), colW, ry(28)],
+          content: { text: it.label, fontSize: 15, bold: true, color: "$text", align: ["left", "top"] },
+        },
+        {
+          elementId: `${prefix}_sub_${idx}`,
+          elementType: "text",
+          role: "note",
+          bounds: [x, topY + ry(104), colW, ry(36)],
+          content: { text: it.sub, fontSize: 12, color: "$muted", align: ["left", "top"] },
+        },
+      );
+    });
+    return out;
+  }
+
+  if (kind === "process-chain") {
+    const steps = [
+      { icon: "fas:wand-magic-sparkles", num: "01", title: "AI 生成结构", desc: "按设计路由表输出语义 PPTD 文稿与主题变量" },
+      { icon: "fas:sliders", num: "02", title: "画布交互微调", desc: "本地 Studio 拖拽对齐、换肤与快照版本管理" },
+      { icon: "fas:file-export", num: "03", title: "原生导出交付", desc: "一键编译为原生可编辑 PPTX 与平滑切换" },
+    ];
+    const colW = rx(244);
+    const gap = rx(54);
+    const startX = rx(60);
+    const topY = ry(175);
+    const out = [];
+    steps.forEach((st, idx) => {
+      const x = startX + idx * (colW + gap);
+      out.push(
+        {
+          elementId: `${prefix}_ico_${idx}`,
+          elementType: "icon",
+          iconName: st.icon,
+          color: "$primary",
+          bounds: [x, topY, rx(28), ry(28)],
+        },
+        {
+          elementId: `${prefix}_num_${idx}`,
+          elementType: "text",
+          bounds: [x + rx(38), topY + ry(2), rx(60), ry(24)],
+          content: { text: `STEP ${st.num}`, fontSize: 12, bold: true, color: "$primary", align: ["left", "middle"] },
+        },
+        {
+          elementId: `${prefix}_rule_${idx}`,
+          elementType: "line",
+          bounds: [x, topY + ry(40), colW, 0],
+          stroke: { color: "$border", width: 1 },
+        },
+        {
+          elementId: `${prefix}_t_${idx}`,
+          elementType: "text",
+          bounds: [x, topY + ry(54), colW, ry(30)],
+          content: { text: st.title, fontSize: 16, bold: true, color: "$text", align: ["left", "top"] },
+        },
+        {
+          elementId: `${prefix}_d_${idx}`,
+          elementType: "text",
+          bounds: [x, topY + ry(88), colW, ry(64)],
+          content: { text: st.desc, fontSize: 12.5, color: "$muted", lineHeight: 1.45, align: ["left", "top"] },
+        },
+      );
+      if (idx < steps.length - 1) {
+        out.push({
+          elementId: `${prefix}_arr_${idx}`,
+          elementType: "line",
+          bounds: [x + colW + rx(10), topY + ry(14), gap - rx(20), 0],
+          stroke: { color: "$primary", width: 1.5 },
+          endArrow: "triangle",
+        });
+      }
+    });
+    return out;
+  }
+
+  if (kind === "versus-split") {
+    const leftX = rx(56);
+    const rightX = rx(516);
+    const colW = rx(388);
+    const topY = ry(148);
+    return [
+      {
+        elementId: `${prefix}_mid`,
+        elementType: "line",
+        bounds: [rx(480), topY, 0, ry(270)],
+        stroke: { color: "$border", width: 1 },
+      },
+      {
+        elementId: `${prefix}_lt`,
+        elementType: "text",
+        bounds: [leftX, topY, colW, ry(34)],
+        content: { text: "传统方案痛点", fontSize: 18, bold: true, color: "$muted", align: ["left", "top"] },
+      },
+      {
+        elementId: `${prefix}_lb`,
+        elementType: "text",
+        bounds: [leftX, topY + ry(48), colW, ry(210)],
+        content: {
+          text: "• 强依赖云端黑盒与外部账号，数据难出内网\n• 导出后图文错位、大量卡片堆砌难以二次编辑\n• 每次微调都要整页重写，人工无法精准介入",
+          fontSize: 13.5,
+          color: "$muted",
+          lineHeight: 1.65,
+          align: ["left", "top"],
+        },
+      },
+      {
+        elementId: `${prefix}_rt`,
+        elementType: "text",
+        bounds: [rightX, topY, colW, ry(34)],
+        content: { text: "纯本地 OpenPPT 方案", fontSize: 18, bold: true, color: "$primary", align: ["left", "top"] },
+      },
+      {
+        elementId: `${prefix}_rb`,
+        elementType: "text",
+        bounds: [rightX, topY + ry(48), colW, ry(210)],
+        content: {
+          text: "• 100% 离线纯 Python 驱动，零 Node.js 与外部依赖\n• 原生可编辑 OOXML 图形/图表/矢量图标与平滑切换\n• 画布直改 + 快照回滚 + 圈选批注的闭环协同",
+          fontSize: 13.5,
+          color: "$text",
+          lineHeight: 1.65,
+          align: ["left", "top"],
+        },
+      },
+    ];
+  }
+
+  // milestone-timeline
+  const milestones = [
+    { q: "Q1", title: "引擎开源", desc: "纯 Python CLI + 23 套配色" },
+    { q: "Q2", title: "画布升级", desc: "多选对齐与复合组件积木" },
+    { q: "Q3", title: "平台嵌入", desc: "?embed=1 沙箱安全接入" },
+    { q: "Q4", title: "生态共建", desc: "社区模板库与企业插件" },
+  ];
+  const startX = rx(64);
+  const stepX = rx(218);
+  const axisY = ry(255);
+  const out = [
+    {
+      elementId: `${prefix}_axis`,
+      elementType: "line",
+      bounds: [startX, axisY, stepX * 3 + rx(140), 0],
+      stroke: { color: "$border", width: 2 },
+    },
+  ];
+  milestones.forEach((m, idx) => {
+    const x = startX + idx * stepX;
+    out.push(
+      {
+        elementId: `${prefix}_dot_${idx}`,
+        elementType: "shape",
+        shapeName: "ellipse",
+        bounds: [x, axisY - ry(7), rx(14), ry(14)],
+        fill: { type: "solid", color: idx === 0 ? "$primary" : "$accent" },
+      },
+      {
+        elementId: `${prefix}_q_${idx}`,
+        elementType: "text",
+        bounds: [x, axisY - ry(42), rx(160), ry(26)],
+        content: { text: m.q, fontSize: 15, bold: true, color: "$primary", align: ["left", "bottom"] },
+      },
+      {
+        elementId: `${prefix}_mt_${idx}`,
+        elementType: "text",
+        bounds: [x, axisY + ry(22), rx(184), ry(28)],
+        content: { text: m.title, fontSize: 15, bold: true, color: "$text", align: ["left", "top"] },
+      },
+      {
+        elementId: `${prefix}_md_${idx}`,
+        elementType: "text",
+        bounds: [x, axisY + ry(52), rx(184), ry(48)],
+        content: { text: m.desc, fontSize: 12, color: "$muted", lineHeight: 1.4, align: ["left", "top"] },
+      },
+    );
+  });
+  return out;
+}
+
+function applyStyleRecipe(recipe) {
+  const page = currentPage();
+  if (!page?.obj?.elements?.length) return;
+  const presets = {
+    sharp: { adj: 2000, radius: 2, label: "锐利紧凑" },
+    soft: { adj: 8000, radius: 8, label: "柔和平衡" },
+    rounded: { adj: 16000, radius: 14, label: "大圆角" },
+    pill: { adj: 32000, radius: 22, label: "胶囊通透" },
+  };
+  const cfg = presets[recipe] || presets.soft;
+  pushUndoSnapshot();
+  for (const raw of page.obj.elements) {
+    const { type, spec } = unwrapElement(raw);
+    if (type === "shape" && (spec.shapeName === "roundRect" || spec.shapeName === "rect")) {
+      spec.shapeName = recipe === "sharp" ? "rect" : "roundRect";
+      if (recipe !== "sharp") spec.adjustments = [cfg.adj];
+      else delete spec.adjustments;
+    } else if (type === "image" && !spec.isBackdrop) {
+      spec.borderRadius = cfg.radius;
+    }
+  }
+  document.querySelectorAll(".style-recipe-btn").forEach((b) => {
+    b.classList.toggle("is-active", b.dataset.recipe === recipe);
+  });
+  syncCurrentPageYamlFromObj();
+  markDirty();
+  renderAll();
+  toast(`已应用风格配方：${cfg.label}`, "success");
+}
+
+for (const btn of document.querySelectorAll("[data-recipe]")) {
+  btn.addEventListener("click", () => applyStyleRecipe(btn.dataset.recipe));
+}
+
+for (const btn of document.querySelectorAll("[data-composite]")) {
+  btn.addEventListener("click", () => {
+    const kind = btn.dataset.composite;
+    closeAllPillPopovers();
+    insertElements(buildCompositeElements(kind));
+    toast(`已插入复合组件（${kind}）`, "success");
+  });
+}
+
 for (const btn of document.querySelectorAll("[data-photogrid]")) {
   btn.addEventListener("click", () => {
     const kind = btn.dataset.photogrid;
@@ -3040,7 +3300,16 @@ window.addEventListener("keydown", (event) => {
 
   if (event.key === "Escape") {
     dom.exportPopover.hidden = true;
+    closeAllPillPopovers();
     if (state.drawerOpen) setDrawerOpen(false);
+    if (state.selectedElIndex !== null || state.selectedElIndices.size > 0) {
+      state.selectedElIndex = null;
+      state.selectedElIndices.clear();
+      renderCurrentSlide();
+      renderInspector();
+      renderQuickFormatBar();
+      renderMultiAlignBar();
+    }
     return;
   }
 
@@ -3059,6 +3328,70 @@ window.addEventListener("keydown", (event) => {
     return;
   }
   if (inInput) return;
+
+  // Cmd/Ctrl+D: Duplicate selected element (+16px)
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "d" && state.selectedElIndex !== null) {
+    event.preventDefault();
+    const page = currentPage();
+    const raw = page?.obj?.elements?.[state.selectedElIndex];
+    if (raw) {
+      const cloned = JSON.parse(JSON.stringify(raw));
+      const { spec } = unwrapElement(cloned);
+      spec.elementId = `dup_${Date.now().toString(36).slice(-5)}`;
+      if (Array.isArray(spec.bounds)) {
+        spec.bounds = [Number(spec.bounds[0]) + 16, Number(spec.bounds[1]) + 16, Number(spec.bounds[2]), Number(spec.bounds[3])];
+      }
+      insertElements([cloned]);
+      toast("已复制元素", "success");
+    }
+    return;
+  }
+
+  // Cmd/Ctrl+C: Copy selected element (works across slides)
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "c" && state.selectedElIndex !== null) {
+    const raw = currentPage()?.obj?.elements?.[state.selectedElIndex];
+    if (raw) {
+      clipboardElement = JSON.parse(JSON.stringify(raw));
+      toast("已复制元素，可切换页面后粘贴", "success");
+    }
+    return;
+  }
+
+  // Cmd/Ctrl+V: Paste copied element into current slide
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "v" && clipboardElement) {
+    event.preventDefault();
+    const cloned = JSON.parse(JSON.stringify(clipboardElement));
+    const { spec } = unwrapElement(cloned);
+    spec.elementId = `paste_${Date.now().toString(36).slice(-5)}`;
+    if (Array.isArray(spec.bounds)) {
+      spec.bounds = [Number(spec.bounds[0]) + 16, Number(spec.bounds[1]) + 16, Number(spec.bounds[2]), Number(spec.bounds[3])];
+    }
+    insertElements([cloned]);
+    toast("已粘贴元素", "success");
+    return;
+  }
+
+  // [ / ]: Send backward / bring forward 1 z-order layer
+  if ((event.key === "[" || event.key === "]") && state.selectedElIndex !== null) {
+    const page = currentPage();
+    const list = page?.obj?.elements;
+    const idx = state.selectedElIndex;
+    if (Array.isArray(list)) {
+      const nextIdx = event.key === "[" ? idx - 1 : idx + 1;
+      if (nextIdx >= 0 && nextIdx < list.length) {
+        event.preventDefault();
+        pushUndoSnapshot();
+        const [item] = list.splice(idx, 1);
+        list.splice(nextIdx, 0, item);
+        state.selectedElIndex = nextIdx;
+        state.selectedElIndices = new Set([nextIdx]);
+        syncCurrentPageYamlFromObj();
+        markDirty();
+        renderAll();
+      }
+    }
+    return;
+  }
 
   if ((event.key === "Delete" || event.key === "Backspace") && state.selectedElIndex !== null) {
     event.preventDefault();
