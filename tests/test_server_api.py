@@ -1,4 +1,4 @@
-"""Integration tests for the pure-Python LocalDeck Studio HTTP server and workspace APIs."""
+"""Integration tests for the pure-Python OpenPPT Studio HTTP server and workspace APIs."""
 
 from __future__ import annotations
 
@@ -16,8 +16,8 @@ from typing import Any
 import pytest
 from PIL import Image
 
-from localdeck.server import create_studio_server
-from localdeck.workspace import get_templates_dir
+from openppt.server import create_studio_server
+from openppt.workspace import get_templates_dir
 
 
 def _http_json(

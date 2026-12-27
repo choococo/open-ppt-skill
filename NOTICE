@@ -1,7 +1,7 @@
-LocalDeck — Third-Party Notices & Attributions
+OpenPPT — Third-Party Notices & Attributions
 ==============================================
 
-LocalDeck integrates and builds upon the following open-source projects and assets:
+OpenPPT integrates and builds upon the following open-source projects and assets:
 
 1. open-kimi-ppt-skill
    - Repository: https://github.com/Binaryify/open-kimi-ppt-skill
@@ -20,7 +20,7 @@ LocalDeck integrates and builds upon the following open-source projects and asse
    - Website: https://fontawesome.com/
    - License: CC BY 4.0 (Icons)
    - Contribution: Offline vector icon path database bundled in
-     src/localdeck/engine/assets/fa_icons.json.gz.
+     src/openppt/engine/assets/fa_icons.json.gz.
 
 4. Color Palettes & Design Methodologies
    - Curated WCAG AA palettes inspired by Catppuccin (MIT), Nord (MIT),

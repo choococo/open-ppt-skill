@@ -1,4 +1,4 @@
-"""Pure-Python LocalDeck workspace manager (zero Node.js runtime)."""
+"""Pure-Python OpenPPT workspace manager (zero Node.js runtime)."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from typing import Any
 
 import yaml
 
-from localdeck.engine import ppd2pptx, pptd_icon, validate_pptd
+from openppt.engine import ppd2pptx, pptd_icon, validate_pptd
 
 STUDIO_DIR = ".pptd-studio"
 MEDIA_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"}
@@ -292,7 +292,7 @@ class WorkspaceManager:
                         },
                     )
 
-        self._watch_thread = threading.Thread(target=poll_loop, daemon=True, name="localdeck-watcher")
+        self._watch_thread = threading.Thread(target=poll_loop, daemon=True, name="openppt-watcher")
         self._watch_thread.start()
 
     def _stop_watcher(self) -> None:

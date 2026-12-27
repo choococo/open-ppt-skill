@@ -28,7 +28,7 @@ python3 ~/.agents/skills/open-kimi-ppt/scripts/init_from_template.py \
 | `catppuccin-dev` | Engineering talks, open-source sharing, tooling demos | Soft Dark | Catppuccin Mocha + pastel syntax-inspired accents |
 | `swiss-minimal` | Brand guidelines, manifestos, bold executive statements | High-Contrast Light | International Typographic Style + asymmetric red-black grid |
 
-> Every template uses semantic `$token` colors (`$bg`, `$surface`, `$border`, `$text`, `$muted`, `$primary`, `$accent`) so users can switch all 8 themes live inside LocalDeck Studio with zero broken elements.
+> Every template uses semantic `$token` colors (`$bg`, `$surface`, `$border`, `$text`, `$muted`, `$primary`, `$accent`) so users can switch all 8 themes live inside OpenPPT Studio with zero broken elements.
 
 ## 2. Visual Anchors & High-Impact Image Strategy
 
@@ -43,14 +43,14 @@ The single biggest visual differentiator between an average AI slide deck and a 
   - **Offline Vector Icons** (`elementType: icon`) on feature cards, process steps, and capability grids.
 
 ### Image Composition Rules
-1. **Save all images locally in `media/`** and reference them as `media/<filename>` so both LocalDeck Studio and `ppd2pptx.py --offline` stay 100% self-contained.
+1. **Save all images locally in `media/`** and reference them as `media/<filename>` so both OpenPPT Studio and `ppd2pptx.py --offline` stay 100% self-contained.
 2. **Never stretch images.** Always use `fit: { mode: "cover" }` for photographic panels/backgrounds and `fit: { mode: "contain" }` for logos or UI screenshots with subtle `border: { color: "$border", width: 1 }`.
 3. **Mandatory Readability Scrim over Full-Bleed Photos:** Whenever placing text on top of a photo background, place a translucent gradient shape immediately behind the text (e.g., left-to-right `linear` gradient from `#0B0F19D8` at `pos: 0` to `#0B0F1933` at `pos: 1`) so contrast stays **≥ 4.5:1** across the entire text region.
-4. **Never bake text or page numbers into background images.** Keep backgrounds pure imagery or pure `$bg` vector geometry so text stays 100% editable in PowerPoint and theme-switchable in LocalDeck Studio.
+4. **Never bake text or page numbers into background images.** Keep backgrounds pure imagery or pure `$bg` vector geometry so text stays 100% editable in PowerPoint and theme-switchable in OpenPPT Studio.
 
 ## 3. Offline Vector Icon Library (2,163 Font Awesome 7.x Icons)
 
-Use `elementType: icon` with `iconName` and `fill: { type: "solid", color: "$primary" }` — **never use emoji (`🚀`, `🔥`, `✨`) as icons** in formal slides. Both LocalDeck Studio (SVG canvas) and `ppd2pptx.py` (native OOXML custom vector shape) render these losslessly:
+Use `elementType: icon` with `iconName` and `fill: { type: "solid", color: "$primary" }` — **never use emoji (`🚀`, `🔥`, `✨`) as icons** in formal slides. Both OpenPPT Studio (SVG canvas) and `ppd2pptx.py` (native OOXML custom vector shape) render these losslessly:
 
 - **AI & Tech**: `fas:microchip`, `fas:bolt`, `fas:cloud`, `fas:database`, `fas:server`, `fas:code`, `fas:diagram-project`, `fas:layer-group`, `fas:gears`, `fas:terminal`
 - **Security & Trust**: `fas:shield-halved`, `fas:lock`, `fas:key`, `fas:eye`, `fas:fingerprint`, `fas:user-shield`, `fas:circle-check`

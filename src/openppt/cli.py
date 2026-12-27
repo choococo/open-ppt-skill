@@ -1,4 +1,4 @@
-"""Unified pure-Python CLI for LocalDeck (init | serve | validate | export | import-pptx | images)."""
+"""Unified pure-Python CLI for OpenPPT (init | serve | validate | export | import-pptx | images)."""
 
 from __future__ import annotations
 
@@ -14,9 +14,9 @@ import webbrowser
 from pathlib import Path
 from typing import Any
 
-from localdeck.engine import ppd2pptx, pptx2pptd, validate_pptd
-from localdeck.server import create_studio_server
-from localdeck.workspace import find_manifest_in_dir, get_templates_dir
+from openppt.engine import ppd2pptx, pptx2pptd, validate_pptd
+from openppt.server import create_studio_server
+from openppt.workspace import find_manifest_in_dir, get_templates_dir
 
 
 def _resolve_manifest(src: str | Path) -> Path:
@@ -94,7 +94,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     )
     actual_host, actual_port = server.server_address[:2]
     url = f"http://{actual_host}:{actual_port}/"
-    print(f"LocalDeck Studio (pure Python) running at {url}")
+    print(f"OpenPPT Studio (pure Python) running at {url}")
     if args.dir:
         print(f"Workspace: {Path(args.dir).expanduser().resolve()}")
     print("Press Ctrl+C to stop.")
@@ -103,7 +103,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nStopping LocalDeck Studio...")
+        print("\nStopping OpenPPT Studio...")
     finally:
         server.server_close()
     return 0
@@ -248,7 +248,7 @@ def _stitch_overview(png_files: list[Path], out_path: Path) -> None:
 def _cmd_images(args: argparse.Namespace) -> int:
     soffice = _find_soffice()
     if not soffice:
-        print("Error: LibreOffice (soffice) is required for `localdeck images`.", file=sys.stderr)
+        print("Error: LibreOffice (soffice) is required for `openppt images`.", file=sys.stderr)
         return 2
     manifest = _resolve_manifest(args.src)
     out_dir = Path(args.output).expanduser().resolve()
@@ -260,7 +260,7 @@ def _cmd_images(args: argparse.Namespace) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     pages_dir = out_dir / "pages"
 
-    with tempfile.TemporaryDirectory(prefix="localdeck_img_") as tmp:
+    with tempfile.TemporaryDirectory(prefix="openppt_img_") as tmp:
         tmp_path = Path(tmp)
         tmp_pptx = tmp_path / f"{manifest.stem}.pptx"
         ppd2pptx.build(str(manifest), str(tmp_pptx), transition="none")
@@ -290,7 +290,7 @@ def _cmd_images(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="localdeck",
+        prog="openppt",
         description="Pure-local PPTD v2 Studio, Lv.1 Design Linter, and deterministic PPTX engine.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
@@ -304,7 +304,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--json", action="store_true", dest="as_json", help="Output JSON")
     p_init.set_defaults(func=_cmd_init)
 
-    p_serve = sub.add_parser("serve", help="Start the pure-Python LocalDeck Studio web server")
+    p_serve = sub.add_parser("serve", help="Start the pure-Python OpenPPT Studio web server")
     p_serve.add_argument("--dir", help="PPTD project directory to open on startup")
     p_serve.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
     p_serve.add_argument("--port", type=int, default=55173, help="Bind port (default: 55173)")

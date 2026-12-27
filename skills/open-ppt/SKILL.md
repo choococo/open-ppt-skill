@@ -1,26 +1,26 @@
 ---
-name: localdeck
+name: open-ppt
 description: Create, edit, replicate, preview, validate, and export presentations 100% locally with zero Node.js or external API dependencies. Default deliverables are BOTH (1) a self-contained PPTD v2 project folder (.pptd + pages/ + media/) and (2) a locally exported native editable .pptx (fade or morph transitions). Use for any presentation, PowerPoint, PPT/PPTX, slide deck, PPTD, infographic, or poster task.
 ---
 
-# LocalDeck — Pure-Python Local Presentation Skill
+# OpenPPT — Pure-Python Local Presentation Skill
 
-`localdeck` is a **100% local, zero-Node.js, zero-Kimi** AI presentation workflow powered by the PPTD v2 YAML intermediate DSL, an embedded pure-Python visual Studio (`localdeck serve`), a deterministic Lv.1 Design Linter (`localdeck validate --design`), and a native OOXML PPTX engine (`localdeck export`).
+`open-ppt` is a **100% local, zero-Node.js, zero-external-API** AI presentation workflow powered by the PPTD v2 YAML/JSON intermediate DSL, an embedded pure-Python visual Studio (`openppt serve`), a deterministic Lv.1 Design Linter (`openppt validate --design`), and a native OOXML PPTX engine (`openppt export`).
 
 **Default deliverables (unless the user explicitly asks for PPTD-only):**
 1. A self-contained PPTD v2 project directory (`<deck>.pptd` + `pages/*.page` + `media/*`);
-2. The matching native editable `.pptx` exported locally via `localdeck export`.
+2. The matching native editable `.pptx` exported locally via `openppt export`.
 
 ## Invocation Helper
-Use `localdeck ...` if installed in `PATH`, or invoke the bundled zero-install runner directly:
+Use `openppt ...` if installed in `PATH`, or invoke the bundled zero-install runner directly:
 ```bash
-python3 <skill_dir>/scripts/run_localdeck.py <command> [args...]
+python3 <skill_dir>/scripts/run_openppt.py <command> [args...]
 ```
 
 ## Workflow
 
 ### Step 0: Check local prerequisites
-Only **Python 3.9+** (`python-pptx`, `PyYAML`, `Pillow`, `matplotlib`) is required — no Node.js, no browser binary, and no cloud API keys. LibreOffice (`soffice`) is optional for `localdeck images` visual QA.
+Only **Python 3.9+** (`python-pptx`, `PyYAML`, `Pillow`, `matplotlib`) is required — no Node.js, no browser binary, and no cloud API keys. LibreOffice (`soffice`) is optional for `openppt images` visual QA.
 
 ### Step 1: Read the design router & quick reference
 Read all user-supplied files plus:
@@ -32,13 +32,13 @@ Read all user-supplied files plus:
 1. Pick **1 Aesthetic System** (`A1–A6`) and assign distinct layout IDs (`L1–L14`) per slide before writing `.page` files.
 2. Scaffold from the closest of the 8 MIT starter templates:
    ```bash
-   localdeck init --template consulting-clean --output /abs/path/my-deck --title "Deck Title"
+   openppt init --template consulting-clean --output /abs/path/my-deck --title "Deck Title"
    ```
 3. If editing an existing `.pptx`, reverse-import it first:
    ```bash
-   localdeck import-pptx /abs/path/source.pptx --output /abs/path/my-deck
+   openppt import-pptx /abs/path/source.pptx --output /abs/path/my-deck
    ```
-4. **Human-in-the-loop rule**: if the user already edited the deck in LocalDeck Studio, always re-read the latest `.pptd`, `pages/*.page`, and `.pptd-studio/ai-requests.json` from disk before making follow-up AI revisions.
+4. **Human-in-the-loop rule**: if the user already edited the deck in OpenPPT Studio, always re-read the latest `.pptd`, `pages/*.page`, and `.pptd-studio/ai-requests.json` from disk before making follow-up AI revisions.
 
 ### Step 3: Author high-craft slides (Anti-Slop Redlines)
 - **5-Layer Decomposition ("守 1 · 求 2 · 目标 3")**: structure content into `role: title | viewpoint | label | body | note`.
@@ -47,21 +47,21 @@ Read all user-supplied files plus:
 
 ### Step 4: Validate & visual QA
 ```bash
-localdeck validate /abs/path/my-deck --design
+openppt validate /abs/path/my-deck --design
 ```
 Fix all `error` issues and review `LowTextContrast`, `LowWhitespace`, and `EdgeJitter` warnings.
 When LibreOffice (`soffice`) is available, render slide thumbnails for visual inspection:
 ```bash
-localdeck images /abs/path/my-deck --output /abs/path/my-deck/.qa-images --force
+openppt images /abs/path/my-deck --output /abs/path/my-deck/.qa-images --force
 ```
 
 ### Step 5: Export PPTX & offer pure-local Studio preview
 ```bash
-localdeck export /abs/path/my-deck --output /abs/path/my-deck/deck.pptx --transition fade --force
+openppt export /abs/path/my-deck --output /abs/path/my-deck/deck.pptx --transition fade --force
 ```
 (`--transition morph` enables PowerPoint smooth Morph `<p159:morph/>` with `<p:fade/>` fallback.)
 
 Deliver clickable absolute links to the project folder and `.pptx`, and mention the zero-Node interactive editor:
 ```bash
-localdeck serve --dir /abs/path/my-deck --open
+openppt serve --dir /abs/path/my-deck --open
 ```

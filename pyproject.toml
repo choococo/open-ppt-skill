@@ -3,9 +3,9 @@ requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "localdeck"
+name = "openppt"
 version = "0.1.0"
-description = "Pure-local, zero-Node.js AI presentation engine: PPTD v2 Studio, Lv.1 Design Linter, and deterministic PPTX exporter."
+description = "Pure-local, zero-Node.js AI presentation engine & Agent Skill: PPTD v2 Studio, Lv.1 Design Linter, and deterministic PPTX exporter."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.9"
@@ -23,7 +23,7 @@ dev = [
 ]
 
 [project.scripts]
-localdeck = "localdeck.cli:main"
+openppt = "openppt.cli:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
@@ -32,7 +32,7 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-localdeck = [
+openppt = [
     "engine/assets/*.json",
     "engine/assets/*.gz",
     "studio/*",

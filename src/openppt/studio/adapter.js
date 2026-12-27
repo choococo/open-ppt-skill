@@ -1,5 +1,5 @@
 /**
- * LocalDeck WorkspaceAdapter
+ * OpenPPT WorkspaceAdapter
  *
  * Decouples the Studio canvas from its transport layer so the exact same
  * zero-dependency HTML/CSS/JS studio runs in two modes:

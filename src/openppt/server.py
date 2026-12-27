@@ -1,4 +1,4 @@
-"""Pure-Python ThreadingHTTPServer for LocalDeck Studio (zero Node.js)."""
+"""Pure-Python ThreadingHTTPServer for OpenPPT Studio (zero Node.js)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-from localdeck.workspace import WorkspaceManager, get_package_dir
+from openppt.workspace import WorkspaceManager, get_package_dir
 
 CONTENT_TYPES: dict[str, str] = {
     ".css": "text/css; charset=utf-8",
@@ -48,7 +48,7 @@ def is_trusted_local_mutation(headers: Any) -> bool:
     return True
 
 
-class LocalDeckHTTPServer(ThreadingHTTPServer):
+class OpenPPTHTTPServer(ThreadingHTTPServer):
     allow_reuse_address = True
     daemon_threads = True
 
@@ -78,7 +78,7 @@ class LocalDeckHTTPServer(ThreadingHTTPServer):
         super().server_close()
 
 
-class LocalDeckRequestHandler(BaseHTTPRequestHandler):
+class OpenPPTRequestHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
@@ -86,7 +86,7 @@ class LocalDeckRequestHandler(BaseHTTPRequestHandler):
         return
 
     @property
-    def srv(self) -> LocalDeckHTTPServer:
+    def srv(self) -> OpenPPTHTTPServer:
         return self.server  # type: ignore[return-value]
 
     def _send_text(self, status: int, message: str) -> None:
@@ -333,12 +333,12 @@ def create_studio_server(
     port: int = 55173,
     workspace_dir: str | Path | None = None,
     studio_dir: str | Path | None = None,
-) -> LocalDeckHTTPServer:
+) -> OpenPPTHTTPServer:
     resolved_studio = Path(studio_dir).resolve() if studio_dir else (get_package_dir() / "studio").resolve()
     workspace = WorkspaceManager(workspace_dir=workspace_dir)
-    return LocalDeckHTTPServer(
+    return OpenPPTHTTPServer(
         (host, int(port)),
-        LocalDeckRequestHandler,
+        OpenPPTRequestHandler,
         studio_dir=resolved_studio,
         workspace=workspace,
     )

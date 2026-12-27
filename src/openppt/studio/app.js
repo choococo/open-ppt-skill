@@ -317,7 +317,7 @@ function syncCurrentPageYamlFromObj() {
 
 function buildDemoDeck() {
   const manifestContent = `version: v2
-title: "LocalDeck Studio 纯本地演示"
+title: "OpenPPT Studio 纯本地演示"
 size: [960, 540]
 theme:
   colors:
@@ -336,7 +336,7 @@ pages:
 background:
   type: solid
   color: $bg
-notes: "欢迎使用 LocalDeck Studio：100% 本地运行，无需 Kimi 网页依赖。"
+notes: "欢迎使用 OpenPPT Studio：100% 本地运行，无需 Kimi 网页依赖。"
 elements:
   - elementId: e0
     elementType: text
@@ -413,7 +413,7 @@ elements:
   return {
     mode: "demo",
     root: null,
-    title: "LocalDeck Studio 纯本地演示",
+    title: "OpenPPT Studio 纯本地演示",
     manifestPath: "demo.pptd",
     manifestContent,
     revision: 1,
@@ -614,7 +614,7 @@ function updateDemoToggleButton() {
 
 function loadRecentWorkspaces() {
   try {
-    const raw = localStorage.getItem("localdeck.recentWorkspaces");
+    const raw = localStorage.getItem("openppt.recentWorkspaces");
     const list = JSON.parse(raw || "[]");
     return Array.isArray(list) ? list : [];
   } catch {
@@ -627,7 +627,7 @@ function rememberRecentWorkspace(dir, title) {
   const list = loadRecentWorkspaces().filter((item) => item.dir !== dir);
   list.unshift({ dir, title: title || basename(dir) });
   try {
-    localStorage.setItem("localdeck.recentWorkspaces", JSON.stringify(list.slice(0, 6)));
+    localStorage.setItem("openppt.recentWorkspaces", JSON.stringify(list.slice(0, 6)));
   } catch {
     // ignore storage errors
   }

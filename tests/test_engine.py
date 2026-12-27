@@ -12,7 +12,7 @@ from PIL import Image
 from pptx import Presentation
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "src" / "localdeck" / "engine"))
+sys.path.insert(0, str(ROOT / "src" / "openppt" / "engine"))
 import ppd2pptx  # noqa: E402
 import pptx2pptd  # noqa: E402
 import validate_pptd  # noqa: E402

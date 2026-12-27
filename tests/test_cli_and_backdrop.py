@@ -7,8 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from localdeck import cli
-from localdeck.engine import validate_pptd
+from openppt import cli
+from openppt.engine import validate_pptd
 
 
 def test_cli_init_validate_export_import_roundtrip(tmp_path: Path, capsys):
@@ -39,7 +39,7 @@ def test_cli_init_validate_export_import_roundtrip(tmp_path: Path, capsys):
 
 
 def test_skill_zero_install_runner_works_without_node(tmp_path: Path):
-    runner = Path(__file__).resolve().parents[1] / "skills" / "localdeck" / "scripts" / "run_localdeck.py"
+    runner = Path(__file__).resolve().parents[1] / "skills" / "open-ppt" / "scripts" / "run_openppt.py"
     env = {"PATH": "/usr/bin:/bin"}
     proc = subprocess.run(
         [sys.executable, str(runner), "init", "--list-templates", "--json"],
