@@ -665,21 +665,34 @@ function renderAll() {
   updateThemeCompatibilityNotice();
 }
 
+function selectSlide(idx) {
+  if (idx < 0 || idx >= state.pages.length) return;
+  state.currentIndex = idx;
+  state.selectedElIndex = null;
+  state.selectedElIndices.clear();
+  dom.pageCounter.textContent = `${state.pages.length ? state.currentIndex + 1 : 0} / ${state.pages.length}`;
+  const cards = dom.slidesList.querySelectorAll(".slide-thumb-card");
+  cards.forEach((c, i) => c.classList.toggle("is-active", i === state.currentIndex));
+  renderCurrentSlide();
+  renderInspector();
+  renderQuickFormatBar();
+  renderMultiAlignBar();
+  renderAiNotes();
+  updateThemeCompatibilityNotice();
+}
+
 function renderThumbnails() {
   const [w, h] = getSlideSize();
+  const prevScrollTop = dom.slidesList.scrollTop;
   dom.pageCounter.textContent = `${state.pages.length ? state.currentIndex + 1 : 0} / ${state.pages.length}`;
-  dom.slidesList.innerHTML = "";
   const listInnerW = Math.max(96, (dom.slidesList.clientWidth || 176) - 52);
   const thumbScale = listInnerW / w;
+  const frag = document.createDocumentFragment();
 
   state.pages.forEach((page, idx) => {
     const card = document.createElement("div");
     card.className = `slide-thumb-card${idx === state.currentIndex ? " is-active" : ""}`;
-    card.addEventListener("click", () => {
-      state.currentIndex = idx;
-      state.selectedElIndex = null;
-      renderAll();
-    });
+    card.addEventListener("click", () => selectSlide(idx));
 
     const num = document.createElement("div");
     num.className = "slide-thumb-index";
@@ -702,8 +715,12 @@ function renderThumbnails() {
     scaler.appendChild(slide);
     frame.appendChild(scaler);
     card.append(num, frame);
-    dom.slidesList.appendChild(card);
+    frag.appendChild(card);
   });
+
+  dom.slidesList.innerHTML = "";
+  dom.slidesList.appendChild(frag);
+  dom.slidesList.scrollTop = prevScrollTop;
 }
 
 function computeCanvasScale(w, h) {
