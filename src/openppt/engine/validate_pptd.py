@@ -465,6 +465,36 @@ def _compute_design_audit(page_records, canvas_w, canvas_h):
         if not is_cover and card_boxes >= 3:
             boxed_card_pages += 1
 
+        # 5. Text-to-text & line-through-text collision detection
+        text_boxes = [(bx, by, bw, bh) for bx, by, bw, bh, et, _ in boxes if et == "text" and bw > 0 and bh > 0]
+        line_boxes = [(bx, by, bw, bh) for bx, by, bw, bh, et, _ in boxes if et == "line"]
+        text_overlaps = 0
+        for i in range(len(text_boxes)):
+            ax, ay, aw, ah = text_boxes[i]
+            for j in range(i + 1, len(text_boxes)):
+                bx, by, bw, bh = text_boxes[j]
+                ix = min(ax + aw, bx + bw) - max(ax, bx)
+                iy = min(ay + ah, by + bh) - max(ay, by)
+                if ix > 6 and iy > 6:
+                    smaller = min(aw * ah, bw * bh)
+                    if smaller > 0 and (ix * iy) / smaller > 0.25:
+                        text_overlaps += 1
+        line_overlaps = 0
+        for lx, ly, lw, lh in line_boxes:
+            is_h = lw >= 20 and lh <= 4
+            is_v = lh >= 20 and lw <= 4
+            for tx, ty, tw, th in text_boxes:
+                if is_h:
+                    mid_y = ly + lh / 2.0
+                    ix = min(lx + lw, tx + tw) - max(lx, tx)
+                    if ix >= 12 and (ty + 3.0) < mid_y < (ty + th - 3.0):
+                        line_overlaps += 1
+                elif is_v:
+                    mid_x = lx + lw / 2.0
+                    iy = min(ly + lh, ty + th) - max(ly, ty)
+                    if iy >= 10 and (tx + 3.0) < mid_x < (tx + tw - 3.0):
+                        line_overlaps += 1
+
         page_metrics.append(
             {
                 "page": rel,
@@ -473,8 +503,27 @@ def _compute_design_audit(page_records, canvas_w, canvas_h):
                 "balanceOffsetY": dy,
                 "nearMisalignments": near_jitter,
                 "cardCount": card_boxes,
+                "textOverlaps": text_overlaps,
+                "lineOverlaps": line_overlaps,
             }
         )
+
+        if text_overlaps > 0:
+            suggestions.append(
+                {
+                    "location": rel,
+                    "code": "TextOverlap",
+                    "message": f"检测到 {text_overlaps} 处文本框重叠，请拉开间距或调整 bounds 高度",
+                }
+            )
+        if line_overlaps > 0:
+            suggestions.append(
+                {
+                    "location": rel,
+                    "code": "LineTextOverlap",
+                    "message": f"检测到 {line_overlaps} 处分割线穿过文本框内部，请上移或下移线条坐标",
+                }
+            )
 
         if not is_cover and whitespace < 0.22:
             suggestions.append(

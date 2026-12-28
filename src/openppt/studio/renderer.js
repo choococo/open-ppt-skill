@@ -470,13 +470,19 @@ function renderLine(el, spec, theme) {
   const width = Math.max(1, Number(stroke.width ?? spec.width ?? 1.5));
 
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const effW = Math.max(1, w);
+  const effH = Math.max(1, h);
   const vb = Array.isArray(spec.viewBox) && spec.viewBox.length === 4
     ? spec.viewBox.join(" ")
-    : `0 0 ${Math.max(1, w)} ${Math.max(1, h)}`;
+    : `0 0 ${effW} ${effH}`;
   svg.setAttribute("viewBox", vb);
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.style.display = "block";
   svg.style.width = "100%";
   svg.style.height = "100%";
   svg.style.overflow = "visible";
+  el.style.lineHeight = "0";
+  el.style.fontSize = "0";
 
   const markerId = `arrow-${Math.random().toString(36).slice(2, 8)}`;
   if (spec.endArrow || spec.startArrow) {
@@ -503,12 +509,18 @@ function renderLine(el, spec, theme) {
   } else if (Array.isArray(spec.points) && spec.points.length >= 2) {
     shape = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
     shape.setAttribute("points", spec.points.map((p) => `${p[0]},${p[1]}`).join(" "));
+  } else if (w <= 2 && h > 2) {
+    shape = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    shape.setAttribute("x1", String(effW / 2));
+    shape.setAttribute("y1", "0");
+    shape.setAttribute("x2", String(effW / 2));
+    shape.setAttribute("y2", String(effH));
   } else {
     shape = document.createElementNS("http://www.w3.org/2000/svg", "line");
     shape.setAttribute("x1", "0");
-    shape.setAttribute("y1", String(h / 2));
-    shape.setAttribute("x2", String(w));
-    shape.setAttribute("y2", String(h / 2));
+    shape.setAttribute("y1", String(effH / 2));
+    shape.setAttribute("x2", String(effW));
+    shape.setAttribute("y2", String(effH / 2));
   }
 
   shape.setAttribute("fill", "none");
