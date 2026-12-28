@@ -48,13 +48,33 @@ export function resolveColor(value, theme = {}) {
   return str.startsWith("$") ? null : str;
 }
 
+function applyOpacityToHex(color, opacity) {
+  if (opacity === undefined || opacity === null || Number(opacity) >= 1) return color;
+  const op = Math.max(0, Math.min(1, Number(opacity)));
+  if (typeof color === "string" && color.startsWith("#")) {
+    const hex = color.length === 4
+      ? `#${color[1]}${color[1]}${color[2]}${color[2]}${color[3]}${color[3]}`
+      : color;
+    if (hex.length >= 7) {
+      const r = Number.parseInt(hex.slice(1, 3), 16);
+      const g = Number.parseInt(hex.slice(3, 5), 16);
+      const b = Number.parseInt(hex.slice(5, 7), 16);
+      return `rgba(${r}, ${g}, ${b}, ${op})`;
+    }
+  }
+  return color;
+}
+
 export function resolveGradientCss(grad, theme = {}) {
   if (!grad || typeof grad !== "object") return null;
   const stops = Array.isArray(grad.stops) ? grad.stops : [];
   if (stops.length === 0) return null;
+  const baseOp = grad.opacity !== undefined ? Number(grad.opacity) : 1;
   const formatted = stops
     .map((s) => {
-      const c = resolveColor(s.color, theme) || "#000000";
+      const base = resolveColor(s.color, theme) || "#000000";
+      const stOp = s.opacity !== undefined ? Number(s.opacity) * baseOp : baseOp;
+      const c = applyOpacityToHex(base, stOp);
       const pos = s.pos !== undefined ? s.pos : s.position ?? s.offset;
       if (pos === undefined || pos === null) return c;
       const pct = Number(pos) <= 1 ? `${Math.round(Number(pos) * 100)}%` : `${pos}%`;
@@ -264,6 +284,11 @@ function applyCommonBoxStyle(el, spec, theme) {
 
   if (spec.opacity !== undefined && Number(spec.opacity) < 1) {
     el.style.opacity = String(Number(spec.opacity));
+  }
+  if (spec.backdropBlur !== undefined && Number(spec.backdropBlur) > 0) {
+    const blurPx = `${Number(spec.backdropBlur)}px`;
+    el.style.backdropFilter = `blur(${blurPx})`;
+    el.style.webkitBackdropFilter = `blur(${blurPx})`;
   }
 
   if (spec.shadow && typeof spec.shadow === "object") {

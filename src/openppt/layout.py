@@ -304,6 +304,69 @@ class SlideBuilder:
         self.add_text([bx + 12, wy + bar_h + 96, bw - 24, 22], "抽象产品主视图区域（可替换为图表或关键业务流程）", font_size=10, color="$muted", role="note")
         return self
 
+    def add_scrim_hero(
+        self,
+        src: str,
+        *,
+        direction: str = "left",
+        color: str = "$bg",
+        opacity_start: float = 0.96,
+        opacity_mid: float = 0.84,
+        mid_pos: float = 0.46,
+        end_pos: float = 0.78,
+    ) -> SlideBuilder:
+        """Full-bleed cover photo + seamless $token gradient scrim for readable overlay text."""
+        w, h = self.size
+        angle_map = {"left": 0, "top": 90, "right": 180, "bottom": 270}
+        angle = angle_map.get(direction, 0)
+        self.add_image([0, 0, w, h], src, fit="cover", border_color=None, border_width=0, is_backdrop=True)
+        self.elements.append(
+            {
+                "elementId": self._uid("scrim"),
+                "elementType": "shape",
+                "shapeName": "rect",
+                "bounds": [0, 0, w, h],
+                "fill": {
+                    "type": "gradient",
+                    "gradientType": "linear",
+                    "angle": angle,
+                    "stops": [
+                        {"position": 0.0, "color": color, "opacity": opacity_start},
+                        {"position": mid_pos, "color": color, "opacity": opacity_mid},
+                        {"position": end_pos, "color": color, "opacity": 0.12},
+                        {"position": 1.0, "color": color, "opacity": 0.0},
+                    ],
+                },
+            }
+        )
+        return self
+
+    def add_frosted_panel(
+        self,
+        bounds: list[float],
+        *,
+        fill: str = "$bg",
+        fill_opacity: float = 0.86,
+        blur: int = 12,
+        border_color: str | None = "$border",
+        border_width: float = 1.0,
+        adjustments: list[int] | None = None,
+    ) -> dict[str, Any]:
+        """Translucent glass panel over full-bleed photos (live blur in Studio, alpha fill in PPTX)."""
+        el: dict[str, Any] = {
+            "elementId": self._uid("glass"),
+            "elementType": "shape",
+            "shapeName": "roundRect",
+            "adjustments": adjustments if adjustments is not None else [6000],
+            "bounds": list(bounds),
+            "fill": {"type": "solid", "color": fill, "opacity": fill_opacity},
+            "backdropBlur": blur,
+        }
+        if border_color and border_width > 0:
+            el["border"] = {"style": "solid", "color": border_color, "width": border_width}
+        self.elements.append(el)
+        return el
+
     def add_badge(
         self,
         bounds: list[float],

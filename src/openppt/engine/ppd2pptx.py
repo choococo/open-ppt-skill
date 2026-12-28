@@ -303,8 +303,10 @@ def set_gradient_fill_xml(parent, fill_cfg, theme, order, opacity=1.0):
     gf.set("rotWithShape", "1")
     gsLst = OxmlElement("a:gsLst")
     for st in stops:
-        pos = max(0.0, min(1.0, float(st.get("position", 0))))
-        rgb, alpha = parse_color(st.get("color"), theme, opacity=opacity)
+        raw_pos = st.get("pos") if st.get("pos") is not None else st.get("position", 0)
+        pos = max(0.0, min(1.0, float(raw_pos)))
+        stop_op = float(st.get("opacity", 1.0)) * float(opacity)
+        rgb, alpha = parse_color(st.get("color"), theme, opacity=stop_op)
         if rgb is None:
             rgb, alpha = "000000", 0.0
         gs = OxmlElement("a:gs")

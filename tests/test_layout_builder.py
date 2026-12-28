@@ -103,6 +103,11 @@ def test_deck_builder_roundtrip_light_and_dark(tmp_path):
         )
         s4.add_wireframe("saas-window", bounds=[456, 114, 456, 312])
 
+        s5 = deck.add_slide("05_scrim_glass.page", page_type="cover")
+        s5.add_scrim_hero("media/textures/corner-glow.svg", direction="left")
+        s5.add_frosted_panel([48, 360, 380, 108])
+        s5.add_text([64, 376, 348, 26], "全图渐变与磨砂面板测试", font_size=15, color="$text", bold=True)
+
         out_dir = tmp_path / theme_id
         manifest = deck.save(out_dir)
         assert manifest.is_file()

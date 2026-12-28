@@ -38,6 +38,7 @@ Read all user-supplied files plus:
 - `reference/slide-design-router.md` (**master decision table**: content-to-slide routing, native-vector-first & `≥11.5pt` readability floor, product/functional/system architecture distinction, hybrid "Textless 3D `$token` SVG Backdrop + Native Editable Text" pattern, table/chart selection, media sourcing, and copy contract);
 - `reference/pptd-quickref.md` (fast ≤150-line syntax cheatsheet; read full `reference/pptd.md` only when needed);
 - `reference/visual-composition.md` for pages that combine images with explanations, compare multiple visuals, or arrange evidence, diagrams and text in several regions. Use it before choosing coordinates. Apply `reference/design-principles.md` for reading density and type sizes.
+- `reference/narrative-frameworks.md` for commercial storytelling (SCQA opening, Pyramid Principle MECE breakdown, Evidence-to-Claim mapping), upfront 2–3 style-direction discovery on major decks, and full-bleed photo scrim / frosted glass overlays (`add_scrim_hero`, `add_frosted_panel`).
 - Supporting references as needed: `reference/aesthetic-systems.md`, `reference/section-blueprints.md`, `reference/design-principles.md`, `reference/color-system.md`, `reference/visual-assets-and-templates.md`, `reference/slides_categories.md`.
 
 ### Step 2: Plan & scaffold from a verified template
