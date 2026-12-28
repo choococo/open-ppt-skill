@@ -49,16 +49,16 @@ def test_deck_builder_roundtrip_light_and_dark(tmp_path):
         )
         s1.add_portfolio_4col(
             [
-                {"kicker": "M1", "title": "方案 A", "desc": "高频场景一体化。", "kv": "状态：已上线"},
-                {"kicker": "M2", "title": "方案 B", "desc": "跨系统协同联动。", "kv": "状态：试点中"},
-                {"kicker": "M3", "title": "方案 C", "desc": "趋势监测与预警。", "kv": "状态：已上线"},
-                {"kicker": "M4", "title": "方案 D", "desc": "行业按需扩展。", "kv": "状态：按需交付"},
+                {"icon": "fas:cubes", "kicker": "M1", "title": "方案 A", "desc": "高频场景一体化。", "kv": "状态：已上线"},
+                {"icon": "fas:palette", "kicker": "M2", "title": "方案 B", "desc": "跨系统协同联动。", "kv": "状态：试点中"},
+                {"icon": "fas:shield-halved", "kicker": "M3", "title": "方案 C", "desc": "趋势监测与预警。", "kv": "状态：已上线"},
+                {"icon": "fas:code", "kicker": "M4", "title": "方案 D", "desc": "行业按需扩展。", "kv": "状态：按需交付"},
             ]
         )
         s1.add_takeaway_bar("全语义变量驱动，切主题自动适配。")
 
         s2 = deck.add_slide("02_arch.page", texture="corner-glow")
-        s2.add_chrome(kicker="02 · ARCH", title="五层架构与治理柱", page_num="02 / 03")
+        s2.add_chrome(kicker="02 · ARCH", title="五层架构与治理柱", page_num="02 / 04")
         s2.add_layered_arch(
             [
                 ("应用层", ["看板", "工作台", "移动端", "API"]),
@@ -72,7 +72,7 @@ def test_deck_builder_roundtrip_light_and_dark(tmp_path):
         s2.add_takeaway_bar("全部为原生可编辑图形，导出 PPTX 可继续改字。")
 
         s3 = deck.add_slide("03_roadmap.page", texture="editorial-frame")
-        s3.add_chrome(kicker="03 · ROADMAP", title="进度条与阶梯路线图", page_num="03 / 03")
+        s3.add_chrome(kicker="03 · ROADMAP", title="进度条与阶梯路线图", page_num="03 / 04")
         s3.add_stacked_roadmap(
             "总体进展：已完成 56% · 进行中 24% · 待启动 20%",
             [(0.56, "$primary"), (0.24, "$accent"), (0.20, "$border")],
@@ -84,6 +84,24 @@ def test_deck_builder_roundtrip_light_and_dark(tmp_path):
                 {"phase": "阶段 05", "title": "运营", "desc": "持续复盘"},
             ],
         )
+
+        s4 = deck.add_slide("04_chart_wf.page", texture="grid-subtle")
+        s4.add_chrome(kicker="04 · CHART & WIREFRAME", title="原生图表、表格与线框验证", page_num="04 / 04")
+        s4.add_chart(
+            [48, 114, 380, 200],
+            title="风格分布",
+            cols=["style", "cnt"],
+            rows=[["实心", 1422], ["品牌", 572], ["线框", 169]],
+            series=[{"type": "pie", "innerRadius": 0.5, "encode": {"x": "style", "y": "cnt"}}],
+        )
+        s4.add_table(
+            [48, 330, 380, 96],
+            rows=[
+                [{"text": "风格", "fill": "$primary", "color": "$bg", "bold": True}, {"text": "数量", "fill": "$primary", "color": "$bg", "bold": True}],
+                [{"text": "实心", "fill": "$primarySoft", "color": "$text"}, {"text": "1,422", "fill": "$surface", "color": "$text"}],
+            ],
+        )
+        s4.add_wireframe("saas-window", bounds=[456, 114, 456, 312])
 
         out_dir = tmp_path / theme_id
         manifest = deck.save(out_dir)

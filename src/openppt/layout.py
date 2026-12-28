@@ -192,6 +192,118 @@ class SlideBuilder:
         self.elements.append(el)
         return el
 
+    def add_icon(
+        self,
+        bounds: list[float],
+        icon_name: str,
+        *,
+        color: str = "$primary",
+        element_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Insert a native offline Font Awesome 7 vector icon (a:custGeom)."""
+        el: dict[str, Any] = {
+            "elementId": element_id or self._uid("ico"),
+            "elementType": "icon",
+            "iconName": icon_name,
+            "bounds": list(bounds),
+            "fill": {"type": "solid", "color": color},
+        }
+        self.elements.append(el)
+        return el
+
+    def add_chart(
+        self,
+        bounds: list[float],
+        *,
+        title: str = "",
+        cols: list[str],
+        rows: list[list[Any]],
+        series: list[dict[str, Any]],
+        legend: dict[str, Any] | None = None,
+        y_axis: dict[str, Any] | None = None,
+        element_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Insert a native OOXML chart (7 standard types editable in PowerPoint)."""
+        el: dict[str, Any] = {
+            "elementId": element_id or self._uid("cht"),
+            "elementType": "chart",
+            "bounds": list(bounds),
+            "data": {"cols": list(cols), "rows": [list(r) for r in rows]},
+            "series": list(series),
+        }
+        if title:
+            el["title"] = title
+        if legend:
+            el["legend"] = dict(legend)
+        if y_axis:
+            el["yAxis"] = dict(y_axis)
+        self.elements.append(el)
+        return el
+
+    def add_table(
+        self,
+        bounds: list[float],
+        rows: list[list[dict[str, Any] | str]],
+        *,
+        column_widths: list[float] | None = None,
+        row_heights: list[float] | None = None,
+        element_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Insert a native editable table; normalizes string cell `fill` into solid dicts."""
+        norm_rows: list[list[dict[str, Any]]] = []
+        for row in rows:
+            norm_row: list[dict[str, Any]] = []
+            for cell in row:
+                c = {"text": cell} if isinstance(cell, str) else dict(cell)
+                if isinstance(c.get("fill"), str):
+                    c["fill"] = {"type": "solid", "color": c["fill"]}
+                norm_row.append(c)
+            norm_rows.append(norm_row)
+        el: dict[str, Any] = {
+            "elementId": element_id or self._uid("tbl"),
+            "elementType": "table",
+            "bounds": list(bounds),
+            "rows": norm_rows,
+        }
+        if column_widths:
+            el["columnWidths"] = list(column_widths)
+        if row_heights:
+            el["rowHeights"] = list(row_heights)
+        self.elements.append(el)
+        return el
+
+    def add_wireframe(self, kind: str = "saas-window", bounds: list[float] | None = None) -> SlideBuilder:
+        """Insert a pure-$token abstract UI wireframe (`saas-window` or `mobile-frame`)."""
+        if kind == "mobile-frame":
+            fx, fy, fw, fh = bounds or [640, 114, 224, 326]
+            self.add_shape([fx, fy, fw, fh], shape_name="roundRect", adjustments=[12000], fill="$bg", border_color="$text", border_width=1.8)
+            self.add_shape([fx + fw * 0.34, fy + 10, fw * 0.32, 7], shape_name="roundRect", adjustments=[50000], fill="$border", border_color=None)
+            self.add_shape([fx + 14, fy + 30, fw - 28, fh * 0.25], shape_name="roundRect", adjustments=[8000], fill="$primary", border_color=None)
+            self.add_text([fx + 22, fy + 40, fw - 44, 36], "核心状态总览\n99.4% 健康度", font_size=11, color="$bg", bold=True, line_height=1.3)
+            self.add_shape([fx + 14, fy + 42 + fh * 0.25, fw - 28, fh * 0.22], shape_name="roundRect", adjustments=[8000], fill="$surface", border_color="$border", border_width=1.0)
+            self.add_shape([fx + 14, fy + 54 + fh * 0.47, fw - 28, fh * 0.22], shape_name="roundRect", adjustments=[8000], fill="$surface2", border_color="$border", border_width=1.0)
+            return self
+        wx, wy, ww, wh = bounds or [430, 114, 482, 322]
+        bar_h = 26
+        side_w = round(ww * 0.22)
+        bx = wx + side_w + 12
+        bw = ww - side_w - 24
+        kw = (bw - 10) / 2
+        self.add_shape([wx, wy, ww, wh], shape_name="roundRect", adjustments=[5000], fill="$bg", border_color="$border", border_width=1.2)
+        self.add_shape([wx + 1, wy + 1, ww - 2, bar_h], shape_name="rect", fill="$surface", border_color=None)
+        self.add_text([wx + 14, wy + 5, ww - 28, 16], "● ● ●   app.product.local / dashboard", font_size=9.5, color="$muted", align=["left", "middle"], role="note")
+        self.add_shape([wx + 1, wy + bar_h + 1, side_w, wh - bar_h - 2], shape_name="rect", fill="$surface", border_color=None)
+        self.add_shape([wx + 10, wy + bar_h + 16, side_w - 20, 16], shape_name="roundRect", adjustments=[12000], fill="$primary", border_color=None)
+        self.add_shape([wx + 10, wy + bar_h + 42, side_w - 28, 12], shape_name="roundRect", adjustments=[12000], fill="$border", border_color=None)
+        self.add_shape([wx + 10, wy + bar_h + 62, side_w - 24, 12], shape_name="roundRect", adjustments=[12000], fill="$border", border_color=None)
+        self.add_shape([bx, wy + bar_h + 14, kw, 58], shape_name="roundRect", adjustments=[6000], fill="$primarySoft", border_color="$border", border_width=0.75)
+        self.add_text([bx + 10, wy + bar_h + 22, kw - 20, 42], "核心吞吐\n128.4k / s", font_size=11.5, color="$primary", bold=True, line_height=1.3)
+        self.add_shape([bx + kw + 10, wy + bar_h + 14, kw, 58], shape_name="roundRect", adjustments=[6000], fill="$surface", border_color="$border", border_width=0.75)
+        self.add_text([bx + kw + 20, wy + bar_h + 22, kw - 20, 42], "可用率 SLA\n99.98%", font_size=11.5, color="$accent", bold=True, line_height=1.3)
+        self.add_shape([bx, wy + bar_h + 84, bw, wh - bar_h - 98], shape_name="roundRect", adjustments=[6000], fill="$surface2", border_color="$border", border_width=0.75)
+        self.add_text([bx + 12, wy + bar_h + 96, bw - 24, 22], "抽象产品主视图区域（可替换为图表或关键业务流程）", font_size=10, color="$muted", role="note")
+        return self
+
     def add_badge(
         self,
         bounds: list[float],
@@ -311,7 +423,11 @@ class SlideBuilder:
             else:
                 self.add_shape([x + 1, top + 1, col_w - 2, img_h], shape_name="rect", fill="$surface2", border_color="$border", border_width=0.75)
                 self.add_text([x + 10, top + 44, col_w - 20, 24], item.get("placeholder", f"16:9 图位 0{i + 1}"), font_size=10.5, color="$muted", align=["center", "middle"])
-            if item.get("kicker"):
+            if item.get("icon"):
+                self.add_icon([x + 14, top + img_h + 12, 16, 16], item["icon"], color="$primary")
+                if item.get("kicker"):
+                    self.add_text([x + 36, top + img_h + 13, col_w - 50, 16], item["kicker"], font_size=9.5, color="$primary", bold=True, role="note")
+            elif item.get("kicker"):
                 self.add_text([x + 14, top + img_h + 14, col_w - 28, 16], item["kicker"], font_size=9.5, color="$primary", bold=True, role="note")
             self.add_text([x + 14, top + img_h + 34, col_w - 28, 24], item.get("title", ""), font_size=14, color="$text", bold=True, role="label")
             self.add_text([x + 14, top + img_h + 62, col_w - 28, 56], item.get("desc", ""), font_size=11.5, color="$muted", line_height=1.45, role="body")
@@ -337,7 +453,10 @@ class SlideBuilder:
         for i, row in enumerate(rows):
             ry = top + i * (row_h + gap)
             self.add_shape([48, ry, left_w, row_h], shape_name="roundRect", adjustments=[5000], fill="$surface", border_color="$border", border_width=1.0)
-            self.add_text([62, ry + 14, 34, 22], row.get("num", f"0{i + 1}"), font_size=13, color="$primary", bold=True)
+            if row.get("icon"):
+                self.add_icon([62, ry + 14, 18, 18], row["icon"], color="$primary")
+            else:
+                self.add_text([62, ry + 14, 34, 22], row.get("num", f"0{i + 1}"), font_size=13, color="$primary", bold=True)
             self.add_text([94, ry + 12, 236, 24], row.get("title", ""), font_size=13.5, color="$text", bold=True, role="label")
             if row.get("status"):
                 active = bool(row.get("active", True))
@@ -390,7 +509,11 @@ class SlideBuilder:
             x = 48 + i * (step_w + gap)
             highlight = i in (0, count - 1)
             self.add_shape([x, top, step_w, h], shape_name="roundRect", adjustments=[6000], fill="$primarySoft" if highlight else "$surface", border_color="$primary" if highlight else "$border", border_width=1.0)
-            self.add_text([x + 12, top + 10, 36, 16], st.get("num", f"0{i + 1}"), font_size=10.5, color="$primary", bold=True)
+            if st.get("icon"):
+                self.add_icon([x + 12, top + 10, 15, 15], st["icon"], color="$primary")
+                self.add_text([x + 32, top + 10, 36, 16], st.get("num", f"0{i + 1}"), font_size=10.5, color="$primary", bold=True)
+            else:
+                self.add_text([x + 12, top + 10, 36, 16], st.get("num", f"0{i + 1}"), font_size=10.5, color="$primary", bold=True)
             self.add_text([x + 12, top + 30, step_w - 24, 22], st.get("title", ""), font_size=13.5, color="$text", bold=True, role="label")
             self.add_text([x + 12, top + 55, step_w - 24, 20], st.get("desc", ""), font_size=10.5, color="$muted", role="note")
             if i < count - 1:
