@@ -1994,6 +1994,89 @@ function buildPhotoGridElements(kind) {
     }
     return items;
   }
+  if (kind === "showcase-1plus4") {
+    const mainH = Math.round(totalH * 0.64);
+    const thumbGap = Math.round(gap * 0.8);
+    const thumbW = Math.round((totalW - thumbGap * 3) / 4);
+    const thumbY = top + mainH + gap;
+    const thumbH = totalH - mainH - gap;
+    const items = [
+      ...slot("main", [mx, top, totalW, mainH], "主画面展示区（16:9 / 宽屏）", "替换为产品主屏、方案全景或关键实拍"),
+    ];
+    for (let i = 0; i < 4; i += 1) {
+      const tx = mx + i * (thumbW + thumbGap);
+      items.push(...slot(`t${i + 1}`, [tx, thumbY, thumbW, thumbH], `视图 0${i + 1}`, "子模块 / 细节"));
+    }
+    return items;
+  }
+  if (kind === "list-plus-collage") {
+    const leftW = Math.round(totalW * 0.44);
+    const rightX = mx + leftW + gap;
+    const rightW = totalW - leftW - gap;
+    const rowH = Math.floor((totalH - gap * 2) / 3);
+    const items = [];
+    const rows = [
+      { n: "01", t: "核心能力模块 A", d: "一句话说明场景价值与结果", s: "已上线" },
+      { n: "02", t: "核心能力模块 B", d: "说明关键规则、约束或指标", s: "已上线" },
+      { n: "03", t: "核心能力模块 C", d: "说明扩展方式与协同边界", s: "规划中" },
+    ];
+    rows.forEach((r, idx) => {
+      const ry = top + idx * (rowH + gap);
+      items.push(
+        {
+          elementId: `${prefix}_row_${idx}`,
+          elementType: "shape",
+          shapeName: "roundRect",
+          adjustments: [6000],
+          bounds: [mx, ry, leftW, rowH],
+          fill: { type: "solid", color: "$surface" },
+          border: { color: "$border", width: 1 },
+        },
+        {
+          elementId: `${prefix}_rn_${idx}`,
+          elementType: "text",
+          bounds: [mx + 14, ry + 14, 34, 22],
+          content: { text: r.n, fontSize: 13, bold: true, color: "$primary", align: ["left", "top"] },
+        },
+        {
+          elementId: `${prefix}_rt_${idx}`,
+          elementType: "text",
+          bounds: [mx + 46, ry + 12, leftW - 130, 24],
+          content: { text: r.t, fontSize: 13.5, bold: true, color: "$text", align: ["left", "top"] },
+        },
+        {
+          elementId: `${prefix}_pill_${idx}`,
+          elementType: "shape",
+          shapeName: "roundRect",
+          adjustments: [50000],
+          bounds: [mx + leftW - 72, ry + 13, 58, 20],
+          fill: { type: "solid", color: idx < 2 ? "$primary" : "$border" },
+        },
+        {
+          elementId: `${prefix}_pt_${idx}`,
+          elementType: "text",
+          bounds: [mx + leftW - 72, ry + 13, 58, 20],
+          content: { text: r.s, fontSize: 9.5, bold: true, color: idx < 2 ? "$bg" : "$text", align: ["center", "middle"] },
+        },
+        {
+          elementId: `${prefix}_rd_${idx}`,
+          elementType: "text",
+          bounds: [mx + 46, ry + 42, leftW - 60, Math.max(24, rowH - 52)],
+          content: { text: r.d, fontSize: 11.5, color: "$muted", lineHeight: 1.4, align: ["left", "top"] },
+        },
+      );
+    });
+    const bigH = Math.round(totalH * 0.58);
+    const smallY = top + bigH + gap;
+    const smallH = totalH - bigH - gap;
+    const smallW = Math.round((rightW - gap) / 2);
+    items.push(
+      ...slot("hero", [rightX, top, rightW, bigH], "主实证图位", "核心界面或现场全景"),
+      ...slot("d1", [rightX, smallY, smallW, smallH], "细节 01", "局部放大"),
+      ...slot("d2", [rightX + smallW + gap, smallY, rightW - smallW - gap, smallH], "细节 02", "结果佐证"),
+    );
+    return items;
+  }
   // slant-collage (staggered editorial gallery)
   const w1 = Math.round(totalW * 0.44);
   const w2 = Math.round(totalW * 0.30);
@@ -2343,6 +2426,440 @@ function buildCompositeElements(kind) {
         },
       },
     ];
+  }
+
+  if (kind === "takeaway-bar") {
+    return [
+      {
+        elementId: `${prefix}_tb_bg`,
+        elementType: "shape",
+        shapeName: "roundRect",
+        adjustments: [4000],
+        bounds: [rx(48), ry(450), rx(864), ry(38)],
+        fill: { type: "solid", color: "$surface" },
+        border: { color: "$border", width: 1 },
+      },
+      {
+        elementId: `${prefix}_tb_lbl`,
+        elementType: "text",
+        bounds: [rx(64), ry(450), rx(88), ry(38)],
+        content: { text: "核心结论", fontSize: 11.5, bold: true, color: "$primary", align: ["left", "middle"] },
+      },
+      {
+        elementId: `${prefix}_tb_sep`,
+        elementType: "line",
+        bounds: [rx(148), ry(460), 0, ry(18)],
+        stroke: { color: "$border", width: 1 },
+      },
+      {
+        elementId: `${prefix}_tb_txt`,
+        elementType: "text",
+        bounds: [rx(164), ry(450), rx(732), ry(38)],
+        content: { text: "在此用一句话收口本页的核心判断、适用边界或下一步动作。", fontSize: 12, color: "$text", align: ["left", "middle"] },
+      },
+    ];
+  }
+
+  if (kind === "kpi-band-4") {
+    const metrics = [
+      { val: "≤ 10 s", lbl: "端到端响应时间" },
+      { val: "40%–60%", lbl: "综合成本优化空间" },
+      { val: "7 × 24", lbl: "持续运行保障" },
+      { val: "100%", lbl: "本地离线可控" },
+    ];
+    const startX = rx(48);
+    const totalW = rx(864);
+    const topY = ry(368);
+    const boxH = ry(74);
+    const colW = Math.floor(totalW / 4);
+    const out = [
+      {
+        elementId: `${prefix}_kb_bg`,
+        elementType: "shape",
+        shapeName: "roundRect",
+        adjustments: [5000],
+        bounds: [startX, topY, totalW, boxH],
+        fill: { type: "solid", color: "$surface" },
+        border: { color: "$border", width: 1 },
+      },
+    ];
+    metrics.forEach((m, idx) => {
+      const x = startX + idx * colW;
+      if (idx > 0) {
+        out.push({
+          elementId: `${prefix}_kb_sep_${idx}`,
+          elementType: "line",
+          bounds: [x, topY + ry(14), 0, boxH - ry(28)],
+          stroke: { color: "$border", width: 1 },
+        });
+      }
+      out.push(
+        {
+          elementId: `${prefix}_kb_v_${idx}`,
+          elementType: "text",
+          bounds: [x + rx(10), topY + ry(10), colW - rx(20), ry(34)],
+          content: { text: m.val, fontSize: 22, bold: true, color: idx === 0 ? "$primary" : "$text", align: ["center", "middle"] },
+        },
+        {
+          elementId: `${prefix}_kb_l_${idx}`,
+          elementType: "text",
+          bounds: [x + rx(10), topY + ry(44), colW - rx(20), ry(20)],
+          content: { text: m.lbl, fontSize: 10.5, color: "$muted", align: ["center", "middle"] },
+        },
+      );
+    });
+    return out;
+  }
+
+  if (kind === "flow-5step") {
+    const steps = [
+      { n: "01", t: "输入接入", d: "统一入口与鉴权" },
+      { n: "02", t: "识别研判", d: "规则或模型分析" },
+      { n: "03", t: "分级派单", d: "按责任与时限流转" },
+      { n: "04", t: "协同处置", d: "超时升级与留痕" },
+      { n: "05", t: "复盘归档", d: "指标统计与优化" },
+    ];
+    const startX = rx(48);
+    const stepW = rx(156);
+    const gap = rx(21);
+    const topY = ry(120);
+    const stepH = ry(82);
+    const out = [];
+    steps.forEach((st, idx) => {
+      const x = startX + idx * (stepW + gap);
+      out.push(
+        {
+          elementId: `${prefix}_fs_box_${idx}`,
+          elementType: "shape",
+          shapeName: "roundRect",
+          adjustments: [6000],
+          bounds: [x, topY, stepW, stepH],
+          fill: { type: "solid", color: "$surface" },
+          border: { color: idx === 0 || idx === 4 ? "$primary" : "$border", width: 1 },
+        },
+        {
+          elementId: `${prefix}_fs_n_${idx}`,
+          elementType: "text",
+          bounds: [x + rx(12), topY + ry(10), rx(36), ry(16)],
+          content: { text: st.n, fontSize: 10.5, bold: true, color: "$primary", align: ["left", "top"] },
+        },
+        {
+          elementId: `${prefix}_fs_t_${idx}`,
+          elementType: "text",
+          bounds: [x + rx(12), topY + ry(32), stepW - rx(24), ry(22)],
+          content: { text: st.t, fontSize: 13.5, bold: true, color: "$text", align: ["left", "top"] },
+        },
+        {
+          elementId: `${prefix}_fs_d_${idx}`,
+          elementType: "text",
+          bounds: [x + rx(12), topY + ry(57), stepW - rx(24), ry(18)],
+          content: { text: st.d, fontSize: 10.5, color: "$muted", align: ["left", "top"] },
+        },
+      );
+      if (idx < steps.length - 1) {
+        out.push({
+          elementId: `${prefix}_fs_arr_${idx}`,
+          elementType: "line",
+          bounds: [x + stepW + rx(3), topY + Math.round(stepH / 2), gap - rx(6), 0],
+          stroke: { color: "$primary", width: 1.5 },
+          endArrow: "triangle",
+        });
+      }
+    });
+    return out;
+  }
+
+  if (kind === "portfolio-4col") {
+    const cols = [
+      { k: "MODULE 01", t: "核心产品线 A", d: "面向核心高频场景的一体化解决方案。", kv: "对象：业务团队\n状态：已上线" },
+      { k: "MODULE 02", t: "核心产品线 B", d: "解决跨系统数据协同与流程联动问题。", kv: "对象：运营管理\n状态：试点中" },
+      { k: "MODULE 03", t: "核心产品线 C", d: "支持指标监测、趋势分析与异常预警。", kv: "对象：管理层\n状态：已上线" },
+      { k: "MODULE 04", t: "场景扩展包 D", d: "按行业需求灵活拼装的扩展能力。", kv: "对象：行业客户\n状态：按需交付" },
+    ];
+    const startX = rx(48);
+    const colW = rx(204);
+    const gap = rx(16);
+    const topY = ry(124);
+    const cardH = ry(310);
+    const imgH = ry(114);
+    const out = [];
+    cols.forEach((c, idx) => {
+      const x = startX + idx * (colW + gap);
+      out.push(
+        {
+          elementId: `${prefix}_pf_card_${idx}`,
+          elementType: "shape",
+          shapeName: "roundRect",
+          adjustments: [6000],
+          bounds: [x, topY, colW, cardH],
+          fill: { type: "solid", color: "$surface" },
+          border: { color: "$border", width: 1 },
+        },
+        {
+          elementId: `${prefix}_pf_img_${idx}`,
+          elementType: "shape",
+          shapeName: "rect",
+          bounds: [x + 1, topY + 1, colW - 2, imgH],
+          fill: { type: "solid", color: "$bg" },
+          border: { color: "$border", width: 0.75 },
+        },
+        {
+          elementId: `${prefix}_pf_ph_${idx}`,
+          elementType: "text",
+          bounds: [x + rx(10), topY + ry(44), colW - rx(20), ry(24)],
+          content: { text: `16:9 图位 0${idx + 1}`, fontSize: 10.5, color: "$muted", align: ["center", "middle"] },
+        },
+        {
+          elementId: `${prefix}_pf_k_${idx}`,
+          elementType: "text",
+          bounds: [x + rx(14), topY + imgH + ry(14), colW - rx(28), ry(16)],
+          content: { text: c.k, fontSize: 9.5, bold: true, color: "$primary", align: ["left", "top"] },
+        },
+        {
+          elementId: `${prefix}_pf_t_${idx}`,
+          elementType: "text",
+          bounds: [x + rx(14), topY + imgH + ry(34), colW - rx(28), ry(24)],
+          content: { text: c.t, fontSize: 14, bold: true, color: "$text", align: ["left", "top"] },
+        },
+        {
+          elementId: `${prefix}_pf_d_${idx}`,
+          elementType: "text",
+          bounds: [x + rx(14), topY + imgH + ry(64), colW - rx(28), ry(56)],
+          content: { text: c.d, fontSize: 11.5, color: "$muted", lineHeight: 1.45, align: ["left", "top"] },
+        },
+        {
+          elementId: `${prefix}_pf_hr_${idx}`,
+          elementType: "line",
+          bounds: [x + rx(14), topY + cardH - ry(62), colW - rx(28), 0],
+          stroke: { color: "$border", width: 1 },
+        },
+        {
+          elementId: `${prefix}_pf_kv_${idx}`,
+          elementType: "text",
+          bounds: [x + rx(14), topY + cardH - ry(52), colW - rx(28), ry(42)],
+          content: { text: c.kv, fontSize: 10.5, color: "$muted", lineHeight: 1.5, align: ["left", "top"] },
+        },
+      );
+    });
+    return out;
+  }
+
+  if (kind === "layered-arch-5") {
+    const layers = [
+      { lbl: "应用展示层", chips: ["总览看板", "业务工作台", "移动端", "开放 API"] },
+      { lbl: "智能能力层", chips: ["核心算法", "规则引擎", "流程编排", "指标计算"] },
+      { lbl: "平台服务层", chips: ["账号权限", "消息通知", "事件中心", "日志审计"] },
+      { lbl: "接入适配层", chips: ["统一网关", "协议转换", "数据同步", "队列缓冲"] },
+      { lbl: "基础底座层", chips: ["计算存储", "数据库", "对象存储", "容器编排"] },
+    ];
+    const startX = rx(48);
+    const startY = ry(116);
+    const layerH = ry(52);
+    const layerGap = ry(8);
+    const spineW = rx(108);
+    const chipGap = rx(8);
+    const mainRight = rx(768);
+    const chipsAreaX = startX + spineW + rx(10);
+    const chipW = Math.floor((mainRight - chipsAreaX - chipGap * 3) / 4);
+    const out = [];
+    layers.forEach((ly, rowIdx) => {
+      const y = startY + rowIdx * (layerH + layerGap);
+      out.push(
+        {
+          elementId: `${prefix}_la_sp_${rowIdx}`,
+          elementType: "shape",
+          shapeName: "roundRect",
+          adjustments: [5000],
+          bounds: [startX, y, spineW, layerH],
+          fill: { type: "solid", color: rowIdx === 1 ? "$primary" : "$surface" },
+          border: { color: rowIdx === 1 ? "$primary" : "$border", width: 1 },
+        },
+        {
+          elementId: `${prefix}_la_sl_${rowIdx}`,
+          elementType: "text",
+          bounds: [startX + rx(6), y, spineW - rx(12), layerH],
+          content: { text: ly.lbl, fontSize: 11.5, bold: true, color: rowIdx === 1 ? "$bg" : "$text", align: ["center", "middle"] },
+        },
+      );
+      ly.chips.forEach((chTxt, colIdx) => {
+        const cx = chipsAreaX + colIdx * (chipW + chipGap);
+        out.push(
+          {
+            elementId: `${prefix}_la_c_${rowIdx}_${colIdx}`,
+            elementType: "shape",
+            shapeName: "roundRect",
+            adjustments: [5000],
+            bounds: [cx, y, chipW, layerH],
+            fill: { type: "solid", color: "$surface" },
+            border: { color: "$border", width: 0.75 },
+          },
+          {
+            elementId: `${prefix}_la_ct_${rowIdx}_${colIdx}`,
+            elementType: "text",
+            bounds: [cx + rx(6), y, chipW - rx(12), layerH],
+            content: { text: chTxt, fontSize: 11.5, color: "$text", align: ["center", "middle"] },
+          },
+        );
+      });
+    });
+    const sideX = rx(784);
+    const sideW = rx(128);
+    const sideH = layerH * 5 + layerGap * 4;
+    out.push(
+      {
+        elementId: `${prefix}_la_side`,
+        elementType: "shape",
+        shapeName: "roundRect",
+        adjustments: [5000],
+        bounds: [sideX, startY, sideW, sideH],
+        fill: { type: "solid", color: "$surface" },
+        border: { color: "$primary", width: 1.2 },
+      },
+      {
+        elementId: `${prefix}_la_side_h`,
+        elementType: "text",
+        bounds: [sideX + rx(8), startY + ry(14), sideW - rx(16), ry(24)],
+        content: { text: "安全与运维", fontSize: 12, bold: true, color: "$primary", align: ["center", "middle"] },
+      },
+    );
+    ["权限审计", "加密传输", "监控告警", "容灾备份", "合规管理"].forEach((g, idx) => {
+      const gy = startY + ry(50) + idx * ry(48);
+      out.push(
+        {
+          elementId: `${prefix}_la_g_${idx}`,
+          elementType: "shape",
+          shapeName: "roundRect",
+          adjustments: [4000],
+          bounds: [sideX + rx(12), gy, sideW - rx(24), ry(36)],
+          fill: { type: "solid", color: "$bg" },
+          border: { color: "$border", width: 0.75 },
+        },
+        {
+          elementId: `${prefix}_la_gt_${idx}`,
+          elementType: "text",
+          bounds: [sideX + rx(14), gy, sideW - rx(28), ry(36)],
+          content: { text: g, fontSize: 11, color: "$text", align: ["center", "middle"] },
+        },
+      );
+    });
+    const baseY = startY + sideH + ry(12);
+    out.push(
+      {
+        elementId: `${prefix}_la_b1`,
+        elementType: "shape",
+        shapeName: "roundRect",
+        adjustments: [4000],
+        bounds: [startX, baseY, rx(424), ry(36)],
+        fill: { type: "solid", color: "$surface" },
+        border: { color: "$border", width: 0.75 },
+      },
+      {
+        elementId: `${prefix}_la_b1t`,
+        elementType: "text",
+        bounds: [startX + rx(14), baseY, rx(396), ry(36)],
+        content: { text: "部署形态：本地私有化 / 混合云 / 独立容器集群", fontSize: 11, color: "$muted", align: ["left", "middle"] },
+      },
+      {
+        elementId: `${prefix}_la_b2`,
+        elementType: "shape",
+        shapeName: "roundRect",
+        adjustments: [4000],
+        bounds: [startX + rx(440), baseY, rx(424), ry(36)],
+        fill: { type: "solid", color: "$surface" },
+        border: { color: "$border", width: 0.75 },
+      },
+      {
+        elementId: `${prefix}_la_b2t`,
+        elementType: "text",
+        bounds: [startX + rx(454), baseY, rx(396), ry(36)],
+        content: { text: "生态对接：上下游业务系统 / 统一认证 / 第三方接口", fontSize: 11, color: "$muted", align: ["left", "middle"] },
+      },
+    );
+    return out;
+  }
+
+  if (kind === "stacked-roadmap") {
+    const startX = rx(48);
+    const totalW = rx(864);
+    const barY = ry(144);
+    const barH = ry(20);
+    const seg1 = Math.round(totalW * 0.56);
+    const seg2 = Math.round(totalW * 0.24);
+    const seg3 = totalW - seg1 - seg2;
+    const out = [
+      {
+        elementId: `${prefix}_sr_lbl`,
+        elementType: "text",
+        bounds: [startX, ry(118), totalW, ry(20)],
+        content: { text: "总体进展分布（示例：已完成 56% · 进行中 24% · 待启动 20%）", fontSize: 11.5, bold: true, color: "$text", align: ["left", "top"] },
+      },
+      {
+        elementId: `${prefix}_sr_s1`,
+        elementType: "shape",
+        shapeName: "rect",
+        bounds: [startX, barY, seg1, barH],
+        fill: { type: "solid", color: "$primary" },
+      },
+      {
+        elementId: `${prefix}_sr_s2`,
+        elementType: "shape",
+        shapeName: "rect",
+        bounds: [startX + seg1, barY, seg2, barH],
+        fill: { type: "solid", color: "$accent" },
+      },
+      {
+        elementId: `${prefix}_sr_s3`,
+        elementType: "shape",
+        shapeName: "rect",
+        bounds: [startX + seg1 + seg2, barY, seg3, barH],
+        fill: { type: "solid", color: "$border" },
+      },
+    ];
+    const steps = [
+      { p: "阶段 01", t: "调研盘点", d: "明确范围\n与验收标准", h: 120 },
+      { p: "阶段 02", t: "打通底座", d: "数据接入\n与基础配置", h: 146 },
+      { p: "阶段 03", t: "核心试点", d: "关键场景\n小范围验证", h: 172 },
+      { p: "阶段 04", t: "优化扩面", d: "打磨体验\n并横向复制", h: 198 },
+      { p: "阶段 05", t: "常态运营", d: "指标复盘\n与持续迭代", h: 224 },
+    ];
+    const stepW = rx(160);
+    const stepGap = rx(16);
+    const bottomY = ry(432);
+    steps.forEach((st, idx) => {
+      const x = startX + idx * (stepW + stepGap);
+      const h = ry(st.h);
+      const y = bottomY - h;
+      out.push(
+        {
+          elementId: `${prefix}_sr_col_${idx}`,
+          elementType: "shape",
+          shapeName: "roundRect",
+          adjustments: [5000],
+          bounds: [x, y, stepW, h],
+          fill: { type: "solid", color: "$surface" },
+          border: { color: idx === 4 ? "$primary" : "$border", width: idx === 4 ? 1.4 : 1 },
+        },
+        {
+          elementId: `${prefix}_sr_p_${idx}`,
+          elementType: "text",
+          bounds: [x + rx(12), y + ry(12), stepW - rx(24), ry(18)],
+          content: { text: st.p, fontSize: 10, bold: true, color: "$primary", align: ["left", "top"] },
+        },
+        {
+          elementId: `${prefix}_sr_t_${idx}`,
+          elementType: "text",
+          bounds: [x + rx(12), y + ry(34), stepW - rx(24), ry(24)],
+          content: { text: st.t, fontSize: 13.5, bold: true, color: "$text", align: ["left", "top"] },
+        },
+        {
+          elementId: `${prefix}_sr_d_${idx}`,
+          elementType: "text",
+          bounds: [x + rx(12), y + ry(64), stepW - rx(24), h - ry(74)],
+          content: { text: st.d, fontSize: 11.5, color: "$muted", lineHeight: 1.5, align: ["left", "top"] },
+        },
+      );
+    });
+    return out;
   }
 
   // milestone-timeline
