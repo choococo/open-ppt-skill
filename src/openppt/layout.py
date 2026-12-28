@@ -472,7 +472,14 @@ class SlideBuilder:
             self.add_text([x + 10, y + 44, col_w - 20, 20], lbl, font_size=10.5, color="$muted", align=["center", "middle"], role="note")
         return self
 
-    def add_portfolio_4col(self, items: list[dict[str, Any]], *, top: float = 114, h: float = 316) -> SlideBuilder:
+    def add_portfolio_4col(
+        self,
+        items: list[dict[str, Any]],
+        *,
+        top: float = 114,
+        h: float = 316,
+        highlight_index: int | None = None,
+    ) -> SlideBuilder:
         """L15: 4-column image-top portfolio cards with structured key-value footer."""
         count = min(4, len(items))
         gap = 16
@@ -480,7 +487,15 @@ class SlideBuilder:
         img_h = 114
         for i, item in enumerate(items[:count]):
             x = 48 + i * (col_w + gap)
-            self.add_shape([x, top, col_w, h], shape_name="roundRect", adjustments=[5000], fill="$surface", border_color="$border", border_width=1.0)
+            hi = highlight_index is not None and i == highlight_index
+            self.add_shape(
+                [x, top, col_w, h],
+                shape_name="roundRect",
+                adjustments=[5000],
+                fill="$primarySoft" if hi else "$surface",
+                border_color="$primary" if hi else "$border",
+                border_width=1.4 if hi else 1.0,
+            )
             if item.get("src"):
                 self.add_image([x + 1, top + 1, col_w - 2, img_h], item["src"], fit=item.get("fit", "cover"), border_color="$border", border_width=0.75)
             else:
@@ -563,22 +578,35 @@ class SlideBuilder:
             self.add_photo_slot([tx, thumb_y, tw, thumb_h], title=th.get("title", f"视图 0{i + 1}"), subtitle=th.get("subtitle", ""), src=th.get("src"), fit=th.get("fit", "contain"), surface="$surface2")
         return self
 
-    def add_flow_5step(self, steps: list[dict[str, str]], *, top: float = 118, h: float = 84) -> SlideBuilder:
-        """L18 top band: 5 linked horizontal flow steps."""
+    def add_flow_5step(
+        self,
+        steps: list[dict[str, str]],
+        *,
+        top: float = 118,
+        h: float = 84,
+        focal_index: int | None = None,
+    ) -> SlideBuilder:
+        """L18 top band: 5 linked horizontal flow steps (optional single inverted focal step)."""
         count = min(5, max(1, len(steps)))
         gap = 21
         step_w = (864 - gap * (count - 1)) / count
         for i, st in enumerate(steps[:count]):
             x = 48 + i * (step_w + gap)
-            highlight = i in (0, count - 1)
-            self.add_shape([x, top, step_w, h], shape_name="roundRect", adjustments=[6000], fill="$primarySoft" if highlight else "$surface", border_color="$primary" if highlight else "$border", border_width=1.0)
+            is_focal = focal_index is not None and i == focal_index
+            is_edge = focal_index is None and i in (0, count - 1)
+            fill_c = "$primary" if is_focal else ("$primarySoft" if is_edge else "$surface")
+            border_c = "$primary" if (is_focal or is_edge) else "$border"
+            num_c = "$bg" if is_focal else "$primary"
+            title_c = "$bg" if is_focal else "$text"
+            desc_c = "$bg" if is_focal else "$muted"
+            self.add_shape([x, top, step_w, h], shape_name="roundRect", adjustments=[6000], fill=fill_c, border_color=border_c, border_width=1.2 if is_focal else 1.0)
             if st.get("icon"):
-                self.add_icon([x + 12, top + 10, 15, 15], st["icon"], color="$primary")
-                self.add_text([x + 32, top + 10, 36, 16], st.get("num", f"0{i + 1}"), font_size=10.5, color="$primary", bold=True)
+                self.add_icon([x + 12, top + 10, 15, 15], st["icon"], color=num_c)
+                self.add_text([x + 32, top + 10, 36, 16], st.get("num", f"0{i + 1}"), font_size=10.5, color=num_c, bold=True)
             else:
-                self.add_text([x + 12, top + 10, 36, 16], st.get("num", f"0{i + 1}"), font_size=10.5, color="$primary", bold=True)
-            self.add_text([x + 12, top + 30, step_w - 24, 22], st.get("title", ""), font_size=13.5, color="$text", bold=True, role="label")
-            self.add_text([x + 12, top + 55, step_w - 24, 20], st.get("desc", ""), font_size=10.5, color="$muted", role="note")
+                self.add_text([x + 12, top + 10, 36, 16], st.get("num", f"0{i + 1}"), font_size=10.5, color=num_c, bold=True)
+            self.add_text([x + 12, top + 30, step_w - 24, 22], st.get("title", ""), font_size=13.5, color=title_c, bold=True, role="label")
+            self.add_text([x + 12, top + 55, step_w - 24, 20], st.get("desc", ""), font_size=10.5, color=desc_c, role="note")
             if i < count - 1:
                 self.add_line([x + step_w + 3, top + h / 2, gap - 6, 0], color="$primary", width=1.5, end_arrow="triangle")
         return self
@@ -654,10 +682,17 @@ class SlideBuilder:
             col_h = 120 + i * 26
             y = bottom_y - col_h
             is_last = i == count - 1
-            self.add_shape([x, y, step_w, col_h], shape_name="roundRect", adjustments=[5000], fill="$primarySoft" if is_last else "$surface", border_color="$primary" if is_last else "$border", border_width=1.4 if is_last else 1.0)
-            self.add_text([x + 12, y + 12, step_w - 24, 18], st.get("phase", f"阶段 0{i + 1}"), font_size=10, color="$primary", bold=True)
-            self.add_text([x + 12, y + 34, step_w - 24, 24], st.get("title", ""), font_size=13.5, color="$text", bold=True, role="label")
-            self.add_text([x + 12, y + 64, step_w - 24, col_h - 74], st.get("desc", ""), font_size=11.5, color="$muted", line_height=1.5, role="body")
+            self.add_shape(
+                [x, y, step_w, col_h],
+                shape_name="roundRect",
+                adjustments=[5000],
+                fill="$primary" if is_last else "$surface",
+                border_color="$primary" if is_last else "$border",
+                border_width=1.4 if is_last else 1.0,
+            )
+            self.add_text([x + 12, y + 12, step_w - 24, 18], st.get("phase", f"阶段 0{i + 1}"), font_size=10, color="$bg" if is_last else "$primary", bold=True)
+            self.add_text([x + 12, y + 34, step_w - 24, 24], st.get("title", ""), font_size=13.5, color="$bg" if is_last else "$text", bold=True, role="label")
+            self.add_text([x + 12, y + 64, step_w - 24, col_h - 74], st.get("desc", ""), font_size=11.5, color="$bg" if is_last else "$muted", line_height=1.5, role="body")
         return self
 
     def to_dict(self) -> dict[str, Any]:

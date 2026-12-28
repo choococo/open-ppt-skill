@@ -55,6 +55,7 @@ Read all user-supplied files plus:
 
 ### Step 3: Author high-craft slides (Anti-Slop Redlines)
 - **5-Layer Decomposition ("守 1 · 求 2 · 目标 3")**: structure content into `role: title | viewpoint | label | body | note`.
+- **3-Second Focal Test & Restraint ("1 Hero + N Quiet")**: every slide must pass a 3-second squint test with **one clear visual focal point** (an inverted `$primary` hero block/step, a 48–72pt focal metric, a high-contrast chart, or a full-bleed scrim visual) while secondary blocks stay quiet (`$surface` / `$muted`). Use distinct size, color, and micro-decoration tiers across Page Title → Card Title → Body → Metadata. Cap bottom `Takeaway Bar` to **`≤ 30%`** of slides (never >2 consecutive pages), and insert at least 1 dark/`$primary`-inverted focal or divider slide every 3–4 content pages.
 - **No card walls or AI-slop stripes**: keep boxed-card slides `≤ 25%` of the deck and use open layouts for product panoramas and system architectures. Ban gaudy card top (3–6px) or left vertical (4–6px) accent stripes and heavy drop shadows; restrained 1–2px structural rules (grid lines, editorial hairlines, cover anchor rules, table dividers) are encouraged to establish clear hierarchy.
 - **Theme tokens everywhere**: define semantic `theme.colors` (`bg`, `surface`, `surface2`, `primarySoft`, `border`, `text`, `muted`, `primary`, `accent`) and reference them as `$token` so all 23 Studio palettes recolor cleanly.
 - **Icons, Charts, Wireframes & Composite Blocks (use them proactively!)**:
