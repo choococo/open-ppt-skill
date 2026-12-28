@@ -627,6 +627,8 @@ function renderTable(el, spec, theme) {
       const cellObj = cell && typeof cell === "object" ? cell : { text: cell };
       if (cellObj.merged) return;
       const td = document.createElement(rIdx === 0 ? "th" : "td");
+      td.dataset.rowIdx = String(rIdx);
+      td.dataset.colIdx = String(cIdx);
       if (cellObj.rowSpan > 1) td.rowSpan = cellObj.rowSpan;
       if (cellObj.colSpan > 1) td.colSpan = cellObj.colSpan;
 

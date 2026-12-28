@@ -14,7 +14,7 @@ Turn AI conversations into structured **PPTD v2** slide projects, visually fine-
 
 ## Visual Showcase
 
-### OpenPPT Studio — Pure-Python Local Visual Editor & 20 WCAG AA Themes
+### OpenPPT Studio — Pure-Python Local Visual Editor & 23 WCAG AA Themes
 Drag & resize elements with magnetic snap guides, Shift multi-select alignment, double-click inline text & table cell editing, arrow-key slide navigation, revision snapshots & rollback, and live `$token` SVG theme switching:
 
 | Light Consulting Theme | Dark Bento Theme & Live Palette Switcher |
@@ -52,7 +52,7 @@ project/
 
 - **Pure Python 3.9+, Zero Node.js**: One lightweight repository (`~3.5 MB`) replaces dual Python + Node stacks. No Chromium downloads, no cloud accounts, no reverse-engineered APIs.
 - **One Repo = Agent Skill + Python CLI + Visual Studio**: Works out of the box with Antigravity, Claude Code, ZCode, Codex, and Cursor via `skills/open-ppt/SKILL.md`.
-- **Built-in Anti-Slop Design System**: Ships with `slide-design-router.md` (content-to-slide routing, 5-layer typography decomposition, 3 zero-card architecture archetypes, `≥ 11.5pt` readability floor) + **8 MIT starter templates** + **20 WCAG AA palettes** + **2,163 offline Font Awesome 7 vector icons** + **13 native OOXML chart types**.
+- **Built-in Anti-Slop Design System**: Ships with `slide-design-router.md` (content-to-slide routing, 5-layer typography decomposition, 3 zero-card architecture archetypes, `≥ 11.5pt` readability floor) + **8 MIT starter templates** + **23 WCAG AA palettes** + **2,163 offline Font Awesome 7 vector icons** + **13 native OOXML chart types**.
 - **Web AI Platform Embed Ready (`?embed=1`)**: `src/openppt/studio/adapter.js` cleanly separates `LocalHttpAdapter` and `PostMessageAdapter` (strict `allowedOrigin` allowlist, zero `*` wildcards) so multi-tenant Web AI platforms can embed OpenPPT Studio safely inside a sandboxed `iframe` paired with stateless `--offline` PPTX export workers.
 
 ---
@@ -103,7 +103,7 @@ openppt images ./my-deck -o ./my-deck/.qa-images --force
 ## Built-in Assets
 
 - **8 MIT Starter Templates** (`templates/`): `consulting-clean`, `dark-keynote`, `editorial-warm`, `academic-metropolis`, `bento-saas`, `catppuccin-dev`, `swiss-minimal`, `tech-architecture`.
-- **20 WCAG AA Color Palettes** (`src/openppt/engine/assets/palettes.json`): Consulting Blues, Tech/SaaS, Editorial Warm, Dark Keynotes, Catppuccin, Nord, Rosé Pine, Swiss Minimal, ESG Green.
+- **23 WCAG AA Color Palettes** (`src/openppt/engine/assets/palettes.json`): Consulting Blues, Tech/SaaS, Editorial Warm, Dark Keynotes, Black & Gold, Platinum Minimal, Navy Editorial, Catppuccin, Nord, Rosé Pine, Swiss Minimal, ESG Green.
 - **2,163 Offline Vector Icons** (`src/openppt/engine/assets/fa_icons.json.gz`): Exported as native OOXML `a:custGeom` shapes (lossless scaling & recolorable in PowerPoint).
 
 ---

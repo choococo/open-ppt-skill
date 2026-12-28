@@ -8,13 +8,13 @@
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-open--ppt-6366F1.svg)](#1-作为智能体-skill-安装使用)
 
 **100% 纯本地、零 Node.js 运行时、零外部云接口依赖的 AI 演示文稿引擎与标准 Agent Skill。**
-通过 AI 对话生成结构化 **PPTD v2** 文稿 → 在内置纯 Python **OpenPPT Studio** 中可视化拖拽微调与 20 套换肤 → 通过确定性 **Lv.1 设计规范体检** → 一键导出 **100% 原生可编辑 `.pptx`**（支持 `fade` 淡入淡出与 PowerPoint `morph` 平滑切换）。
+通过 AI 对话生成结构化 **PPTD v2** 文稿 → 在内置纯 Python **OpenPPT Studio** 中可视化拖拽微调与 23 套换肤 → 通过确定性 **Lv.1 设计规范体检** → 一键导出 **100% 原生可编辑 `.pptx`**（支持 `fade` 淡入淡出与 PowerPoint `morph` 平滑切换）。
 
 ---
 
 ## 效果演示
 
-### OpenPPT Studio — 纯 Python 本地可视化工作台与 20 套 WCAG AA 换肤
+### OpenPPT Studio — 纯 Python 本地可视化工作台与 23 套 WCAG AA 换肤
 支持磁吸对齐拖拽缩放、`Shift` 多选批量对齐、双击正文与表格单元格内联改字、方向键翻页、版本快照回滚、AI 圈选改写队列以及 `$token` 主题感知 SVG 实时变色：
 
 | 浅色咨询蓝主题（默认工作台） | 深色 Bento 主题与实时换肤 |
@@ -52,7 +52,7 @@ project/
 
 - **纯 Python 3.9+，彻底零 Node.js 依赖**：单仓仅约 `3.5 MB`，无需安装 Node.js / npm，无需下载 Chromium，无需任何第三方账号或逆向接口。
 - **一库两用 = Agent Skill + Python CLI + 本地 Studio**：内置标准 `skills/open-ppt/SKILL.md`，开箱兼容 Antigravity、Claude Code、ZCode、Codex、Cursor 等智能体。
-- **内置反 AI 味设计体系**：集成 `slide-design-router.md`（页型与架构设计总控表、五层语义拆解、3 大零卡片全景架构原型、`≥ 11.5pt` 可读字号红线）+ **8 套 MIT 模板** + **20 套 WCAG AA 配色** + **2,163 枚离线 FA7 矢量图标** + **13 类原生 OOXML 图表**。
+- **内置反 AI 味设计体系**：集成 `slide-design-router.md`（页型与架构设计总控表、五层语义拆解、3 大零卡片全景架构原型、`≥ 11.5pt` 可读字号红线）+ **8 套 MIT 模板** + **23 套 WCAG AA 配色** + **2,163 枚离线 FA7 矢量图标** + **13 类原生 OOXML 图表**。
 - **支持类 WorkBuddy Web 平台安全嵌入（`?embed=1`）**：前端抽离 `src/openppt/studio/adapter.js`（`LocalHttpAdapter` + 强制 `allowedOrigin` 白名单的 `PostMessageAdapter`），可托管于独立静态子域并通过沙箱 `iframe` 接入多租户 Web 平台，配合后端 `--offline` 防 SSRF 无状态导出 Worker 形成完整闭环。
 
 ---
@@ -103,7 +103,7 @@ openppt images ./my-deck -o ./my-deck/.qa-images --force
 ## 内置开源资产
 
 - **8 套 MIT 开箱即用模板**（`templates/`）：`consulting-clean`、`dark-keynote`、`editorial-warm`、`academic-metropolis`、`bento-saas`、`catppuccin-dev`、`swiss-minimal`、`tech-architecture`。
-- **20 套 WCAG AA 行业配色**（`src/openppt/engine/assets/palettes.json`）：咨询蓝、科技靛蓝、编辑暖纸、深碳发布会、Catppuccin、Nord、Rosé Pine、瑞士红黑、森林 ESG 绿等。
+- **23 套 WCAG AA 行业配色**（`src/openppt/engine/assets/palettes.json`）：咨询蓝、科技靛蓝、深蓝杂志、编辑暖纸、铂金冷白、深碳发布会、黑金实验、Catppuccin、Nord、Rosé Pine、瑞士红黑、森林 ESG 绿等。
 - **2,163 枚离线 Font Awesome 7 矢量图标**（`src/openppt/engine/assets/fa_icons.json.gz`）：以原生 OOXML `a:custGeom` 矢量写入 PPTX，放大不糊且可在 PowerPoint 内直接改色。
 
 ---

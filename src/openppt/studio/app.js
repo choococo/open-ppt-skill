@@ -118,8 +118,6 @@ const dom = {
   mediaGalleryGrid: document.getElementById("media-gallery-grid"),
   btnInsertBlankImg: document.getElementById("btn-insert-blank-img"),
   themeSwatchGrid: document.getElementById("theme-swatch-grid"),
-  moreOpenQa: document.getElementById("more-open-qa"),
-  moreOpenYaml: document.getElementById("more-open-yaml"),
   iconSearchInput: document.getElementById("icon-search-input"),
   iconPickerGrid: document.getElementById("icon-picker-grid"),
   // Inspector Drawer Fields
@@ -1069,12 +1067,21 @@ function handleElementDoubleClick(event, index) {
   if (type === "table") {
     const cellNode = event?.target?.closest?.("td, th");
     const rowNode = cellNode?.closest?.("tr");
-    if (!cellNode || !rowNode || !Array.isArray(spec.data)) return;
-    const rIdx = rowNode.rowIndex;
-    const cIdx = cellNode.cellIndex;
-    if (!Array.isArray(spec.data[rIdx]) || cIdx >= spec.data[rIdx].length) return;
-    const rawCell = spec.data[rIdx][cIdx];
-    const origText = typeof rawCell === "object" && rawCell !== null ? String(rawCell.text ?? "") : String(rawCell ?? "");
+    if (!cellNode || !rowNode || !Array.isArray(spec.rows)) return;
+    const rIdx = cellNode.dataset.rowIdx !== undefined ? Number(cellNode.dataset.rowIdx) : rowNode.rowIndex;
+    const rowObj = spec.rows[rIdx];
+    const cells = Array.isArray(rowObj) ? rowObj : rowObj?.cells;
+    if (!Array.isArray(cells)) return;
+    const cIdx = cellNode.dataset.colIdx !== undefined ? Number(cellNode.dataset.colIdx) : cellNode.cellIndex;
+    if (cIdx < 0 || cIdx >= cells.length) return;
+    const rawCell = cells[cIdx];
+    const isObj = typeof rawCell === "object" && rawCell !== null;
+    const hasContentObj = isObj && rawCell.content && typeof rawCell.content === "object";
+    const origText = hasContentObj
+      ? String(rawCell.content.text ?? "")
+      : isObj
+        ? String(rawCell.text ?? "")
+        : String(rawCell ?? "");
 
     const wrapRect = dom.canvasWrapper.getBoundingClientRect();
     const cellRect = cellNode.getBoundingClientRect();
@@ -1094,10 +1101,12 @@ function handleElementDoubleClick(event, index) {
       editor.remove();
       if (nextVal !== origText) {
         pushUndoSnapshot();
-        if (typeof rawCell === "object" && rawCell !== null) {
+        if (hasContentObj) {
+          rawCell.content.text = nextVal;
+        } else if (isObj) {
           rawCell.text = nextVal;
         } else {
-          spec.data[rIdx][cIdx] = nextVal;
+          cells[cIdx] = nextVal;
         }
         syncCurrentPageYamlFromObj();
         markDirty();
@@ -1149,8 +1158,12 @@ function handleElementDoubleClick(event, index) {
 
   editor.addEventListener("blur", commit, { once: true });
   editor.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") editor.remove();
-    else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) editor.blur();
+    if (e.key === "Escape") {
+      editor.removeEventListener("blur", commit);
+      editor.remove();
+    } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      editor.blur();
+    }
   });
 }
 
@@ -1851,18 +1864,9 @@ for (const btn of document.querySelectorAll("[data-chart]")) {
   });
 }
 
-dom.moreOpenQa?.addEventListener("click", () => {
-  closeAllPillPopovers();
-  setDrawerOpen(true, "review");
-});
-dom.moreOpenYaml?.addEventListener("click", () => {
-  closeAllPillPopovers();
-  setDrawerOpen(true, "yaml");
-});
-
 // Multi-Photo Grids (Lv.2 Photo Collage) & Abstract UI Wireframe Components
 function buildPhotoGridElements(kind) {
-  const [cw, ch] = currentSize();
+  const [cw, ch] = getSlideSize();
   const mx = Math.round(cw * 0.05);
   const top = Math.round(ch * 0.22);
   const totalW = cw - mx * 2;
@@ -1949,7 +1953,7 @@ function buildPhotoGridElements(kind) {
 }
 
 function buildWireframeElements(kind) {
-  const [cw, ch] = currentSize();
+  const [cw, ch] = getSlideSize();
   const prefix = `wf_${Date.now().toString(36).slice(-4)}`;
   if (kind === "mobile-frame") {
     const fw = Math.round(cw * 0.24);
@@ -2196,7 +2200,7 @@ function buildCompositeElements(kind) {
           elementId: `${prefix}_ico_${idx}`,
           elementType: "icon",
           iconName: st.icon,
-          color: "$primary",
+          fill: { type: "solid", color: "$primary" },
           bounds: [x, topY, rx(28), ry(28)],
         },
         {

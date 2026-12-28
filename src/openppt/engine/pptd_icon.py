@@ -79,5 +79,5 @@ def add_icon(slide, el, theme, ctx, add_shape_fn):
     proxy["viewBox"] = [vw, vh]
     proxy["path"] = path_d
     if not proxy.get("fill"):
-        proxy["fill"] = {"type": "solid", "color": "#000000"}
+        proxy["fill"] = {"type": "solid", "color": el.get("color") or "#000000"}
     return add_shape_fn(slide, proxy, theme, ctx)

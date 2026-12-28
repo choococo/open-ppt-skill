@@ -8,10 +8,10 @@ Instead of inventing raw layout grids from zero, pick one of the **8 verified MI
 
 ```bash
 # List available local templates
-python3 ~/.agents/skills/open-kimi-ppt/scripts/init_from_template.py --list
+openppt init --list-templates
 
 # Clone a starter template as your clean $token foundation
-python3 ~/.agents/skills/open-kimi-ppt/scripts/init_from_template.py \
+openppt init \
   --template bento-saas \
   --output /abs/path/my-deck \
   --title "Q4 产品路线图与商业化进展"

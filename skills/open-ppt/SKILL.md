@@ -54,7 +54,7 @@ Read all user-supplied files plus:
 ### Step 3: Author high-craft slides (Anti-Slop Redlines)
 - **5-Layer Decomposition ("守 1 · 求 2 · 目标 3")**: structure content into `role: title | viewpoint | label | body | note`.
 - **No card walls or AI-slop stripes**: boxed-card slides `≤ 25%` of deck; zero card top (3–6px) or left vertical (4–6px) accent stripes; never use rows of boxed cards for product panoramas or system architectures (use 2.5D Isometric Stack / Hub-and-Spoke Bezier Flow / Open Typographic Blueprint).
-- **Theme tokens everywhere**: define semantic `theme.colors` (`bg`, `surface`, `border`, `text`, `muted`, `primary`, `accent`) and reference them as `$token` so all 20 Studio palettes recolor cleanly.
+- **Theme tokens everywhere**: define semantic `theme.colors` (`bg`, `surface`, `border`, `text`, `muted`, `primary`, `accent`) and reference them as `$token` so all 23 Studio palettes recolor cleanly.
 
 ### Step 4: Validate & visual QA
 ```bash
