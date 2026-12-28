@@ -9,6 +9,7 @@ import os
 import shutil
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -101,6 +102,33 @@ def test_studio_static_health_palettes_icons_and_examples(studio_env):
     assert page1["hasMore"] is True
     assert all(item["name"].startswith("far:") for item in page1["results"])
     assert page1["results"][0]["name"] != page2["results"][0]["name"]
+
+
+def test_icon_search_ranks_exact_names_and_industry_terms(studio_env):
+    base, _, _ = studio_env
+
+    def search(**params):
+        code, page = _http_json(f"{base}/api/icons/search?{urllib.parse.urlencode(params)}")
+        assert code == 200
+        return [item["name"] for item in page["results"]]
+
+    for query, expected in {
+        "消防": "fas:fire-extinguisher",
+        "消防联动": "fas:fire-extinguisher",
+        "监控": "fas:video",
+        "告警": "fas:bell",
+        "安全": "fas:shield",
+        "云平台": "fas:cloud",
+        "cloud": "fas:cloud",
+        "AI": "fas:microchip",
+    }.items():
+        assert search(q=query)[0] == expected, query
+
+    charts = search(q="图表", limit=60)
+    assert charts[-1] == "fab:uncharted"
+    assert search(q="图表", limit=5) + search(q="图表", offset=5, limit=60) == charts
+    assert search(q="告警", style="far")[0] == "far:bell"
+    assert search(q="cloud", style="fab")[0] == "fab:cloudflare"
 
 
 def test_workspace_save_snapshot_restore_ai_notes_upload_and_export(studio_env):

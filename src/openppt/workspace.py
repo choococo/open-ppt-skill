@@ -47,6 +47,7 @@ FEATURED_ICONS = [
 ICON_ZH_SYNONYMS: dict[str, tuple[str, ...]] = {
     "云": ("cloud",),
     "云端": ("cloud",),
+    "云平台": ("cloud", "server"),
     "图表": ("chart", "gauge"),
     "柱状": ("chart-column", "chart-bar"),
     "折线": ("chart-line",),
@@ -56,6 +57,9 @@ ICON_ZH_SYNONYMS: dict[str, tuple[str, ...]] = {
     "服务器": ("server", "microchip"),
     "芯片": ("microchip", "cpu"),
     "安全": ("shield", "lock"),
+    "消防": ("fire-extinguisher", "house-fire", "fire"),
+    "监控": ("video", "camera", "eye"),
+    "告警": ("bell", "triangle-exclamation", "exclamation"),
     "盾牌": ("shield",),
     "锁": ("lock", "key"),
     "钥匙": ("key",),
@@ -859,26 +863,28 @@ class WorkspaceManager:
         terms = self._expand_icon_terms(query)
         matched_keys: list[str] = []
 
-        def _matches(key: str) -> bool:
+        for key in icons:
             if norm_style and not key.startswith(f"{norm_style}:"):
-                return False
-            if not terms:
-                return True
-            return any(t in key for t in terms)
+                continue
+            if not terms or any(term in key for term in terms):
+                matched_keys.append(key)
 
-        if not terms:
-            featured_set: set[str] = set()
-            for name in FEATURED_ICONS:
-                if name in icons and _matches(name):
-                    matched_keys.append(name)
-                    featured_set.add(name)
-            for key in sorted(icons.keys()):
-                if key not in featured_set and _matches(key):
-                    matched_keys.append(key)
+        if terms:
+            term_order = {term: index for index, term in enumerate(terms)}
+
+            def rank(key: str) -> tuple[bool, int, int, bool, str]:
+                style_name, _, name = key.partition(":")
+                # Prefer exact names in synonym order, then prefixes and other substrings.
+                exact = term_order.get(key, term_order.get(name))
+                if exact is not None:
+                    return style_name == "fab", 0, exact, style_name == "far", key
+                prefix = any(name.startswith(term) for term in terms)
+                return style_name == "fab", 1 if prefix else 2, 0, style_name == "far", key
+
+            matched_keys.sort(key=rank)
         else:
-            for key in sorted(icons.keys()):
-                if _matches(key):
-                    matched_keys.append(key)
+            featured = {name: index for index, name in enumerate(FEATURED_ICONS)}
+            matched_keys.sort(key=lambda key: (featured.get(key, len(featured)), key))
 
         total = len(matched_keys)
         page_keys = matched_keys[start : start + max_items]

@@ -657,17 +657,18 @@ def test_real_decks_regression(tmp_path: Path):
     raw = os.environ.get("OPENPPT_EXTRA_DECKS", "").strip()
     if not raw:
         pytest.skip("Set OPENPPT_EXTRA_DECKS to run external deck regressions")
-    for item in raw.split(os.pathsep):
+    for index, item in enumerate(raw.split(os.pathsep)):
         deck_dir = Path(item).expanduser()
-        if not deck_dir.is_dir():
-            continue
+        assert item and deck_dir.is_dir(), f"Invalid OPENPPT_EXTRA_DECKS directory: {item!r}"
         rep = validate_pptd.validate(str(deck_dir))
         assert rep["ok"] is True, rep
-        out = tmp_path / f"{deck_dir.name}.pptx"
+        expected_slides = rep["pagesChecked"]
+        assert expected_slides > 0, deck_dir
+        out = tmp_path / f"{index}-{deck_dir.name}.pptx"
         stats, warnings = ppd2pptx.build(str(deck_dir), str(out), transition="fade")
-        assert len(stats) > 0
+        assert len(stats) == expected_slides, deck_dir
         assert warnings == []
-        _verify_zip_and_transitions(out, expected_slides=len(stats), expect_fade=True)
+        _verify_zip_and_transitions(out, expected_slides=expected_slides, expect_fade=True)
 
 
 def test_validator_respects_underlying_card_contrast_and_blocks_path_escape(tmp_path: Path):
