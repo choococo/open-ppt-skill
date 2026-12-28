@@ -55,7 +55,8 @@ Read all user-supplied files plus:
 ### Step 3: Author high-craft slides (Anti-Slop Redlines)
 - **5-Layer Decomposition ("守 1 · 求 2 · 目标 3")**: structure content into `role: title | viewpoint | label | body | note`.
 - **No card walls or AI-slop stripes**: keep boxed-card slides `≤ 25%` of the deck and use open layouts for product panoramas and system architectures. Ban gaudy card top (3–6px) or left vertical (4–6px) accent stripes and heavy drop shadows; restrained 1–2px structural rules (grid lines, editorial hairlines, cover anchor rules, table dividers) are encouraged to establish clear hierarchy.
-- **Theme tokens everywhere**: define semantic `theme.colors` (`bg`, `surface`, `border`, `text`, `muted`, `primary`, `accent`) and reference them as `$token` so all 23 Studio palettes recolor cleanly.
+- **Theme tokens everywhere**: define semantic `theme.colors` (`bg`, `surface`, `surface2`, `primarySoft`, `border`, `text`, `muted`, `primary`, `accent`) and reference them as `$token` so all 23 Studio palettes recolor cleanly.
+- **Programmatic Layout Builder (`openppt.layout`) for dense slides**: for multi-element slides (e.g., 4-col portfolio cards, 5-layer architectures with right governance pillar, 5-step flows, 1-big-2-small collages, stacked roadmaps), prefer `DeckBuilder` / `SlideBuilder` in `openppt.layout` to emit exact, zero-jitter `.pptd` + `pages/*.page` files (and built-in pure-`$token` SVG textures `grid-subtle`, `corner-glow`, `editorial-frame`) rather than hand-typing 80+ raw coordinates. **Never** overwrite a `.page` file that the user already edited in OpenPPT Studio.
 - **Icons**: map recurring objects, actions and states to a consistent `iconName` and short label in the storyboard. Use one visual style by default (`fas` or `far`), with consistent size and spacing. Omit icons that add no information.
 
 ### Step 4: Validate & visual QA

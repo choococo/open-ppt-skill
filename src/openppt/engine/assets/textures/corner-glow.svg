@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540">
+  <defs>
+    <radialGradient id="glowTR" cx="88%" cy="10%" r="48%">
+      <stop offset="0%" stop-color="$primary" stop-opacity="0.14"/>
+      <stop offset="60%" stop-color="$primary" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="$bg" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowBL" cx="12%" cy="92%" r="42%">
+      <stop offset="0%" stop-color="$accent" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="$bg" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="960" height="540" fill="$bg"/>
+  <rect width="960" height="540" fill="url(#glowTR)"/>
+  <rect width="960" height="540" fill="url(#glowBL)"/>
+</svg>

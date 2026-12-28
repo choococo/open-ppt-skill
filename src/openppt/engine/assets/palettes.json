@@ -8,12 +8,36 @@
     }
   },
   "recommendedTools": [
-    { "name": "Happy Hues", "url": "https://www.happyhues.co", "bestFor": "在真实排版语境下预览背景/标题/正文/强调色的层次分工" },
-    { "name": "Realtime Colors", "url": "https://www.realtimecolors.com", "bestFor": "实时测试投影与屏幕 WCAG 对比度与可读性" },
-    { "name": "Coolors", "url": "https://coolors.co", "bestFor": "锁定品牌主色（如企业蓝）快速生成和谐辅助色板" },
-    { "name": "Huemint", "url": "https://huemint.com", "bestFor": "AI 驱动的界面/演示角色色自动映射" },
-    { "name": "Color Hunt", "url": "https://colorhunt.co", "bestFor": "按情绪与行业快速浏览高审美社区精选色卡" },
-    { "name": "ColorBrewer 2.0", "url": "https://colorbrewer2.org", "bestFor": "色觉障碍友好的数据图表与地图序列化配色" }
+    {
+      "name": "Happy Hues",
+      "url": "https://www.happyhues.co",
+      "bestFor": "在真实排版语境下预览背景/标题/正文/强调色的层次分工"
+    },
+    {
+      "name": "Realtime Colors",
+      "url": "https://www.realtimecolors.com",
+      "bestFor": "实时测试投影与屏幕 WCAG 对比度与可读性"
+    },
+    {
+      "name": "Coolors",
+      "url": "https://coolors.co",
+      "bestFor": "锁定品牌主色（如企业蓝）快速生成和谐辅助色板"
+    },
+    {
+      "name": "Huemint",
+      "url": "https://huemint.com",
+      "bestFor": "AI 驱动的界面/演示角色色自动映射"
+    },
+    {
+      "name": "Color Hunt",
+      "url": "https://colorhunt.co",
+      "bestFor": "按情绪与行业快速浏览高审美社区精选色卡"
+    },
+    {
+      "name": "ColorBrewer 2.0",
+      "url": "https://colorbrewer2.org",
+      "bestFor": "色觉障碍友好的数据图表与地图序列化配色"
+    }
   ],
   "themes": {
     "mckinsey-navy": {
@@ -30,9 +54,18 @@
         "primary": "#1E3A8A",
         "accent": "#0EA5E9",
         "positive": "#10B981",
-        "negative": "#EF4444"
+        "negative": "#EF4444",
+        "surface2": "#EEF2F7",
+        "primarySoft": "#EBEDF4"
       },
-      "chart": ["#1E3A8A", "#0EA5E9", "#64748B", "#10B981", "#F59E0B", "#94A3B8"]
+      "chart": [
+        "#1E3A8A",
+        "#0EA5E9",
+        "#64748B",
+        "#10B981",
+        "#F59E0B",
+        "#94A3B8"
+      ]
     },
     "ibm-carbon-blue": {
       "category": "blue",
@@ -47,9 +80,18 @@
         "text": "#161616",
         "muted": "#525252",
         "primary": "#0F62FE",
-        "accent": "#1192E8"
+        "accent": "#1192E8",
+        "surface2": "#EBEBEB",
+        "primarySoft": "#E9F1FF"
       },
-      "chart": ["#0F62FE", "#1192E8", "#005D5D", "#6929C4", "#198038", "#6F6F6F"]
+      "chart": [
+        "#0F62FE",
+        "#1192E8",
+        "#005D5D",
+        "#6929C4",
+        "#198038",
+        "#6F6F6F"
+      ]
     },
     "feishu-lark-blue": {
       "category": "blue",
@@ -63,9 +105,18 @@
         "text": "#1F2329",
         "muted": "#646A73",
         "primary": "#3370FF",
-        "accent": "#00B6B6"
+        "accent": "#00B6B6",
+        "surface2": "#EBEDF0",
+        "primarySoft": "#EDF2FF"
       },
-      "chart": ["#3370FF", "#00B6B6", "#7F3BF5", "#FF8800", "#34C724", "#8F959E"]
+      "chart": [
+        "#3370FF",
+        "#00B6B6",
+        "#7F3BF5",
+        "#FF8800",
+        "#34C724",
+        "#8F959E"
+      ]
     },
     "stripe-indigo": {
       "category": "blue",
@@ -79,9 +130,18 @@
         "text": "#0A2540",
         "muted": "#425466",
         "primary": "#635BFF",
-        "accent": "#00A3C4"
+        "accent": "#00A3C4",
+        "surface2": "#F2F5F7",
+        "primarySoft": "#E9EBFC"
       },
-      "chart": ["#635BFF", "#00A3C4", "#0A2540", "#00D4B6", "#F59E0B", "#8792A2"]
+      "chart": [
+        "#635BFF",
+        "#00A3C4",
+        "#0A2540",
+        "#00D4B6",
+        "#F59E0B",
+        "#8792A2"
+      ]
     },
     "apple-ocean-blue": {
       "category": "blue",
@@ -95,9 +155,18 @@
         "text": "#1D1D1F",
         "muted": "#6E6E73",
         "primary": "#0066CC",
-        "accent": "#0099E5"
+        "accent": "#0099E5",
+        "surface2": "#E4E5EA",
+        "primarySoft": "#E4EEF9"
       },
-      "chart": ["#0066CC", "#0099E5", "#34C759", "#FF9500", "#5856D6", "#86868B"]
+      "chart": [
+        "#0066CC",
+        "#0099E5",
+        "#34C759",
+        "#FF9500",
+        "#5856D6",
+        "#86868B"
+      ]
     },
     "nordic-ice-blue": {
       "category": "blue",
@@ -111,9 +180,18 @@
         "text": "#0F2942",
         "muted": "#4D6882",
         "primary": "#026AA7",
-        "accent": "#00A3BF"
+        "accent": "#00A3BF",
+        "surface2": "#E2ECF8",
+        "primarySoft": "#E2EEF7"
       },
-      "chart": ["#026AA7", "#00A3BF", "#2B6CB0", "#38A169", "#D69E2E", "#718096"]
+      "chart": [
+        "#026AA7",
+        "#00A3BF",
+        "#2B6CB0",
+        "#38A169",
+        "#D69E2E",
+        "#718096"
+      ]
     },
     "tailwind-slate": {
       "category": "blue",
@@ -127,9 +205,18 @@
         "text": "#0F172A",
         "muted": "#475569",
         "primary": "#4F46E5",
-        "accent": "#10B981"
+        "accent": "#10B981",
+        "surface2": "#F2F5F8",
+        "primarySoft": "#E9EAFA"
       },
-      "chart": ["#4F46E5", "#0EA5E9", "#10B981", "#F59E0B", "#EC4899", "#64748B"]
+      "chart": [
+        "#4F46E5",
+        "#0EA5E9",
+        "#10B981",
+        "#F59E0B",
+        "#EC4899",
+        "#64748B"
+      ]
     },
     "carbon-keynote": {
       "category": "dark",
@@ -143,9 +230,18 @@
         "text": "#F8FAFC",
         "muted": "#94A3B8",
         "primary": "#38BDF8",
-        "accent": "#F59E0B"
+        "accent": "#F59E0B",
+        "surface2": "#1A2338",
+        "primarySoft": "#122B3D"
       },
-      "chart": ["#38BDF8", "#F59E0B", "#34D399", "#A78BFA", "#FB7185", "#94A3B8"]
+      "chart": [
+        "#38BDF8",
+        "#F59E0B",
+        "#34D399",
+        "#A78BFA",
+        "#FB7185",
+        "#94A3B8"
+      ]
     },
     "linear-midnight": {
       "category": "dark",
@@ -159,9 +255,18 @@
         "text": "#F1F5F9",
         "muted": "#8B98B8",
         "primary": "#60A5FA",
-        "accent": "#818CF8"
+        "accent": "#818CF8",
+        "surface2": "#1A2139",
+        "primarySoft": "#18263E"
       },
-      "chart": ["#60A5FA", "#818CF8", "#34D399", "#FBBF24", "#F472B6", "#64748B"]
+      "chart": [
+        "#60A5FA",
+        "#818CF8",
+        "#34D399",
+        "#FBBF24",
+        "#F472B6",
+        "#64748B"
+      ]
     },
     "xiaomi-ev-emerald": {
       "category": "dark",
@@ -175,9 +280,18 @@
         "text": "#F0F7F5",
         "muted": "#8FA8A3",
         "primary": "#34D399",
-        "accent": "#EAB308"
+        "accent": "#EAB308",
+        "surface2": "#152E2A",
+        "primarySoft": "#0E3328"
       },
-      "chart": ["#34D399", "#EAB308", "#38BDF8", "#A7F3D0", "#F97316", "#6B8E88"]
+      "chart": [
+        "#34D399",
+        "#EAB308",
+        "#38BDF8",
+        "#A7F3D0",
+        "#F97316",
+        "#6B8E88"
+      ]
     },
     "nord-arctic": {
       "category": "dark",
@@ -192,9 +306,18 @@
         "text": "#ECEFF4",
         "muted": "#D8DEE9",
         "primary": "#88C0D0",
-        "accent": "#EBCB8B"
+        "accent": "#EBCB8B",
+        "surface2": "#424A5C",
+        "primarySoft": "#3C4A57"
       },
-      "chart": ["#88C0D0", "#81A1C1", "#A3BE8C", "#EBCB8B", "#D08770", "#B48EAD"]
+      "chart": [
+        "#88C0D0",
+        "#81A1C1",
+        "#A3BE8C",
+        "#EBCB8B",
+        "#D08770",
+        "#B48EAD"
+      ]
     },
     "tokyo-night": {
       "category": "dark",
@@ -209,9 +332,18 @@
         "text": "#C0CAF5",
         "muted": "#9AA5CE",
         "primary": "#7AA2F7",
-        "accent": "#BB9AF7"
+        "accent": "#BB9AF7",
+        "surface2": "#30354E",
+        "primarySoft": "#293147"
       },
-      "chart": ["#7AA2F7", "#7DCFFF", "#9ECE6A", "#E0AF68", "#BB9AF7", "#F7768E"]
+      "chart": [
+        "#7AA2F7",
+        "#7DCFFF",
+        "#9ECE6A",
+        "#E0AF68",
+        "#BB9AF7",
+        "#F7768E"
+      ]
     },
     "catppuccin-mocha": {
       "category": "dark",
@@ -226,9 +358,18 @@
         "text": "#CDD6F4",
         "muted": "#A6ADC8",
         "primary": "#89B4FA",
-        "accent": "#CBA6F7"
+        "accent": "#CBA6F7",
+        "surface2": "#393B4D",
+        "primarySoft": "#2F364F"
       },
-      "chart": ["#89B4FA", "#A6E3A1", "#FAB387", "#CBA6F7", "#F38BA8", "#94E2D5"]
+      "chart": [
+        "#89B4FA",
+        "#A6E3A1",
+        "#FAB387",
+        "#CBA6F7",
+        "#F38BA8",
+        "#94E2D5"
+      ]
     },
     "liquid-glass-frost": {
       "category": "editorial",
@@ -242,9 +383,18 @@
         "text": "#111827",
         "muted": "#5B6475",
         "primary": "#2563EB",
-        "accent": "#7C3AED"
+        "accent": "#7C3AED",
+        "surface2": "#EFF3F8",
+        "primarySoft": "#E1EAFA"
       },
-      "chart": ["#2563EB", "#7C3AED", "#06B6D4", "#10B981", "#F59E0B", "#64748B"]
+      "chart": [
+        "#2563EB",
+        "#7C3AED",
+        "#06B6D4",
+        "#10B981",
+        "#F59E0B",
+        "#64748B"
+      ]
     },
     "claude-parchment": {
       "category": "editorial",
@@ -258,9 +408,18 @@
         "text": "#1F1D1A",
         "muted": "#6B655C",
         "primary": "#B85432",
-        "accent": "#2E6F65"
+        "accent": "#2E6F65",
+        "surface2": "#EBE4D7",
+        "primarySoft": "#F4E9E3"
       },
-      "chart": ["#B85432", "#2E6F65", "#3B6EA5", "#C48A2C", "#7A5B8C", "#8C857B"]
+      "chart": [
+        "#B85432",
+        "#2E6F65",
+        "#3B6EA5",
+        "#C48A2C",
+        "#7A5B8C",
+        "#8C857B"
+      ]
     },
     "ft-editorial": {
       "category": "editorial",
@@ -274,9 +433,18 @@
         "text": "#1C1917",
         "muted": "#57534E",
         "primary": "#C2410C",
-        "accent": "#0F766E"
+        "accent": "#0F766E",
+        "surface2": "#ECE5D9",
+        "primarySoft": "#F5E7DD"
       },
-      "chart": ["#C2410C", "#0F766E", "#1D4ED8", "#A16207", "#6D28D9", "#78716C"]
+      "chart": [
+        "#C2410C",
+        "#0F766E",
+        "#1D4ED8",
+        "#A16207",
+        "#6D28D9",
+        "#78716C"
+      ]
     },
     "eco-forest": {
       "category": "editorial",
@@ -290,9 +458,18 @@
         "text": "#132A1E",
         "muted": "#4B6B58",
         "primary": "#15803D",
-        "accent": "#D97706"
+        "accent": "#D97706",
+        "surface2": "#E0EFE3",
+        "primarySoft": "#E3EFE6"
       },
-      "chart": ["#15803D", "#0D9488", "#D97706", "#65A30D", "#0284C7", "#64748B"]
+      "chart": [
+        "#15803D",
+        "#0D9488",
+        "#D97706",
+        "#65A30D",
+        "#0284C7",
+        "#64748B"
+      ]
     },
     "medtech-teal": {
       "category": "editorial",
@@ -306,9 +483,18 @@
         "text": "#134E4A",
         "muted": "#475569",
         "primary": "#0F766E",
-        "accent": "#0284C7"
+        "accent": "#0284C7",
+        "surface2": "#E0FCF6",
+        "primarySoft": "#E9F3F2"
       },
-      "chart": ["#0F766E", "#0284C7", "#14B8A6", "#6366F1", "#F59E0B", "#64748B"]
+      "chart": [
+        "#0F766E",
+        "#0284C7",
+        "#14B8A6",
+        "#6366F1",
+        "#F59E0B",
+        "#64748B"
+      ]
     },
     "metropolis-academic": {
       "category": "editorial",
@@ -323,9 +509,18 @@
         "text": "#1E292B",
         "muted": "#526468",
         "primary": "#23373B",
-        "accent": "#EB811B"
+        "accent": "#EB811B",
+        "surface2": "#E4EAEC",
+        "primarySoft": "#E7E8E9"
       },
-      "chart": ["#23373B", "#EB811B", "#14B03D", "#0072B2", "#CC79A7", "#64748B"]
+      "chart": [
+        "#23373B",
+        "#EB811B",
+        "#14B03D",
+        "#0072B2",
+        "#CC79A7",
+        "#64748B"
+      ]
     },
     "swiss-grid": {
       "category": "editorial",
@@ -339,9 +534,18 @@
         "text": "#111111",
         "muted": "#525252",
         "primary": "#111111",
-        "accent": "#E11D48"
+        "accent": "#E11D48",
+        "surface2": "#EEEEEE",
+        "primarySoft": "#EAEAEA"
       },
-      "chart": ["#111111", "#E11D48", "#525252", "#A3A3A3", "#2563EB", "#D4D4D4"]
+      "chart": [
+        "#111111",
+        "#E11D48",
+        "#525252",
+        "#A3A3A3",
+        "#2563EB",
+        "#D4D4D4"
+      ]
     },
     "black-gold-luxury": {
       "category": "dark",
@@ -355,9 +559,18 @@
         "text": "#F8FAFC",
         "muted": "#9CA3AF",
         "primary": "#D4AF37",
-        "accent": "#F59E0B"
+        "accent": "#F59E0B",
+        "surface2": "#1F222D",
+        "primarySoft": "#2B2616"
       },
-      "chart": ["#D4AF37", "#F59E0B", "#38BDF8", "#94A3B8", "#10B981", "#E2E8F0"]
+      "chart": [
+        "#D4AF37",
+        "#F59E0B",
+        "#38BDF8",
+        "#94A3B8",
+        "#10B981",
+        "#E2E8F0"
+      ]
     },
     "platinum-minimal": {
       "category": "editorial",
@@ -371,9 +584,18 @@
         "text": "#111827",
         "muted": "#5B6578",
         "primary": "#1E293B",
-        "accent": "#2563EB"
+        "accent": "#2563EB",
+        "surface2": "#E8ECF3",
+        "primarySoft": "#E6E8EC"
       },
-      "chart": ["#1E293B", "#2563EB", "#0EA5E9", "#64748B", "#10B981", "#CBD5E1"]
+      "chart": [
+        "#1E293B",
+        "#2563EB",
+        "#0EA5E9",
+        "#64748B",
+        "#10B981",
+        "#CBD5E1"
+      ]
     },
     "navy-editorial": {
       "category": "blue",
@@ -387,15 +609,60 @@
         "text": "#0F2557",
         "muted": "#52607A",
         "primary": "#0F2557",
-        "accent": "#C2410C"
+        "accent": "#C2410C",
+        "surface2": "#E3E8F0",
+        "primarySoft": "#E3E6ED"
       },
-      "chart": ["#0F2557", "#C2410C", "#2563EB", "#0F766E", "#64748B", "#94A3B8"]
+      "chart": [
+        "#0F2557",
+        "#C2410C",
+        "#2563EB",
+        "#0F766E",
+        "#64748B",
+        "#94A3B8"
+      ]
     }
   },
   "dataVizPalettes": {
-    "okabe-ito": ["#0072B2", "#E69F00", "#009E73", "#56B4E9", "#D55E00", "#CC79A7", "#F0E442", "#334155"],
-    "paul-tol-muted": ["#332288", "#88CCEE", "#44AA99", "#117733", "#DDCC77", "#CC6677", "#882255", "#AA4499"],
-    "ibm-carbon": ["#6929C4", "#1192E8", "#005D5D", "#9F1853", "#FA4D56", "#570408", "#198038", "#002D9C"],
-    "modern-slate": ["#2563EB", "#0EA5E9", "#10B981", "#F59E0B", "#6366F1", "#64748B", "#EC4899", "#14B8A6"]
+    "okabe-ito": [
+      "#0072B2",
+      "#E69F00",
+      "#009E73",
+      "#56B4E9",
+      "#D55E00",
+      "#CC79A7",
+      "#F0E442",
+      "#334155"
+    ],
+    "paul-tol-muted": [
+      "#332288",
+      "#88CCEE",
+      "#44AA99",
+      "#117733",
+      "#DDCC77",
+      "#CC6677",
+      "#882255",
+      "#AA4499"
+    ],
+    "ibm-carbon": [
+      "#6929C4",
+      "#1192E8",
+      "#005D5D",
+      "#9F1853",
+      "#FA4D56",
+      "#570408",
+      "#198038",
+      "#002D9C"
+    ],
+    "modern-slate": [
+      "#2563EB",
+      "#0EA5E9",
+      "#10B981",
+      "#F59E0B",
+      "#6366F1",
+      "#64748B",
+      "#EC4899",
+      "#14B8A6"
+    ]
   }
 }

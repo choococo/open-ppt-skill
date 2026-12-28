@@ -1,0 +1,559 @@
+"""Composable, theme-agnostic PPTD v2 layout builder (pure Python stdlib).
+
+Generates standard `.pptd` + `pages/*.page` files using semantic `$token` colors
+so slides open cleanly in OpenPPT Studio, switch across all 23 palettes, pass
+`openppt validate --design`, and export deterministically to native `.pptx`.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+from typing import Any
+
+ASSETS_DIR = Path(__file__).resolve().parent / "engine" / "assets"
+PALETTES_PATH = ASSETS_DIR / "palettes.json"
+TEXTURES_DIR = ASSETS_DIR / "textures"
+
+DEFAULT_FONT: dict[str, str] = {"latin": "Arial", "ea": "Hiragino Sans GB"}
+
+
+def load_palette(theme_id: str) -> dict[str, Any]:
+    """Load a curated theme entry from palettes.json by ID."""
+    data = json.loads(PALETTES_PATH.read_text(encoding="utf-8"))
+    themes = data.get("themes", {})
+    if theme_id not in themes:
+        avail = ", ".join(sorted(themes))
+        raise ValueError(f"Unknown theme '{theme_id}'. Available: {avail}")
+    return themes[theme_id]
+
+
+def list_textures() -> list[str]:
+    """Return available built-in pure-$token SVG background texture names."""
+    if not TEXTURES_DIR.is_dir():
+        return []
+    return sorted(p.stem for p in TEXTURES_DIR.glob("*.svg"))
+
+
+class SlideBuilder:
+    """Programmatic builder for a single `.page` file (960x540 baseline)."""
+
+    def __init__(
+        self,
+        filename: str,
+        *,
+        page_type: str = "content",
+        bg: str = "$bg",
+        notes: str = "",
+        size: tuple[int, int] = (960, 540),
+        default_font: dict[str, str] | None = None,
+    ) -> None:
+        self.filename = filename
+        self.page_type = page_type
+        self.bg = bg
+        self.notes = notes
+        self.size = size
+        self.default_font = dict(default_font or DEFAULT_FONT)
+        self.elements: list[dict[str, Any]] = []
+        self._seq = 0
+        self._textures: set[str] = set()
+
+    def _uid(self, prefix: str) -> str:
+        self._seq += 1
+        return f"{prefix}_{self._seq}"
+
+    def _font(self, font: dict[str, str] | str | None = None) -> dict[str, str] | str:
+        return font if font is not None else dict(self.default_font)
+
+    def add_texture(self, name: str) -> SlideBuilder:
+        """Insert a built-in pure-$token SVG texture as a full-bleed backdrop."""
+        tex_path = TEXTURES_DIR / f"{name}.svg"
+        if not tex_path.is_file():
+            raise ValueError(f"Unknown texture '{name}'. Available: {', '.join(list_textures())}")
+        self._textures.add(name)
+        self.elements.insert(
+            0,
+            {
+                "elementId": self._uid("bg_tex"),
+                "elementType": "image",
+                "isBackdrop": True,
+                "src": f"media/textures/{name}.svg",
+                "bounds": [0, 0, self.size[0], self.size[1]],
+                "fit": {"mode": "fill"},
+            },
+        )
+        return self
+
+    def add_text(
+        self,
+        bounds: list[float],
+        text: str,
+        *,
+        font_size: float = 12,
+        color: str = "$text",
+        bold: bool = False,
+        align: list[str] | None = None,
+        line_height: float = 1.35,
+        role: str | None = None,
+        font: dict[str, str] | str | None = None,
+        element_id: str | None = None,
+    ) -> dict[str, Any]:
+        el: dict[str, Any] = {
+            "elementId": element_id or self._uid("txt"),
+            "elementType": "text",
+            "bounds": list(bounds),
+            "content": {
+                "text": text,
+                "fontSize": font_size,
+                "color": color,
+                "bold": bold,
+                "align": align or ["left", "top"],
+                "lineHeight": line_height,
+                "fontFamily": self._font(font),
+            },
+        }
+        if role:
+            el["role"] = role
+        self.elements.append(el)
+        return el
+
+    def add_shape(
+        self,
+        bounds: list[float],
+        *,
+        shape_name: str = "roundRect",
+        fill: str | None = "$surface",
+        border_color: str | None = "$border",
+        border_width: float = 1.0,
+        adjustments: list[int] | None = None,
+        opacity: float | None = None,
+        element_id: str | None = None,
+    ) -> dict[str, Any]:
+        el: dict[str, Any] = {
+            "elementId": element_id or self._uid("shp"),
+            "elementType": "shape",
+            "shapeName": shape_name,
+            "bounds": list(bounds),
+        }
+        if shape_name == "roundRect":
+            el["adjustments"] = adjustments if adjustments is not None else [5000]
+        if fill is not None:
+            el["fill"] = {"type": "solid", "color": fill}
+        if border_color is not None and border_width > 0:
+            el["border"] = {"style": "solid", "color": border_color, "width": border_width}
+        if opacity is not None:
+            el["opacity"] = opacity
+        self.elements.append(el)
+        return el
+
+    def add_line(
+        self,
+        bounds: list[float],
+        *,
+        color: str = "$border",
+        width: float = 1.0,
+        end_arrow: str | None = None,
+        element_id: str | None = None,
+    ) -> dict[str, Any]:
+        el: dict[str, Any] = {
+            "elementId": element_id or self._uid("ln"),
+            "elementType": "line",
+            "bounds": list(bounds),
+            "stroke": {"color": color, "width": width},
+        }
+        if end_arrow:
+            el["endArrow"] = end_arrow
+        self.elements.append(el)
+        return el
+
+    def add_image(
+        self,
+        bounds: list[float],
+        src: str,
+        *,
+        fit: str = "contain",
+        border_color: str | None = "$border",
+        border_width: float = 0.75,
+        is_backdrop: bool = False,
+        element_id: str | None = None,
+    ) -> dict[str, Any]:
+        el: dict[str, Any] = {
+            "elementId": element_id or self._uid("img"),
+            "elementType": "image",
+            "src": src,
+            "bounds": list(bounds),
+            "fit": {"mode": fit},
+        }
+        if border_color and border_width > 0:
+            el["border"] = {"style": "solid", "color": border_color, "width": border_width}
+        if is_backdrop:
+            el["isBackdrop"] = True
+        self.elements.append(el)
+        return el
+
+    def add_badge(
+        self,
+        bounds: list[float],
+        text: str,
+        *,
+        filled: bool = False,
+        font_size: float = 9.5,
+    ) -> SlideBuilder:
+        self.add_shape(
+            bounds,
+            shape_name="roundRect",
+            adjustments=[50000],
+            fill="$primary" if filled else "$surface",
+            border_color="$primary",
+            border_width=1.0,
+        )
+        self.add_text(
+            bounds,
+            text,
+            font_size=font_size,
+            color="$bg" if filled else "$primary",
+            bold=True,
+            align=["center", "middle"],
+            line_height=1.1,
+            role="note",
+        )
+        return self
+
+    def add_chrome(
+        self,
+        *,
+        kicker: str = "",
+        title: str = "",
+        subtitle: str = "",
+        badge: str = "",
+        footer_left: str = "",
+        page_num: str = "",
+        show_rule: bool = True,
+        show_title_bar: bool = False,
+    ) -> SlideBuilder:
+        """Stamp the standardized Page Chrome (header, badge, rule, footer)."""
+        w = self.size[0]
+        title_x = 48
+        if show_title_bar and title:
+            self.add_shape([48, 46, 4, 24], shape_name="rect", fill="$primary", border_color=None)
+            title_x = 60
+        if kicker:
+            self.add_text([48, 22, 620, 18], kicker, font_size=10, color="$primary", bold=True, role="note")
+        if title:
+            title_w = (w - title_x - 168) if badge else (w - title_x - 48)
+            self.add_text([title_x, 42, title_w, 34], title, font_size=21, color="$text", bold=True, line_height=1.2, role="title")
+        if badge:
+            self.add_badge([w - 156, 46, 108, 24], badge, filled=False, font_size=10)
+        if subtitle:
+            self.add_text([48, 76, w - 96, 20], subtitle, font_size=11.5, color="$muted", role="viewpoint")
+        if show_rule:
+            rule_y = 98 if subtitle else 86
+            self.add_line([48, rule_y, w - 96, 0], color="$border", width=1.0)
+        if footer_left:
+            self.add_text([48, 505, 620, 18], footer_left, font_size=9.5, color="$muted", role="note")
+        if page_num:
+            self.add_text([w - 148, 505, 100, 18], page_num, font_size=9.5, color="$muted", align=["right", "top"], role="note")
+        return self
+
+    def add_photo_slot(
+        self,
+        bounds: list[float],
+        *,
+        title: str = "图位占位",
+        subtitle: str = "",
+        src: str | None = None,
+        fit: str = "contain",
+        surface: str = "$surface",
+    ) -> SlideBuilder:
+        if src:
+            self.add_image(bounds, src, fit=fit, border_color="$border", border_width=0.75)
+            return self
+        x, y, w, h = bounds
+        self.add_shape(bounds, shape_name="roundRect", adjustments=[5000], fill=surface, border_color="$border", border_width=1.0)
+        self.add_text([x + 12, y + h / 2 - 16, w - 24, 20], title, font_size=11.5, color="$text", bold=True, align=["center", "middle"])
+        if subtitle:
+            self.add_text([x + 12, y + h / 2 + 6, w - 24, 16], subtitle, font_size=10, color="$muted", align=["center", "middle"])
+        return self
+
+    def add_takeaway_bar(self, text: str, *, label: str = "核心结论", y: float = 452) -> SlideBuilder:
+        self.add_shape([48, y, 864, 38], shape_name="roundRect", adjustments=[4000], fill="$surface", border_color="$border", border_width=1.0)
+        self.add_text([64, y, 84, 38], label, font_size=11.5, color="$primary", bold=True, align=["left", "middle"], role="label")
+        self.add_line([146, y + 10, 0, 18], color="$border", width=1.0)
+        self.add_text([162, y, 734, 38], text, font_size=11.5, color="$text", align=["left", "middle"], role="viewpoint")
+        return self
+
+    def add_kpi_band(self, metrics: list[tuple[str, str]], *, y: float = 366, h: float = 72) -> SlideBuilder:
+        if not metrics:
+            return self
+        n = len(metrics)
+        col_w = 864 / n
+        self.add_shape([48, y, 864, h], shape_name="roundRect", adjustments=[5000], fill="$surface", border_color="$border", border_width=1.0)
+        for i, (val, lbl) in enumerate(metrics):
+            x = 48 + i * col_w
+            if i > 0:
+                self.add_line([x, y + 14, 0, h - 28], color="$border", width=1.0)
+            self.add_text([x + 10, y + 10, col_w - 20, 32], val, font_size=22, color="$primary" if i == 0 else "$text", bold=True, align=["center", "middle"])
+            self.add_text([x + 10, y + 44, col_w - 20, 20], lbl, font_size=10.5, color="$muted", align=["center", "middle"], role="note")
+        return self
+
+    def add_portfolio_4col(self, items: list[dict[str, Any]], *, top: float = 114, h: float = 316) -> SlideBuilder:
+        """L15: 4-column image-top portfolio cards with structured key-value footer."""
+        count = min(4, len(items))
+        gap = 16
+        col_w = (864 - gap * (count - 1)) / max(1, count)
+        img_h = 114
+        for i, item in enumerate(items[:count]):
+            x = 48 + i * (col_w + gap)
+            self.add_shape([x, top, col_w, h], shape_name="roundRect", adjustments=[5000], fill="$surface", border_color="$border", border_width=1.0)
+            if item.get("src"):
+                self.add_image([x + 1, top + 1, col_w - 2, img_h], item["src"], fit=item.get("fit", "cover"), border_color="$border", border_width=0.75)
+            else:
+                self.add_shape([x + 1, top + 1, col_w - 2, img_h], shape_name="rect", fill="$surface2", border_color="$border", border_width=0.75)
+                self.add_text([x + 10, top + 44, col_w - 20, 24], item.get("placeholder", f"16:9 图位 0{i + 1}"), font_size=10.5, color="$muted", align=["center", "middle"])
+            if item.get("kicker"):
+                self.add_text([x + 14, top + img_h + 14, col_w - 28, 16], item["kicker"], font_size=9.5, color="$primary", bold=True, role="note")
+            self.add_text([x + 14, top + img_h + 34, col_w - 28, 24], item.get("title", ""), font_size=14, color="$text", bold=True, role="label")
+            self.add_text([x + 14, top + img_h + 62, col_w - 28, 56], item.get("desc", ""), font_size=11.5, color="$muted", line_height=1.45, role="body")
+            if item.get("kv"):
+                self.add_line([x + 14, top + h - 62, col_w - 28, 0], color="$border", width=1.0)
+                self.add_text([x + 14, top + h - 52, col_w - 28, 44], item["kv"], font_size=10.5, color="$muted", line_height=1.5, role="note")
+        return self
+
+    def add_list_plus_collage(
+        self,
+        rows: list[dict[str, Any]],
+        *,
+        hero: dict[str, Any] | None = None,
+        details: list[dict[str, Any]] | None = None,
+        top: float = 116,
+        h: float = 312,
+    ) -> SlideBuilder:
+        """L16: Left numbered capability list with status pills + right 1-big-2-small collage."""
+        left_w = 384
+        gap = 14
+        n = max(1, len(rows))
+        row_h = (h - gap * (n - 1)) / n
+        for i, row in enumerate(rows):
+            ry = top + i * (row_h + gap)
+            self.add_shape([48, ry, left_w, row_h], shape_name="roundRect", adjustments=[5000], fill="$surface", border_color="$border", border_width=1.0)
+            self.add_text([62, ry + 14, 34, 22], row.get("num", f"0{i + 1}"), font_size=13, color="$primary", bold=True)
+            self.add_text([94, ry + 12, 236, 24], row.get("title", ""), font_size=13.5, color="$text", bold=True, role="label")
+            if row.get("status"):
+                active = bool(row.get("active", True))
+                self.add_shape([356, ry + 14, 62, 20], shape_name="roundRect", adjustments=[50000], fill="$primary" if active else "$surface2", border_color=None if active else "$border", border_width=0 if active else 0.75)
+                self.add_text([356, ry + 14, 62, 20], row["status"], font_size=9.5, color="$bg" if active else "$text", bold=True, align=["center", "middle"])
+            self.add_text([94, ry + 44, 322, max(24, row_h - 52)], row.get("desc", ""), font_size=11.5, color="$muted", line_height=1.4, role="body")
+
+        right_x = 452
+        right_w = 460
+        hero_h = round(h * 0.60)
+        sub_y = top + hero_h + 12
+        sub_h = h - hero_h - 12
+        sub_w = (right_w - 16) / 2
+        hero_cfg = hero or {}
+        self.add_photo_slot([right_x, top, right_w, hero_h], title=hero_cfg.get("title", "主实证图位"), subtitle=hero_cfg.get("subtitle", ""), src=hero_cfg.get("src"), fit=hero_cfg.get("fit", "contain"))
+        dets = details or [{}, {}]
+        for di in range(2):
+            dcfg = dets[di] if di < len(dets) else {}
+            dx = right_x + di * (sub_w + 16)
+            self.add_photo_slot([dx, sub_y, sub_w, sub_h], title=dcfg.get("title", f"细节图 0{di + 1}"), subtitle=dcfg.get("subtitle", ""), src=dcfg.get("src"), fit=dcfg.get("fit", "contain"), surface="$surface2")
+        return self
+
+    def add_showcase_1plus4(
+        self,
+        main_item: dict[str, Any],
+        thumbs: list[dict[str, Any]],
+        *,
+        top: float = 112,
+        h: float = 318,
+    ) -> SlideBuilder:
+        """L17: Large primary showcase on top + 4 equal thumbnail frames below."""
+        main_h = round(h * 0.66)
+        thumb_y = top + main_h + 14
+        thumb_h = h - main_h - 14
+        self.add_photo_slot([48, top, 864, main_h], title=main_item.get("title", "主画面展示区"), subtitle=main_item.get("subtitle", ""), src=main_item.get("src"), fit=main_item.get("fit", "contain"))
+        count = min(4, max(1, len(thumbs)))
+        gap = 12
+        tw = (864 - gap * (count - 1)) / count
+        for i, th in enumerate(thumbs[:count]):
+            tx = 48 + i * (tw + gap)
+            self.add_photo_slot([tx, thumb_y, tw, thumb_h], title=th.get("title", f"视图 0{i + 1}"), subtitle=th.get("subtitle", ""), src=th.get("src"), fit=th.get("fit", "contain"), surface="$surface2")
+        return self
+
+    def add_flow_5step(self, steps: list[dict[str, str]], *, top: float = 118, h: float = 84) -> SlideBuilder:
+        """L18 top band: 5 linked horizontal flow steps."""
+        count = min(5, max(1, len(steps)))
+        gap = 21
+        step_w = (864 - gap * (count - 1)) / count
+        for i, st in enumerate(steps[:count]):
+            x = 48 + i * (step_w + gap)
+            highlight = i in (0, count - 1)
+            self.add_shape([x, top, step_w, h], shape_name="roundRect", adjustments=[6000], fill="$primarySoft" if highlight else "$surface", border_color="$primary" if highlight else "$border", border_width=1.0)
+            self.add_text([x + 12, top + 10, 36, 16], st.get("num", f"0{i + 1}"), font_size=10.5, color="$primary", bold=True)
+            self.add_text([x + 12, top + 30, step_w - 24, 22], st.get("title", ""), font_size=13.5, color="$text", bold=True, role="label")
+            self.add_text([x + 12, top + 55, step_w - 24, 20], st.get("desc", ""), font_size=10.5, color="$muted", role="note")
+            if i < count - 1:
+                self.add_line([x + step_w + 3, top + h / 2, gap - 6, 0], color="$primary", width=1.5, end_arrow="triangle")
+        return self
+
+    def add_layered_arch(
+        self,
+        layers: list[tuple[str, list[str]]],
+        *,
+        highlight_row: int = 1,
+        side_title: str = "安全与运维",
+        side_items: list[str] | None = None,
+        bottom_bars: tuple[str, str] | None = None,
+        top: float = 112,
+    ) -> SlideBuilder:
+        """L19: 5-layer horizontal architecture + full-height right cross-cutting column."""
+        layer_h = 50
+        layer_gap = 8
+        spine_w = 108
+        for ri, (lbl, chips) in enumerate(layers[:5]):
+            y = top + ri * (layer_h + layer_gap)
+            is_hi = ri == highlight_row
+            self.add_shape([48, y, spine_w, layer_h], shape_name="roundRect", adjustments=[5000], fill="$primary" if is_hi else "$surface", border_color="$primary" if is_hi else "$border", border_width=1.0)
+            self.add_text([54, y, spine_w - 12, layer_h], lbl, font_size=11.5, color="$bg" if is_hi else "$text", bold=True, align=["center", "middle"])
+            n_chips = max(1, len(chips))
+            chip_gap = 8
+            chip_w = (602 - chip_gap * (n_chips - 1)) / n_chips
+            for ci, ctxt in enumerate(chips):
+                cx = 166 + ci * (chip_w + chip_gap)
+                self.add_shape([cx, y, chip_w, layer_h], shape_name="roundRect", adjustments=[4000], fill="$surface2" if is_hi else "$surface", border_color="$border", border_width=0.75)
+                self.add_text([cx + 6, y, chip_w - 12, layer_h], ctxt, font_size=11.5, color="$text", align=["center", "middle"])
+
+        side_h = len(layers[:5]) * layer_h + max(0, len(layers[:5]) - 1) * layer_gap
+        self.add_shape([784, top, 128, side_h], shape_name="roundRect", adjustments=[5000], fill="$primarySoft", border_color="$primary", border_width=1.2)
+        self.add_text([792, top + 12, 112, 22], side_title, font_size=12, color="$primary", bold=True, align=["center", "middle"])
+        s_items = side_items or ["权限审计", "加密传输", "监控告警", "容灾备份", "合规管理"]
+        for gi, gtxt in enumerate(s_items[:5]):
+            gy = top + 46 + gi * 45
+            self.add_shape([796, gy, 104, 34], shape_name="roundRect", adjustments=[4000], fill="$surface", border_color="$border", border_width=0.75)
+            self.add_text([798, gy, 100, 34], gtxt, font_size=11, color="$text", align=["center", "middle"])
+
+        if bottom_bars:
+            by = top + side_h + 14
+            for bi, btxt in enumerate(bottom_bars[:2]):
+                bx = 48 + bi * 440
+                self.add_shape([bx, by, 424, 34], shape_name="roundRect", adjustments=[4000], fill="$surface", border_color="$border", border_width=0.75)
+                self.add_text([bx + 14, by, 396, 34], btxt, font_size=11, color="$muted", align=["left", "middle"], role="note")
+        return self
+
+    def add_stacked_roadmap(
+        self,
+        summary: str,
+        segments: list[tuple[float, str]],
+        steps: list[dict[str, str]],
+        *,
+        top: float = 114,
+    ) -> SlideBuilder:
+        """L21: Horizontal stacked progress bar + rising stepped stage columns."""
+        self.add_text([48, top, 864, 20], summary, font_size=11.5, color="$text", bold=True)
+        bar_y = top + 26
+        total_ratio = sum(max(0.0, r) for r, _ in segments) or 1.0
+        cur_x = 48.0
+        for ratio, col in segments:
+            seg_w = 864.0 * (max(0.0, ratio) / total_ratio)
+            self.add_shape([round(cur_x), bar_y, max(4, round(seg_w)), 20], shape_name="rect", fill=col, border_color=None)
+            cur_x += seg_w
+
+        count = min(5, max(1, len(steps)))
+        gap = 16
+        step_w = (864 - gap * (count - 1)) / count
+        bottom_y = 432
+        for i, st in enumerate(steps[:count]):
+            x = 48 + i * (step_w + gap)
+            col_h = 120 + i * 26
+            y = bottom_y - col_h
+            is_last = i == count - 1
+            self.add_shape([x, y, step_w, col_h], shape_name="roundRect", adjustments=[5000], fill="$primarySoft" if is_last else "$surface", border_color="$primary" if is_last else "$border", border_width=1.4 if is_last else 1.0)
+            self.add_text([x + 12, y + 12, step_w - 24, 18], st.get("phase", f"阶段 0{i + 1}"), font_size=10, color="$primary", bold=True)
+            self.add_text([x + 12, y + 34, step_w - 24, 24], st.get("title", ""), font_size=13.5, color="$text", bold=True, role="label")
+            self.add_text([x + 12, y + 64, step_w - 24, col_h - 74], st.get("desc", ""), font_size=11.5, color="$muted", line_height=1.5, role="body")
+        return self
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "pageType": self.page_type,
+            "background": {"type": "solid", "color": self.bg},
+            "elements": self.elements,
+        }
+        if self.notes:
+            out["notes"] = self.notes
+        return out
+
+
+class DeckBuilder:
+    """High-level builder that outputs a standard PPTD v2 project folder."""
+
+    def __init__(
+        self,
+        title: str,
+        *,
+        theme: str = "mckinsey-navy",
+        size: tuple[int, int] = (960, 540),
+        default_font: dict[str, str] | None = None,
+    ) -> None:
+        self.title = title
+        self.theme_id = theme
+        self.palette = load_palette(theme)
+        self.size = size
+        self.default_font = dict(default_font or DEFAULT_FONT)
+        self.slides: list[SlideBuilder] = []
+
+    def add_slide(
+        self,
+        filename: str,
+        *,
+        page_type: str = "content",
+        bg: str = "$bg",
+        notes: str = "",
+        texture: str | None = None,
+    ) -> SlideBuilder:
+        if not filename.startswith("pages/"):
+            filename = f"pages/{filename}"
+        if not filename.endswith(".page"):
+            filename = f"{filename}.page"
+        sb = SlideBuilder(
+            filename,
+            page_type=page_type,
+            bg=bg,
+            notes=notes,
+            size=self.size,
+            default_font=self.default_font,
+        )
+        if texture:
+            sb.add_texture(texture)
+        self.slides.append(sb)
+        return sb
+
+    def save(self, out_dir: str | Path, manifest_name: str = "deck.pptd") -> Path:
+        root = Path(out_dir)
+        (root / "pages").mkdir(parents=True, exist_ok=True)
+        used_textures: set[str] = set()
+        page_paths: list[str] = []
+        for sb in self.slides:
+            used_textures.update(sb._textures)
+            page_paths.append(sb.filename)
+            target = root / sb.filename
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(json.dumps(sb.to_dict(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+        if used_textures:
+            tex_dest = root / "media" / "textures"
+            tex_dest.mkdir(parents=True, exist_ok=True)
+            for name in sorted(used_textures):
+                shutil.copy2(TEXTURES_DIR / f"{name}.svg", tex_dest / f"{name}.svg")
+
+        manifest = {
+            "version": "v2",
+            "title": self.title,
+            "size": list(self.size),
+            "theme": {"colors": dict(self.palette["colors"])},
+            "pages": page_paths,
+        }
+        manifest_path = root / manifest_name
+        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return manifest_path
