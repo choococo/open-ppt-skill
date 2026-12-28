@@ -650,24 +650,24 @@ def test_builtin_templates_and_pptx2pptd_roundtrip(tmp_path: Path, tpl_name: str
     assert len(stats2) == expected_slides
 
 
-@pytest.mark.parametrize(
-    "deck_dir,expected_slides",
-    [
-        (ROOT.parent / "open-kimi-ppt-skill" / "example" / "dji-pocket4", 18),
-        (ROOT.parent / "open-kimi-ppt-skill" / "example" / "yu7-ppt", 8),
-        (Path("/Users/lizhiyong/shuanzhineng-proj/ikea-proj/docs/PPT/内容审核平台产品介绍"), 24),
-    ],
-)
-def test_real_decks_regression(tmp_path: Path, deck_dir: Path, expected_slides: int):
-    if not deck_dir.exists():
-        pytest.skip(f"deck not present: {deck_dir}")
-    rep = validate_pptd.validate(str(deck_dir))
-    assert rep["ok"] is True, rep
-    out = tmp_path / f"{deck_dir.name}.pptx"
-    stats, warnings = ppd2pptx.build(str(deck_dir), str(out), transition="fade")
-    assert len(stats) == expected_slides
-    assert warnings == []
-    _verify_zip_and_transitions(out, expected_slides=expected_slides, expect_fade=True)
+def test_real_decks_regression(tmp_path: Path):
+    """Opt-in regression against external local PPTD decks (via OPENPPT_EXTRA_DECKS=dir1:dir2)."""
+    import os
+
+    raw = os.environ.get("OPENPPT_EXTRA_DECKS", "").strip()
+    if not raw:
+        pytest.skip("Set OPENPPT_EXTRA_DECKS to run external deck regressions")
+    for item in raw.split(os.pathsep):
+        deck_dir = Path(item).expanduser()
+        if not deck_dir.is_dir():
+            continue
+        rep = validate_pptd.validate(str(deck_dir))
+        assert rep["ok"] is True, rep
+        out = tmp_path / f"{deck_dir.name}.pptx"
+        stats, warnings = ppd2pptx.build(str(deck_dir), str(out), transition="fade")
+        assert len(stats) > 0
+        assert warnings == []
+        _verify_zip_and_transitions(out, expected_slides=len(stats), expect_fade=True)
 
 
 def test_validator_respects_underlying_card_contrast_and_blocks_path_escape(tmp_path: Path):

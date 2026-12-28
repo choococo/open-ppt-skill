@@ -88,6 +88,19 @@ def test_studio_static_health_palettes_icons_and_examples(studio_env):
 
     code, search = _http_json(f"{base}/api/icons/search?q=cloud&limit=5")
     assert code == 200 and len(search["results"]) > 0
+    assert search["total"] >= len(search["results"])
+
+    # Bilingual Chinese synonym search + style filter + pagination
+    code, zh_search = _http_json(f"{base}/api/icons/search?q=%E4%BA%91&limit=10")
+    assert code == 200 and zh_search["total"] > 0
+    assert any("cloud" in item["name"] for item in zh_search["results"])
+
+    code, page1 = _http_json(f"{base}/api/icons/search?q=&style=far&limit=10&offset=0")
+    code2, page2 = _http_json(f"{base}/api/icons/search?q=&style=far&limit=10&offset=10")
+    assert code == 200 and code2 == 200
+    assert page1["hasMore"] is True
+    assert all(item["name"].startswith("far:") for item in page1["results"])
+    assert page1["results"][0]["name"] != page2["results"][0]["name"]
 
 
 def test_workspace_save_snapshot_restore_ai_notes_upload_and_export(studio_env):

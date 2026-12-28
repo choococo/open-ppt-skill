@@ -354,17 +354,24 @@
                   type="text"
                   class="icon-search-input"
                   id="icon-search-input"
-                  placeholder="搜索图标，如 bolt / shield / cloud / chart..."
+                  placeholder="搜索图标，如 云 / 图表 / 安全 / bolt..."
                 />
+                <div class="icon-style-tabs" id="icon-style-tabs" role="tablist" aria-label="图标风格">
+                  <button class="icon-style-btn is-active" data-icon-style="" type="button">全部</button>
+                  <button class="icon-style-btn" data-icon-style="fas" type="button">实心</button>
+                  <button class="icon-style-btn" data-icon-style="far" type="button">线框</button>
+                  <button class="icon-style-btn" data-icon-style="fab" type="button">品牌</button>
+                </div>
                 <div class="icon-cat-chips" id="icon-cat-chips" role="tablist" aria-label="图标分类">
                   <button class="icon-cat-chip is-active" data-icon-q="" type="button">常用</button>
-                  <button class="icon-cat-chip" data-icon-q="chart" type="button">图表</button>
-                  <button class="icon-cat-chip" data-icon-q="arrow" type="button">箭头</button>
-                  <button class="icon-cat-chip" data-icon-q="cloud" type="button">云与网</button>
-                  <button class="icon-cat-chip" data-icon-q="user" type="button">人物</button>
-                  <button class="icon-cat-chip" data-icon-q="fab:" type="button">品牌</button>
+                  <button class="icon-cat-chip" data-icon-q="图表" type="button">图表</button>
+                  <button class="icon-cat-chip" data-icon-q="箭头" type="button">箭头</button>
+                  <button class="icon-cat-chip" data-icon-q="云" type="button">云与网</button>
+                  <button class="icon-cat-chip" data-icon-q="安全" type="button">安全</button>
+                  <button class="icon-cat-chip" data-icon-q="用户" type="button">人物</button>
                 </div>
                 <div class="icon-picker-grid in-drawer" id="icon-picker-grid"></div>
+                <button class="icon-load-more-btn" id="icon-load-more" type="button" hidden>加载更多图标</button>
               </div>
 
               <div class="drawer-card">

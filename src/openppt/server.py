@@ -216,8 +216,12 @@ class OpenPPTRequestHandler(BaseHTTPRequestHandler):
                 if self.command == "GET" and pathname == "/api/icons/search":
                     q_str = (query.get("q") or [""])[0]
                     limit_raw = (query.get("limit") or ["24"])[0]
+                    offset_raw = (query.get("offset") or ["0"])[0]
+                    style_str = (query.get("style") or [""])[0]
                     limit = int(limit_raw) if limit_raw.isdigit() else 24
-                    self._send_json(200, {"ok": True, "results": ws.search_icons(q_str, limit)})
+                    offset = int(offset_raw) if offset_raw.isdigit() else 0
+                    page = ws.search_icons_page(q_str, limit, offset, style_str)
+                    self._send_json(200, {"ok": True, **page})
                     return
                 if self.command == "GET" and pathname in ("/api/events", "/api/workspace/events"):
                     self._handle_sse()

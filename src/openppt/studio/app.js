@@ -1736,67 +1736,109 @@ for (const catBtn of document.querySelectorAll(".theme-cat-btn")) {
 
 renderThemeSwatches();
 
-// Right Drawer Assets Tab: Vector Icon Picker (up to 60 results + category chips)
+// Right Drawer Assets Tab: Vector Icon Picker (bilingual search + style filter + pagination)
+const ICON_PAGE_SIZE = 60;
 let iconSearchTimer = null;
-async function loadIconPicker(query = "") {
+let iconQueryState = { q: "", style: "", offset: 0, total: 0, loaded: 0, seq: 0 };
+
+function createIconPickButton(item) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "icon-pick-btn";
+  btn.title = item.name;
+  const [vw, vh] = item.viewBox;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", `0 0 ${vw} ${vh}`);
+  svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", item.path);
+  path.setAttribute("fill", "currentColor");
+  svg.appendChild(path);
+  btn.appendChild(svg);
+  btn.addEventListener("click", () => {
+    insertElement({
+      elementId: `icon_${Date.now().toString(36)}`,
+      elementType: "icon",
+      iconName: item.name,
+      bounds: [120, 120, 40, 40],
+      fill: { type: "solid", color: "$primary" },
+    });
+    toast(`已插入矢量图标：${item.name}`, "success");
+  });
+  return btn;
+}
+
+async function loadIconPicker(query = iconQueryState.q, { append = false, style = iconQueryState.style } = {}) {
   if (!dom.iconPickerGrid) return;
+  const q = String(query ?? "");
+  const st = String(style ?? "");
+  const nextOffset = append ? iconQueryState.loaded : 0;
+  const reqSeq = ++iconQueryState.seq;
+  iconQueryState.q = q;
+  iconQueryState.style = st;
+  const loadMoreBtn = document.getElementById("icon-load-more");
+  if (loadMoreBtn && append) loadMoreBtn.disabled = true;
+
   try {
-    const res = await fetch(`/api/icons/search?q=${encodeURIComponent(query)}&limit=60`);
-    if (!res.ok) return;
+    const params = new URLSearchParams({
+      q,
+      limit: String(ICON_PAGE_SIZE),
+      offset: String(nextOffset),
+    });
+    if (st) params.set("style", st);
+    const res = await fetch(`/api/icons/search?${params.toString()}`);
+    if (!res.ok || reqSeq !== iconQueryState.seq) return;
     const data = await res.json();
     const list = data.results || [];
+    const total = Number.isFinite(data.total) ? data.total : list.length;
+
+    if (!append) dom.iconPickerGrid.innerHTML = "";
+    const prevLoaded = append ? iconQueryState.loaded : 0;
+    iconQueryState.loaded = prevLoaded + list.length;
+    iconQueryState.total = total;
+    iconQueryState.offset = iconQueryState.loaded;
+
     const metaEl = document.getElementById("icon-count-meta");
-    if (metaEl) metaEl.textContent = query ? `匹配 ${list.length} 枚` : `精选 ${list.length} / 2,163`;
-    dom.iconPickerGrid.innerHTML = "";
-    if (!list.length) {
+    if (metaEl) {
+      metaEl.textContent = q || st ? `已显示 ${iconQueryState.loaded} / ${total}` : `${iconQueryState.loaded} / ${total}`;
+    }
+
+    if (!append && !list.length) {
       const msg = document.createElement("div");
       msg.className = "muted-note";
       msg.style.gridColumn = "1 / -1";
       msg.style.textAlign = "center";
       msg.style.margin = "8px 0";
-      msg.textContent = "未找到匹配图标";
+      msg.textContent = "未找到匹配图标，可尝试中英文关键词";
       dom.iconPickerGrid.appendChild(msg);
+      if (loadMoreBtn) loadMoreBtn.hidden = true;
       return;
     }
+
     const regMap = {};
     for (const item of list) regMap[item.name] = item;
     registerIcons(regMap);
 
-    for (const item of list) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "icon-pick-btn";
-      btn.title = item.name;
-      const [vw, vh] = item.viewBox;
-      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      svg.setAttribute("viewBox", `0 0 ${vw} ${vh}`);
-      svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
-      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      path.setAttribute("d", item.path);
-      path.setAttribute("fill", "currentColor");
-      svg.appendChild(path);
-      btn.appendChild(svg);
-      btn.addEventListener("click", () => {
-        insertElement({
-          elementId: `icon_${Date.now().toString(36)}`,
-          elementType: "icon",
-          iconName: item.name,
-          bounds: [120, 120, 40, 40],
-          fill: { type: "solid", color: "$primary" },
-        });
-        toast(`已插入矢量图标：${item.name}`, "success");
-      });
-      dom.iconPickerGrid.appendChild(btn);
+    const frag = document.createDocumentFragment();
+    for (const item of list) frag.appendChild(createIconPickButton(item));
+    dom.iconPickerGrid.appendChild(frag);
+
+    if (loadMoreBtn) {
+      const remaining = Math.max(0, total - iconQueryState.loaded);
+      loadMoreBtn.hidden = !data.hasMore || remaining <= 0;
+      loadMoreBtn.textContent = `加载更多（剩余 ${remaining} 枚）`;
     }
   } catch {
     // ignore offline
+  } finally {
+    if (loadMoreBtn) loadMoreBtn.disabled = false;
   }
 }
 
 dom.iconSearchInput?.addEventListener("input", () => {
   document.querySelectorAll(".icon-cat-chip").forEach((c) => c.classList.remove("is-active"));
   if (iconSearchTimer) clearTimeout(iconSearchTimer);
-  iconSearchTimer = setTimeout(() => loadIconPicker(dom.iconSearchInput.value), 120);
+  iconSearchTimer = setTimeout(() => loadIconPicker(dom.iconSearchInput.value, { append: false }), 120);
 });
 
 for (const chip of document.querySelectorAll(".icon-cat-chip")) {
@@ -1804,9 +1846,20 @@ for (const chip of document.querySelectorAll(".icon-cat-chip")) {
     document.querySelectorAll(".icon-cat-chip").forEach((c) => c.classList.toggle("is-active", c === chip));
     const q = chip.dataset.iconQ || "";
     if (dom.iconSearchInput) dom.iconSearchInput.value = q;
-    loadIconPicker(q);
+    loadIconPicker(q, { append: false });
   });
 }
+
+for (const btn of document.querySelectorAll(".icon-style-btn")) {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".icon-style-btn").forEach((b) => b.classList.toggle("is-active", b === btn));
+    loadIconPicker(dom.iconSearchInput?.value || "", { append: false, style: btn.dataset.iconStyle || "" });
+  });
+}
+
+document.getElementById("icon-load-more")?.addEventListener("click", () => {
+  loadIconPicker(iconQueryState.q, { append: true, style: iconQueryState.style });
+});
 
 for (const btn of document.querySelectorAll("[data-chart]")) {
   btn.addEventListener("click", () => {

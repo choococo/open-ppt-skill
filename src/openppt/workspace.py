@@ -44,6 +44,90 @@ FEATURED_ICONS = [
 ]
 
 
+ICON_ZH_SYNONYMS: dict[str, tuple[str, ...]] = {
+    "云": ("cloud",),
+    "云端": ("cloud",),
+    "图表": ("chart", "gauge"),
+    "柱状": ("chart-column", "chart-bar"),
+    "折线": ("chart-line",),
+    "饼图": ("chart-pie",),
+    "数据": ("database", "chart", "table"),
+    "数据库": ("database", "server"),
+    "服务器": ("server", "microchip"),
+    "芯片": ("microchip", "cpu"),
+    "安全": ("shield", "lock"),
+    "盾牌": ("shield",),
+    "锁": ("lock", "key"),
+    "钥匙": ("key",),
+    "用户": ("user", "users"),
+    "团队": ("users", "people"),
+    "人物": ("user", "person"),
+    "火箭": ("rocket",),
+    "增长": ("arrow-trend-up", "chart-line"),
+    "下降": ("arrow-trend-down",),
+    "闪电": ("bolt", "zap"),
+    "性能": ("gauge", "bolt"),
+    "灯泡": ("lightbulb",),
+    "创意": ("lightbulb", "sparkles", "wand"),
+    "魔法": ("wand", "sparkles"),
+    "星星": ("star", "sparkles"),
+    "ai": ("microchip", "robot", "sparkles", "brain"),
+    "智能": ("brain", "robot", "sparkles", "microchip"),
+    "机器人": ("robot",),
+    "大脑": ("brain",),
+    "箭头": ("arrow",),
+    "流程": ("diagram", "sitemap", "route"),
+    "架构": ("layer-group", "sitemap", "diagram"),
+    "层级": ("layer-group",),
+    "网络": ("network", "globe", "wifi"),
+    "地球": ("globe", "earth"),
+    "全球": ("globe",),
+    "目标": ("bullseye", "crosshairs"),
+    "勾": ("check",),
+    "完成": ("circle-check", "check"),
+    "警告": ("triangle-exclamation", "exclamation"),
+    "错误": ("circle-xmark", "xmark"),
+    "时间": ("clock", "hourglass"),
+    "日历": ("calendar",),
+    "日程": ("calendar",),
+    "设置": ("gear", "sliders"),
+    "齿轮": ("gear",),
+    "代码": ("code", "terminal"),
+    "终端": ("terminal",),
+    "文件": ("file", "folder"),
+    "文档": ("file-lines", "book"),
+    "书": ("book",),
+    "搜索": ("magnifying-glass", "search"),
+    "消息": ("comment", "message"),
+    "邮件": ("envelope",),
+    "电话": ("phone",),
+    "手机": ("mobile",),
+    "电脑": ("laptop", "desktop"),
+    "图片": ("image",),
+    "相机": ("camera",),
+    "视频": ("video", "film"),
+    "钱": ("dollar", "coins", "wallet"),
+    "金额": ("coins", "dollar", "sack"),
+    "成本": ("coins", "wallet"),
+    "奖杯": ("trophy", "award"),
+    "勋章": ("award", "medal"),
+    "心": ("heart",),
+    "火": ("fire",),
+    "环保": ("leaf", "seedling"),
+    "能源": ("bolt", "solar", "leaf"),
+    "定位": ("location", "map"),
+    "链接": ("link",),
+    "下载": ("download",),
+    "上传": ("upload",),
+    "刷新": ("rotate", "arrows-rotate"),
+    "编辑": ("pen", "pencil"),
+    "删除": ("trash",),
+    "标签": ("tag", "tags"),
+    "眼睛": ("eye",),
+    "首页": ("house", "home"),
+}
+
+
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
@@ -739,26 +823,79 @@ class WorkspaceManager:
                 out[key] = self.resolve_icon(key)
         return out
 
-    def search_icons(self, query: str = "", limit: int = 24) -> list[dict[str, Any]]:
-        icons, _ = pptd_icon._load_icon_db()
-        max_items = max(1, min(60, int(limit or 24)))
+    def _expand_icon_terms(self, query: str) -> list[str]:
         q = str(query or "").strip().lower()
-        results: list[dict[str, Any]] = []
         if not q:
+            return []
+        terms: list[str] = [q]
+        if q in ICON_ZH_SYNONYMS:
+            terms.extend(ICON_ZH_SYNONYMS[q])
+        else:
+            for zh, en_list in ICON_ZH_SYNONYMS.items():
+                if len(zh) >= 2 and zh in q:
+                    terms.extend(en_list)
+        seen: set[str] = set()
+        out: list[str] = []
+        for t in terms:
+            if t and t not in seen:
+                seen.add(t)
+                out.append(t)
+        return out
+
+    def search_icons_page(
+        self,
+        query: str = "",
+        limit: int = 24,
+        offset: int = 0,
+        style: str = "",
+    ) -> dict[str, Any]:
+        icons, _ = pptd_icon._load_icon_db()
+        max_items = max(1, min(120, int(limit or 24)))
+        start = max(0, int(offset or 0))
+        norm_style = str(style or "").strip().lower()
+        if norm_style not in ("fas", "far", "fab"):
+            norm_style = ""
+
+        terms = self._expand_icon_terms(query)
+        matched_keys: list[str] = []
+
+        def _matches(key: str) -> bool:
+            if norm_style and not key.startswith(f"{norm_style}:"):
+                return False
+            if not terms:
+                return True
+            return any(t in key for t in terms)
+
+        if not terms:
+            featured_set: set[str] = set()
             for name in FEATURED_ICONS:
-                entry = icons.get(name)
-                if isinstance(entry, list) and len(entry) >= 3:
-                    results.append({"name": name, "viewBox": [int(entry[0]), int(entry[1])], "path": str(entry[2])})
-                if len(results) >= max_items:
-                    break
-            if results:
-                return results
-        for key, entry in icons.items():
-            if (not q or q in key) and isinstance(entry, list) and len(entry) >= 3:
+                if name in icons and _matches(name):
+                    matched_keys.append(name)
+                    featured_set.add(name)
+            for key in sorted(icons.keys()):
+                if key not in featured_set and _matches(key):
+                    matched_keys.append(key)
+        else:
+            for key in sorted(icons.keys()):
+                if _matches(key):
+                    matched_keys.append(key)
+
+        total = len(matched_keys)
+        page_keys = matched_keys[start : start + max_items]
+        results = []
+        for key in page_keys:
+            entry = icons.get(key)
+            if isinstance(entry, list) and len(entry) >= 3:
                 results.append({"name": key, "viewBox": [int(entry[0]), int(entry[1])], "path": str(entry[2])})
-                if len(results) >= max_items:
-                    break
-        return results
+        return {
+            "results": results,
+            "total": total,
+            "offset": start,
+            "hasMore": (start + len(results)) < total,
+        }
+
+    def search_icons(self, query: str = "", limit: int = 24) -> list[dict[str, Any]]:
+        return self.search_icons_page(query=query, limit=limit, offset=0)["results"]
 
     def list_palettes(self) -> list[dict[str, Any]]:
         palettes_path = get_assets_dir() / "palettes.json"
