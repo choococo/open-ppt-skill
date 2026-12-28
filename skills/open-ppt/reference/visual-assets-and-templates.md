@@ -36,15 +36,15 @@ The single biggest visual differentiator between an average AI slide deck and a 
 
 ### Rule of Visual Rhythm
 - **No more than 2 consecutive text-only slides.**
-- Every **8–12 slide deck** should include:
+- Choose visuals according to the audience task and the available material. For mixed layouts and image groups, use [visual composition](visual-composition.md). Common options include:
   - **1 Hero Visual** on the Cover (`01.page`) — either a custom 16:9 editorial/3D/photographic image with a dark/light readability scrim OR a crisp asymmetric architectural Bento/vector focal panel.
-  - **1–2 Section / Feature Visuals** — real product screenshots (when presenting software/hardware), generated 16:9 atmospheric imagery (when host agent provides an image generator such as `image-generator` / Nano Banana), or full-width visual callouts.
+  - **Section / Feature Visuals** — real product screenshots, relevant photographs, generated atmospheric imagery or full-width visual callouts.
   - **Data Charts & Layered Diagrams** on quantitative/architecture pages (using PPTD v2 native `chart` types: `bar`, `line`, `pie`/`doughnut`, `area`, `radar`, `waterfall`, `funnel`, `sankey`) rather than dumping numbers into bullet lists.
   - **Offline Vector Icons** (`elementType: icon`) on feature cards, process steps, and capability grids.
 
 ### Image Composition Rules
 1. **Save all images locally in `media/`** and reference them as `media/<filename>` so both OpenPPT Studio and `ppd2pptx.py --offline` stay 100% self-contained.
-2. **Never stretch images.** Always use `fit: { mode: "cover" }` for photographic panels/backgrounds and `fit: { mode: "contain" }` for logos or UI screenshots with subtle `border: { color: "$border", width: 1 }`.
+2. **Never stretch images.** Use `fit: { mode: "contain" }` when the full frame matters. Use `fit: { mode: "cover" }` when the edges can be trimmed. For detail views, set `crop` first and check the visible region after fitting.
 3. **Mandatory Readability Scrim over Full-Bleed Photos:** Whenever placing text on top of a photo background, place a translucent gradient shape immediately behind the text (e.g., left-to-right `linear` gradient from `#0B0F19D8` at `pos: 0` to `#0B0F1933` at `pos: 1`) so contrast stays **≥ 4.5:1** across the entire text region.
 4. **Never bake text or page numbers into background images.** Keep backgrounds pure imagery or pure `$bg` vector geometry so text stays 100% editable in PowerPoint and theme-switchable in OpenPPT Studio.
 
@@ -73,6 +73,6 @@ Use `elementType: icon` with `iconName` and `fill: { type: "solid", color: "$pri
 ## 5. Mandatory Visual Self-Correction Loop
 
 Before declaring any presentation finished:
-1. Run `export_pptx.py <deck.pptd> --validate-only` → fix **all errors** and inspect contrast/bounds warnings.
-2. When LibreOffice is installed, run `export_images.py <deck.pptd> --output <project>/.qa-images --force` and inspect `overview.jpg` visually.
-3. Ask on every page: *Does this page have a clear visual focal point? Is whitespace ≥ 30%? Is any text cramped or wrapping awkwardly?* Fix weak pages in `.page` files, then export the final `.pptx`.
+1. Run `openppt validate <project> --design` → fix **all errors** and inspect contrast/bounds warnings.
+2. When LibreOffice is installed, run `openppt images <project> --output <project>/.qa-images --force` and inspect `overview.jpg` visually.
+3. Ask on every page: *Can readers find the focal point? Are related visuals and captions grouped clearly? Is any text cramped or wrapping awkwardly?* Fix weak pages in `.page` files, then export the final `.pptx`.

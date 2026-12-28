@@ -10,14 +10,17 @@ import json
 import os
 import re
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 import yaml
+from PIL import Image
 
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 import pptd_icon  # noqa: E402
+from pptd_image import image_placement  # noqa: E402
 
 VALID_ELEMENT_TYPES = {"text", "shape", "line", "image", "icon", "table", "chart"}
 VALID_CHART_TYPES = {
@@ -66,13 +69,16 @@ def _hex6(val, colors):
     return None
 
 
-def _rel_luminance(hex6):
+def _rgb_luminance(r, g, b):
     def _lin(c):
         v = c / 255.0
         return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
 
-    r, g, b = int(hex6[0:2], 16), int(hex6[2:4], 16), int(hex6[4:6], 16)
     return 0.2126 * _lin(r) + 0.7152 * _lin(g) + 0.0722 * _lin(b)
+
+
+def _rel_luminance(hex6):
+    return _rgb_luminance(*bytes.fromhex(hex6))
 
 
 def contrast_ratio(fg_hex6, bg_hex6):
@@ -267,6 +273,134 @@ def _is_backdrop_image(el, canvas_w, canvas_h):
     return False
 
 
+def _read_photo(base_dir, src):
+    if not src or re.match(r"^(https?://|data:)", src, re.I) or src.lower().endswith(".svg"):
+        return None
+    try:
+        path = (base_dir / src).resolve()
+        if not path.is_relative_to(base_dir) or not path.is_file():
+            return None
+        with Image.open(path) as image:
+            return image.convert("RGBA")
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return None
+
+
+def _photo_patch(image, layer, bounds, text_box, sample_size):
+    """Map the visible part of the text box back to the local, cropped image."""
+    try:
+        fit = (layer.get("fit") or {}).get("mode", "cover")
+        if "bounds" not in layer and fit == "contain":
+            # Page background fills use a:stretch, unlike picture elements.
+            fit = "fill"
+        frame, crop = image_placement(image.size, bounds, fit, layer.get("crop"))
+        x, y, w, h = frame
+        tx, ty, tw, th = text_box
+        x0, y0 = max(x, tx), max(y, ty)
+        x1, y1 = min(x + w, tx + tw), min(y + h, ty + th)
+        if x0 >= x1 or y0 >= y1:
+            return None
+        left, top, right, bottom = crop
+        iw, ih = image.size
+        sw, sh = iw * (1 - left - right), ih * (1 - top - bottom)
+        source = (
+            iw * left + (x0 - x) / w * sw,
+            ih * top + (y0 - y) / h * sh,
+            iw * left + (x1 - x) / w * sw,
+            ih * top + (y1 - y) / h * sh,
+        )
+        if source[0] < 0 or source[1] < 0 or source[2] > iw or source[3] > ih:
+            return None
+        cols, rows = sample_size
+        a, b = round((x0 - tx) / tw * cols), round((y0 - ty) / th * rows)
+        c, d = round((x1 - tx) / tw * cols), round((y1 - ty) / th * rows)
+        if a >= c or b >= d:
+            return None
+        patch = image.resize((c - a, d - b), Image.Resampling.BOX, box=source)
+        opacity = float(layer.get("opacity", 1))
+        if opacity < 1:
+            patch.putalpha(patch.getchannel("A").point(lambda v: round(v * max(0, opacity))))
+        return patch, (a, b)
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
+def _text_background(read_photo, page_color, layers, bounds):
+    """Return the flat backdrop or sampled luminance values for a photo overlay."""
+    x, y, w, h = bounds
+    if w <= 0 or h <= 0:
+        return page_color, None
+    flat = page_color
+    size = (96, 32)
+    samples = None
+    for (lx, ly, lw, lh), layer, color in layers:
+        if lx >= x + w or ly >= y + h or lx + lw <= x or ly + lh <= y:
+            continue
+        centered = lx <= x + w / 2 <= lx + lw and ly <= y + h / 2 <= ly + lh
+        if color:
+            if centered:
+                flat = color
+            if samples is not None:
+                if lx <= x and ly <= y and lx + lw >= x + w and ly + lh >= y + h:
+                    samples = None
+                else:
+                    box = (
+                        round(max(0, lx - x) / w * size[0]),
+                        round(max(0, ly - y) / h * size[1]),
+                        round(min(w, lx + lw - x) / w * size[0]),
+                        round(min(h, ly + lh - y) / h * size[1]),
+                    )
+                    samples.paste("#" + color, box)
+            continue
+        image = read_photo(str(layer.get("src") or ""))
+        if image is None:
+            if centered and layer.get("isBackdrop"):
+                flat, samples = None, None
+            continue
+        result = _photo_patch(image, layer, (lx, ly, lw, lh), bounds, size)
+        if result:
+            patch, offset = result
+            if samples is None:
+                samples = Image.new("RGB", size, "#" + (flat or "FFFFFF"))
+            samples.paste(patch, offset, patch)
+    if samples is None:
+        return flat, None
+    return flat, [_rgb_luminance(*rgb) for rgb in samples.getdata()]
+
+
+def _check_text_contrast(read_photo, page_color, layers, bounds, content, colors, loc, issues):
+    raw = str(content.get("text") or "")
+    checks = [(content.get("color"), ".color")]
+    checks.extend(
+        (match.group(1), ".text")
+        for match in re.finditer(r"color\s*:\s*(#[0-9A-Fa-f]{3,8}|\$[A-Za-z_][A-Za-z0-9_-]*)", raw)
+    )
+    if not any(value for value, _ in checks):
+        return
+    flat, samples = _text_background(read_photo, page_color, layers, bounds)
+    for value, field in checks:
+        fg = _hex6(value, colors)
+        if not fg:
+            continue
+        if samples:
+            lum = _rel_luminance(fg)
+            ratios = sorted((max(lum, bg) + 0.05) / (min(lum, bg) + 0.05) for bg in samples)
+            # Ignore isolated noisy pixels, but flag a low-contrast patch covering 10% of the frame.
+            ratio = ratios[len(ratios) // 10]
+            size = content.get("fontSize")
+            large = isinstance(size, (float, int)) and size >= (14 if content.get("bold") else 18)
+            limit = 3.0 if large else 4.5
+            message = f"文字 #{fg} 与图片局部对比度偏低 ({ratio:.2f}:1)，建议检查裁切或增加局部遮罩"
+        elif flat:
+            ratio = contrast_ratio(fg, flat)
+            limit = 2.2
+            message = f"文字 #{fg} 与背景 #{flat} 对比度偏低 ({ratio:.2f}:1)，可能难以辨认"
+        else:
+            continue
+        if ratio < limit:
+            issues.append({"level": "warning", "location": loc + field, "code": "LowTextContrast", "message": message})
+
+
 def _compute_design_audit(page_records, canvas_w, canvas_h):
     """Deterministic Lv.1 Design Linter: whitespace, balance, edge-alignment jitter, and card-grid ratio."""
     canvas_area = max(1.0, canvas_w * canvas_h)
@@ -456,6 +590,8 @@ def validate(src_path):
         )
 
     base_real = base_dir.resolve()
+    # Reuse the last decoded image across labels, scoped to this validation run.
+    read_photo = lru_cache(maxsize=1)(lambda src: _read_photo(base_real, src))
     checked = 0
     page_records = []
     for rel in pages:
@@ -508,8 +644,9 @@ def validate(src_path):
             page_bg_hex6 = "FFFFFF"
 
         seen_ids = set()
-        solid_shapes = []
-        backdrop_regions = []
+        layers = []
+        if isinstance(bg, dict) and bg.get("type") == "image":
+            layers.append(((0, 0, W, H), bg, None))
         page_boxes = []
         for idx, el in enumerate(page.get("elements") or []):
             eid = el.get("elementId") or f"#{idx}"
@@ -539,7 +676,8 @@ def validate(src_path):
                 continue
 
             b = el.get("bounds")
-            if not (isinstance(b, list) and len(b) == 4 and all(isinstance(v, (int, float)) for v in b)):
+            valid_bounds = isinstance(b, list) and len(b) == 4 and all(isinstance(v, (int, float)) for v in b)
+            if not valid_bounds:
                 issues.append(
                     {
                         "level": "error",
@@ -583,71 +721,8 @@ def validate(src_path):
                         }
                     )
                 _check_color(c.get("color"), colors, loc + ".color", issues)
-                if page_bg_hex6 and c.get("color") and not el.get("fill"):
-                    fg6 = _hex6(c.get("color"), colors)
-                    if fg6:
-                        eff_bg = page_bg_hex6
-                        in_solid = False
-                        in_backdrop = False
-                        if isinstance(b, list) and len(b) == 4 and all(isinstance(v, (int, float)) for v in b):
-                            cx = float(b[0]) + float(b[2]) / 2.0
-                            cy = float(b[1]) + float(b[3]) / 2.0
-                            for sx, sy, sw, sh, shex in reversed(solid_shapes):
-                                if sx <= cx <= sx + sw and sy <= cy <= sy + sh:
-                                    eff_bg = shex
-                                    in_solid = True
-                                    break
-                            if not in_solid:
-                                in_backdrop = any(
-                                    bx <= cx <= bx + bw and by <= cy <= by + bh
-                                    for bx, by, bw, bh in backdrop_regions
-                                )
-                        ratio = contrast_ratio(fg6, eff_bg)
-                        if ratio < 2.2 and not in_backdrop:
-                            issues.append(
-                                {
-                                    "level": "warning",
-                                    "location": loc + ".color",
-                                    "code": "LowTextContrast",
-                                    "message": f"文字 #{fg6} 与背景 #{eff_bg} 对比度偏低 ({ratio:.2f}:1)，如无卡片底衬可能难以辨认",
-                                }
-                            )
-                # Also inspect inline HTML style="color:..." tokens/hexes against effective background
-                raw_txt = str(c.get("text") or "")
-                if page_bg_hex6 and "color:" in raw_txt.lower() and not el.get("fill"):
-                    eff_bg = page_bg_hex6
-                    in_solid = False
-                    in_backdrop = False
-                    if isinstance(b, list) and len(b) == 4 and all(isinstance(v, (int, float)) for v in b):
-                        cx = float(b[0]) + float(b[2]) / 2.0
-                        cy = float(b[1]) + float(b[3]) / 2.0
-                        for sx, sy, sw, sh, shex in reversed(solid_shapes):
-                            if sx <= cx <= sx + sw and sy <= cy <= sy + sh:
-                                eff_bg = shex
-                                in_solid = True
-                                break
-                        if not in_solid:
-                            in_backdrop = any(
-                                bx <= cx <= bx + bw and by <= cy <= by + bh
-                                for bx, by, bw, bh in backdrop_regions
-                            )
-                    if not in_backdrop:
-                        for m_col in re.finditer(
-                            r"color\s*:\s*(#[0-9A-Fa-f]{3,8}|\$[A-Za-z_][A-Za-z0-9_-]*)", raw_txt
-                        ):
-                            inline_val = m_col.group(1)
-                            inline_fg6 = _hex6(inline_val, colors)
-                            if inline_fg6:
-                                inline_ratio = contrast_ratio(inline_fg6, eff_bg)
-                                if inline_ratio < 2.2:
-                                    issues.append(
-                                        {
-                                            "level": "warning",
-                                            "location": loc + ".text",
-                                            "code": "LowTextContrast",
-                                            "message": f"富文本内联色 {inline_val} (#{inline_fg6}) 与背景 #{eff_bg} 对比度偏低 ({inline_ratio:.2f}:1)",
-                                        }
-                                    )
+                if valid_bounds and not el.get("fill"):
+                    _check_text_contrast(read_photo, page_bg_hex6, layers, b, c, colors, loc, issues)
             elif et == "image":
                 src = str(el.get("src") or "")
                 if not src:
@@ -704,13 +779,11 @@ def validate(src_path):
                     if (
                         et == "shape"
                         and float(fill.get("opacity", 1.0)) >= 0.65
-                        and isinstance(b, list)
-                        and len(b) == 4
-                        and all(isinstance(v, (int, float)) for v in b)
+                        and valid_bounds
                     ):
                         shex = _hex6(fill.get("color"), colors)
                         if shex:
-                            solid_shapes.append((float(b[0]), float(b[1]), float(b[2]), float(b[3]), shex))
+                            layers.append((b, el, shex))
                         if el.get("border") or (shex and page_bg_hex6 and shex != page_bg_hex6):
                             is_card_box = True
                 elif fill.get("type") == "gradient":
@@ -718,10 +791,11 @@ def validate(src_path):
                         _check_color(st.get("color"), colors, f"{loc}.fill.stops[{si}]", issues)
                     if et == "shape":
                         is_card_box = True
-            if isinstance(b, list) and len(b) == 4 and all(isinstance(v, (int, float)) for v in b):
-                if _is_backdrop_image(el, W, H):
-                    backdrop_regions.append((float(b[0]), float(b[1]), float(b[2]), float(b[3])))
-                else:
+            if valid_bounds:
+                backdrop = _is_backdrop_image(el, W, H)
+                if et == "image":
+                    layers.append((b, {**el, "isBackdrop": backdrop}, None))
+                if not backdrop:
                     page_boxes.append((float(b[0]), float(b[1]), float(b[2]), float(b[3]), et, is_card_box))
 
         page_records.append(

@@ -59,7 +59,7 @@ elements:
     bounds: [660, 108, 232, 44]
     content:
       fontFamily: "微软雅黑"
-      text: '<p><span style="font-size:32px; font-weight:700; color:$accent;">14 天</span> <span style="font-size:12px; color:$positive;">▼ 35%</span></p>'
+      text: '<p><span style="font-size:32px; font-weight:700; color:$accent;">14</span><span style="font-size:18px; font-weight:700; color:$accent;"> 天</span> <span style="font-size:12px; color:$positive;">▼ 35%</span></p>'
   - elementId: kpi3-lbl
     elementType: text
     bounds: [660, 156, 232, 20]

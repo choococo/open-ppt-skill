@@ -49,6 +49,7 @@ if _SCRIPT_DIR not in sys.path:
 
 import pptd_chart  # noqa: E402
 import pptd_icon  # noqa: E402
+from pptd_image import compute_image_src_rect, image_placement  # noqa: E402
 
 PX = 12700  # EMU per px (=pt)
 
@@ -329,31 +330,6 @@ def set_gradient_fill_xml(parent, fill_cfg, theme, order, opacity=1.0):
         lin.set("scaled", "1")
         gf.append(lin)
     _insert_ordered(parent, gf, order)
-
-
-def compute_image_src_rect(img_w, img_h, box_w, box_h, fit_mode="cover", crop=None):
-    """计算 OOXML a:srcRect 的 (l, t, r, b) 比例（0..1，可为负值）。"""
-    crop = crop or {}
-    cl = float(crop.get("left", 0) or 0)
-    cr = float(crop.get("right", 0) or 0)
-    ct = float(crop.get("top", 0) or 0)
-    cb = float(crop.get("bottom", 0) or 0)
-
-    eff_w = img_w * max(1e-6, 1.0 - cl - cr)
-    eff_h = img_h * max(1e-6, 1.0 - ct - cb)
-    ar_img = float(eff_w) / float(eff_h)
-    ar_box = float(box_w) / float(max(1e-6, box_h))
-
-    if fit_mode == "cover":
-        if ar_img > ar_box:
-            extra = (1.0 - ar_box / ar_img) / 2.0 * (1.0 - cl - cr)
-            cl += extra
-            cr += extra
-        elif ar_img < ar_box:
-            extra = (1.0 - ar_img / ar_box) / 2.0 * (1.0 - ct - cb)
-            ct += extra
-            cb += extra
-    return cl, ct, cr, cb
 
 
 def make_blip_fill_xml(slide, img_path, box_w, box_h, fit_mode="cover", crop=None, opacity=1.0):
@@ -1943,7 +1919,6 @@ def add_line(slide, el, theme, ctx):
 def add_image(slide, el, theme, ctx):
     from PIL import Image
 
-    x, y, w, h = el["bounds"]
     opacity = float(el.get("opacity", 1.0))
     path = ctx.resolve_media(el.get("src"))
     if not path:
@@ -1951,53 +1926,18 @@ def add_image(slide, el, theme, ctx):
 
     with Image.open(path) as im:
         iw, ih = im.size
-    crop = el.get("crop") or {}
-    cl = float(crop.get("left", 0) or 0)
-    cr = float(crop.get("right", 0) or 0)
-    ct = float(crop.get("top", 0) or 0)
-    cb = float(crop.get("bottom", 0) or 0)
-
-    eff_w = iw * max(1e-6, 1.0 - cl - cr)
-    eff_h = ih * max(1e-6, 1.0 - ct - cb)
-    ar_img = float(eff_w) / float(eff_h)
-    ar_box = float(w) / float(max(1e-6, h))
-
     fit = (el.get("fit") or {}).get("mode", "cover")
-    if fit == "contain":
-        if ar_img > ar_box:
-            nw, nh = w, w / ar_img
-        else:
-            nh, nw = h, h * ar_img
-        pic = slide.shapes.add_picture(path, E(x + (w - nw) / 2.0), E(y + (h - nh) / 2.0), E(nw), E(nh))
-        if cl:
-            pic.crop_left = cl
-        if cr:
-            pic.crop_right = cr
-        if ct:
-            pic.crop_top = ct
-        if cb:
-            pic.crop_bottom = cb
-    elif fit == "fill":
-        pic = slide.shapes.add_picture(path, E(x), E(y), E(w), E(h))
-        if cl:
-            pic.crop_left = cl
-        if cr:
-            pic.crop_right = cr
-        if ct:
-            pic.crop_top = ct
-        if cb:
-            pic.crop_bottom = cb
-    else:  # cover
-        pic = slide.shapes.add_picture(path, E(x), E(y), E(w), E(h))
-        cl2, ct2, cr2, cb2 = compute_image_src_rect(iw, ih, w, h, fit_mode="cover", crop=crop)
-        if cl2:
-            pic.crop_left = cl2
-        if cr2:
-            pic.crop_right = cr2
-        if ct2:
-            pic.crop_top = ct2
-        if cb2:
-            pic.crop_bottom = cb2
+    frame, (cl, ct, cr, cb) = image_placement((iw, ih), el["bounds"], fit, el.get("crop"))
+    x, y, w, h = frame
+    pic = slide.shapes.add_picture(path, E(x), E(y), E(w), E(h))
+    if cl:
+        pic.crop_left = cl
+    if cr:
+        pic.crop_right = cr
+    if ct:
+        pic.crop_top = ct
+    if cb:
+        pic.crop_bottom = cb
 
     if el.get("elementId"):
         pic.name = str(el["elementId"])

@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from PIL import Image
+
 from openppt import cli
 from openppt.engine import validate_pptd
 
@@ -115,3 +117,33 @@ elements:
     assert "LowTextContrast" not in codes
     audit_codes = [s["code"] for s in report["designAudit"]["suggestions"]]
     assert "LowWhitespace" not in audit_codes
+
+
+def test_photo_contrast_uses_visible_region_and_layer_order(tmp_path: Path):
+    (tmp_path / "deck.pptd").write_text(
+        'size: [100, 100]\ntheme: {colors: {label: "#FFFFFF"}}\npages: [01.page]\n', encoding="utf-8"
+    )
+    photo = Image.new("RGB", (200, 100), "black")
+    photo.paste("white", (100, 0, 200, 100))
+    photo.save(tmp_path / "photo.png")
+    image = {"elementType": "image", "src": "photo.png", "bounds": [0, 0, 100, 100], "isBackdrop": True}
+    label = {"elementType": "text", "content": {"text": "Label", "color": "$label", "fontSize": 14}}
+    dark = dict(label, elementId="dark", bounds=[5, 40, 30, 20])
+    light = dict(label, elementId="light", bounds=[65, 40, 30, 20])
+    card = {"elementType": "shape", "bounds": [60, 30, 40, 40], "fill": {"type": "solid", "color": "#000"}}
+
+    def warnings(elements, background=None):
+        page = {"background": background, "elements": elements}
+        (tmp_path / "01.page").write_text(json.dumps(page), encoding="utf-8")
+        report = validate_pptd.validate(tmp_path)
+        assert report["ok"]
+        return [i["location"] for i in report["issues"] if i["code"] == "LowTextContrast"]
+
+    assert warnings([image, dark, light]) == ["01.page::light.color"]
+    assert warnings([image, dark, card, light]) == []
+    assert warnings([dark, light], {"type": "image", "src": "photo.png", "crop": {"left": 0.5}}) == [
+        "01.page::dark.color", "01.page::light.color"
+    ]
+    contain = dict(image, fit={"mode": "contain"})
+    assert warnings([contain, dict(dark, bounds=[5, 5, 30, 10])]) == ["01.page::dark.color"]
+    assert warnings([dict(image, fit={"mode": "fill"}, crop={"right": 0.5}), light]) == []

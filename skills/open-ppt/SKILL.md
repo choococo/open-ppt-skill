@@ -37,10 +37,11 @@ Only **Python 3.9+** (`python-pptx`, `PyYAML`, `Pillow`, `matplotlib`) is requir
 Read all user-supplied files plus:
 - `reference/slide-design-router.md` (**master decision table**: content-to-slide routing, native-vector-first & `≥11.5pt` readability floor, product/functional/system architecture distinction, hybrid "Textless 3D `$token` SVG Backdrop + Native Editable Text" pattern, table/chart selection, media sourcing, and copy contract);
 - `reference/pptd-quickref.md` (fast ≤150-line syntax cheatsheet; read full `reference/pptd.md` only when needed);
+- `reference/visual-composition.md` for pages that combine images with explanations, compare multiple visuals, or arrange evidence, diagrams and text in several regions. Use it before choosing coordinates. Apply `reference/design-principles.md` for reading density and type sizes.
 - Supporting references as needed: `reference/aesthetic-systems.md`, `reference/section-blueprints.md`, `reference/design-principles.md`, `reference/color-system.md`, `reference/visual-assets-and-templates.md`, `reference/slides_categories.md`.
 
 ### Step 2: Plan & scaffold from a verified template
-1. Pick **1 Aesthetic System** (`A1–A6`) and assign distinct layout IDs (`L1–L14`) per slide before writing `.page` files.
+1. Pick **1 Aesthetic System** (`A1–A6`). Before choosing each layout (`L1–L14`), write one sentence in the working storyboard: “First notice [specific evidence], then [decide or do what].” For mixed layouts, identify what each image shows, which conditions must stay visible, and where its explanation belongs. Allocate space around the hardest detail to read. For comparisons, keep the scale, caption baseline and key reference points aligned. Change the layout when the reading task changes.
 2. Scaffold from the closest of the 8 MIT starter templates:
    ```bash
    openppt init --template consulting-clean --output /abs/path/my-deck --title "Deck Title"
@@ -53,14 +54,17 @@ Read all user-supplied files plus:
 
 ### Step 3: Author high-craft slides (Anti-Slop Redlines)
 - **5-Layer Decomposition ("守 1 · 求 2 · 目标 3")**: structure content into `role: title | viewpoint | label | body | note`.
-- **No card walls or AI-slop stripes**: boxed-card slides `≤ 25%` of deck; zero card top (3–6px) or left vertical (4–6px) accent stripes; never use rows of boxed cards for product panoramas or system architectures (use 2.5D Isometric Stack / Hub-and-Spoke Bezier Flow / Open Typographic Blueprint).
+- **No card walls or AI-slop stripes**: keep boxed-card slides `≤ 25%` of the deck and use open layouts for product panoramas and system architectures. Ban gaudy card top (3–6px) or left vertical (4–6px) accent stripes and heavy drop shadows; restrained 1–2px structural rules (grid lines, editorial hairlines, cover anchor rules, table dividers) are encouraged to establish clear hierarchy.
 - **Theme tokens everywhere**: define semantic `theme.colors` (`bg`, `surface`, `border`, `text`, `muted`, `primary`, `accent`) and reference them as `$token` so all 23 Studio palettes recolor cleanly.
+- **Icons**: map recurring objects, actions and states to a consistent `iconName` and short label in the storyboard. Use one visual style by default (`fas` or `far`), with consistent size and spacing. Omit icons that add no information.
 
 ### Step 4: Validate & visual QA
 ```bash
 openppt validate /abs/path/my-deck --design
 ```
-Fix all `error` issues and review `LowTextContrast`, `LowWhitespace`, and `EdgeJitter` warnings.
+For new decks and full redesigns, select one ordinary slide where layout affects understanding. Follow the trial and review steps in `reference/visual-composition.md`. Compare two layouts with the same copy, images and type sizes. Record which helps the audience complete the task and why, then check an independent ordinary slide. Keep trials separate from the delivery pages. For local edits, review the affected page and its neighbors.
+
+Fix all `error` issues and review `LowTextContrast`, `LowWhitespace`, and `EdgeJitter` warnings. For photo overlays, inspect the actual crop and the brightest areas under the text. Move the text or add a local editable gradient if needed, then review the render.
 When LibreOffice (`soffice`) is available, render slide thumbnails for visual inspection:
 ```bash
 openppt images /abs/path/my-deck --output /abs/path/my-deck/.qa-images --force

@@ -83,7 +83,7 @@ elements: []
   src: "media/diagrams/architecture.svg"            # .svg supports live $token theme substitution in Studio & ppd2pptx!
   fit: { mode: contain }                            # cover (photos) | contain (UI screenshots / SVG panoramas)
 ```
-- **Website-grade architecture panoramas**: Author a clean `.svg` in `media/diagrams/` using `$bg`, `$surface`, `$border`, `$text`, `$muted`, `$primary`, `$accent` colors. OpenPPT Studio recolors it live across all 20 themes, and `ppd2pptx.py` auto-rasterizes it at crisp Retina resolution!
+- **Theme-aware diagrams**: Author an `.svg` in `media/diagrams/` using `$bg`, `$surface`, `$border`, `$text`, `$muted`, `$primary`, `$accent` colors. OpenPPT Studio recolors it live across 23 palettes. For PPTX export, install `rsvg-convert` to rasterize SVGs at 2× resolution.
 - **Transitions**: `export_pptx.py` supports `--transition fade` (default), `--transition morph` (smooth OOXML PowerPoint Morph with fade fallback), or `--transition none`.
 - **Lv.1 Design Linter**: `validate_pptd.py --design` computes whitespace ratio, area-weighted visual balance, 2–5px edge alignment jitter, boxed-card page ratio, and a 0–100 Lv.1 Design Score.
 
