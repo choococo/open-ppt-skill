@@ -497,9 +497,9 @@ class SlideBuilder:
                 border_width=1.4 if hi else 1.0,
             )
             if item.get("src"):
-                self.add_image([x + 1, top + 1, col_w - 2, img_h], item["src"], fit=item.get("fit", "cover"), border_color="$border", border_width=0.75)
+                self.add_image([x + 6, top + 6, col_w - 12, img_h - 6], item["src"], fit=item.get("fit", "contain"), border_color="$border", border_width=0.75)
             else:
-                self.add_shape([x + 1, top + 1, col_w - 2, img_h], shape_name="rect", fill="$surface2", border_color="$border", border_width=0.75)
+                self.add_shape([x + 6, top + 6, col_w - 12, img_h - 6], shape_name="rect", fill="$surface2", border_color="$border", border_width=0.75)
                 self.add_text([x + 10, top + 44, col_w - 20, 24], item.get("placeholder", f"16:9 图位 0{i + 1}"), font_size=10.5, color="$muted", align=["center", "middle"])
             if item.get("icon"):
                 self.add_icon([x + 14, top + img_h + 12, 16, 16], item["icon"], color="$primary")
@@ -621,31 +621,40 @@ class SlideBuilder:
         bottom_bars: tuple[str, str] | None = None,
         top: float = 112,
     ) -> SlideBuilder:
-        """L19: 5-layer horizontal architecture + full-height right cross-cutting column."""
-        layer_h = 50
-        layer_gap = 8
-        spine_w = 108
+        """L19: 5-layer directed horizontal architecture + full-height right cross-cutting column."""
+        layer_h = 48
+        layer_gap = 14
+        spine_w = 112
+        n_layers = len(layers[:5])
         for ri, (lbl, chips) in enumerate(layers[:5]):
             y = top + ri * (layer_h + layer_gap)
             is_hi = ri == highlight_row
-            self.add_shape([48, y, spine_w, layer_h], shape_name="roundRect", adjustments=[5000], fill="$primary" if is_hi else "$surface", border_color="$primary" if is_hi else "$border", border_width=1.0)
+            self.add_shape([48, y, spine_w, layer_h], shape_name="roundRect", adjustments=[5000], fill="$primary" if is_hi else "$surface", border_color="$primary" if is_hi else "$border", border_width=1.2 if is_hi else 1.0)
             self.add_text([54, y, spine_w - 12, layer_h], lbl, font_size=11.5, color="$bg" if is_hi else "$text", bold=True, align=["center", "middle"])
+            # Single clean horizontal band with hairline vertical dividers (avoids 30-box clutter)
+            band_x, band_w = 170, 598
+            self.add_shape([band_x, y, band_w, layer_h], shape_name="roundRect", adjustments=[4000], fill="$primarySoft" if is_hi else "$surface", border_color="$primary" if is_hi else "$border", border_width=1.0 if is_hi else 0.75)
             n_chips = max(1, len(chips))
-            chip_gap = 8
-            chip_w = (602 - chip_gap * (n_chips - 1)) / n_chips
+            cell_w = band_w / n_chips
             for ci, ctxt in enumerate(chips):
-                cx = 166 + ci * (chip_w + chip_gap)
-                self.add_shape([cx, y, chip_w, layer_h], shape_name="roundRect", adjustments=[4000], fill="$surface2" if is_hi else "$surface", border_color="$border", border_width=0.75)
-                self.add_text([cx + 6, y, chip_w - 12, layer_h], ctxt, font_size=11.5, color="$text", align=["center", "middle"])
+                cx = band_x + ci * cell_w
+                if ci > 0:
+                    self.add_line([cx, y + 11, 0, layer_h - 22], color="$border", width=0.75)
+                self.add_text([cx + 6, y, cell_w - 12, layer_h], ctxt, font_size=11.5, color="$primary" if is_hi else "$text", bold=is_hi, align=["center", "middle"])
+            if ri < n_layers - 1:
+                self.add_line([48 + spine_w / 2, y + layer_h + 1, 0, layer_gap - 3], color="$primary", width=1.4, end_arrow="triangle")
 
-        side_h = len(layers[:5]) * layer_h + max(0, len(layers[:5]) - 1) * layer_gap
+        side_h = n_layers * layer_h + max(0, n_layers - 1) * layer_gap
         self.add_shape([784, top, 128, side_h], shape_name="roundRect", adjustments=[5000], fill="$primarySoft", border_color="$primary", border_width=1.2)
         self.add_text([792, top + 12, 112, 22], side_title, font_size=12, color="$primary", bold=True, align=["center", "middle"])
         s_items = side_items or ["权限审计", "加密传输", "监控告警", "容灾备份", "合规管理"]
+        n_side = max(1, len(s_items[:5]))
+        side_step = (side_h - 52) / n_side
         for gi, gtxt in enumerate(s_items[:5]):
-            gy = top + 46 + gi * 45
-            self.add_shape([796, gy, 104, 34], shape_name="roundRect", adjustments=[4000], fill="$surface", border_color="$border", border_width=0.75)
-            self.add_text([798, gy, 100, 34], gtxt, font_size=11, color="$text", align=["center", "middle"])
+            gy = top + 44 + gi * side_step
+            if gi > 0:
+                self.add_line([800, gy - 4, 96, 0], color="$border", width=0.75)
+            self.add_text([794, gy, 108, side_step - 8], gtxt, font_size=11, color="$text", align=["center", "middle"])
 
         if bottom_bars:
             by = top + side_h + 14
@@ -680,7 +689,7 @@ class SlideBuilder:
         bottom_y = 432
         for i, st in enumerate(steps[:count]):
             x = 48 + i * (step_w + gap)
-            col_h = 138 + i * 24
+            col_h = 132 + i * 16
             y = bottom_y - col_h
             is_last = i == count - 1
             if inverted:
