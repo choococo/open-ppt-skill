@@ -532,7 +532,7 @@ class SlideBuilder:
             ry = top + i * (row_h + gap)
             self.add_shape([48, ry, left_w, row_h], shape_name="roundRect", adjustments=[5000], fill="$surface", border_color="$border", border_width=1.0)
             if row.get("icon"):
-                self.add_icon([62, ry + 14, 18, 18], row["icon"], color="$primary")
+                self.add_icon([62, ry + 15, 16, 16], row["icon"], color="$primary")
             else:
                 self.add_text([62, ry + 14, 34, 22], row.get("num", f"0{i + 1}"), font_size=13, color="$primary", bold=True)
             self.add_text([94, ry + 12, 236, 24], row.get("title", ""), font_size=13.5, color="$text", bold=True, role="label")
@@ -662,9 +662,10 @@ class SlideBuilder:
         steps: list[dict[str, str]],
         *,
         top: float = 114,
+        inverted: bool = False,
     ) -> SlideBuilder:
         """L21: Horizontal stacked progress bar + rising stepped stage columns."""
-        self.add_text([48, top, 864, 20], summary, font_size=11.5, color="$text", bold=True)
+        self.add_text([48, top, 864, 20], summary, font_size=11.5, color="$bg" if inverted else "$text", bold=True)
         bar_y = top + 26
         total_ratio = sum(max(0.0, r) for r, _ in segments) or 1.0
         cur_x = 48.0
@@ -679,20 +680,37 @@ class SlideBuilder:
         bottom_y = 432
         for i, st in enumerate(steps[:count]):
             x = 48 + i * (step_w + gap)
-            col_h = 120 + i * 26
+            col_h = 138 + i * 24
             y = bottom_y - col_h
             is_last = i == count - 1
+            if inverted:
+                fill_c = "$accent" if is_last else "$bg"
+                border_c = "$accent" if is_last else "$border"
+                phase_c = "$bg" if is_last else "$primary"
+                title_c = "$bg" if is_last else "$text"
+                desc_c = "$bg" if is_last else "$muted"
+            else:
+                fill_c = "$primary" if is_last else "$surface"
+                border_c = "$primary" if is_last else "$border"
+                phase_c = "$bg" if is_last else "$primary"
+                title_c = "$bg" if is_last else "$text"
+                desc_c = "$bg" if is_last else "$muted"
             self.add_shape(
                 [x, y, step_w, col_h],
                 shape_name="roundRect",
                 adjustments=[5000],
-                fill="$primary" if is_last else "$surface",
-                border_color="$primary" if is_last else "$border",
+                fill=fill_c,
+                border_color=border_c,
                 border_width=1.4 if is_last else 1.0,
             )
-            self.add_text([x + 12, y + 12, step_w - 24, 18], st.get("phase", f"阶段 0{i + 1}"), font_size=10, color="$bg" if is_last else "$primary", bold=True)
-            self.add_text([x + 12, y + 34, step_w - 24, 24], st.get("title", ""), font_size=13.5, color="$bg" if is_last else "$text", bold=True, role="label")
-            self.add_text([x + 12, y + 64, step_w - 24, col_h - 74], st.get("desc", ""), font_size=11.5, color="$bg" if is_last else "$muted", line_height=1.5, role="body")
+            self.add_text([x + 12, y + 12, step_w - 24, 18], st.get("phase", f"阶段 0{i + 1}"), font_size=10, color=phase_c, bold=True)
+            self.add_text([x + 12, y + 34, step_w - 24, 24], st.get("title", ""), font_size=13.5, color=title_c, bold=True, role="label")
+            tag = st.get("tag")
+            desc_h = col_h - (102 if tag else 74)
+            self.add_text([x + 12, y + 62, step_w - 24, max(36, desc_h)], st.get("desc", ""), font_size=11.5, color=desc_c, line_height=1.48, role="body")
+            if tag:
+                self.add_line([x + 12, y + col_h - 32, step_w - 24, 0], color="$bg" if is_last else "$border", width=0.75)
+                self.add_text([x + 12, y + col_h - 26, step_w - 24, 18], tag, font_size=9.5, color=phase_c, bold=True, role="note")
         return self
 
     def to_dict(self) -> dict[str, Any]:

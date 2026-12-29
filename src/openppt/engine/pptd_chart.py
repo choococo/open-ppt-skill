@@ -435,6 +435,24 @@ def _render_native_chart(slide, el, series, cols, rows, col_idx, theme, ctx, tok
             pt.format.line.width = Pt(1.5)
 
         _apply_data_labels(plot, s.get("dataLabels") or global_dl, theme, tokens, font_name, helpers, is_pie=True)
+        dl_cfg = s.get("dataLabels") or global_dl
+        if isinstance(dl_cfg, dict) and dl_cfg.get("show") and not dl_cfg.get("color"):
+            dl_size = Pt(float(dl_cfg.get("fontSize", 9.5)))
+            plot.data_labels.font.size = dl_size
+            plot.data_labels.font.bold = True
+            for idx, pt in enumerate(chart.series[0].points):
+                hx = slice_colors[idx % len(slice_colors)].lstrip("#")
+                r, g, b = int(hx[0:2], 16), int(hx[2:4], 16), int(hx[4:6], 16)
+                luma = 0.299 * r + 0.587 * g + 0.114 * b
+                pt_dl = pt.data_label
+                pt_dl.font.name = font_name
+                pt_dl.font.size = dl_size
+                pt_dl.font.bold = True
+                pt_dl.font.color.rgb = (
+                    RGBColor(0xFF, 0xFF, 0xFF)
+                    if luma < 145
+                    else RGBColor.from_string(tokens["text"].lstrip("#"))
+                )
         return gf
 
     # 2. SCATTER

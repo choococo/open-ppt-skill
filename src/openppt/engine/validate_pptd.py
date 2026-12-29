@@ -7,6 +7,7 @@ PPTD v2 静态校验器（供智能体生成后自检或 CI 校验）。
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -325,6 +326,21 @@ def _photo_patch(image, layer, bounds, text_box, sample_size):
         return None
 
 
+def _sample_gradient_stop(stops, t):
+    t = max(0.0, min(1.0, t))
+    if t <= stops[0][0]:
+        return stops[0][1], stops[0][2]
+    for idx in range(len(stops) - 1):
+        p0, c0, a0 = stops[idx]
+        p1, c1, a1 = stops[idx + 1]
+        if t <= p1:
+            span = max(1e-6, p1 - p0)
+            f = (t - p0) / span
+            rgb = tuple(round(c0[k] + (c1[k] - c0[k]) * f) for k in range(3))
+            return rgb, a0 + (a1 - a0) * f
+    return stops[-1][1], stops[-1][2]
+
+
 def _text_background(read_photo, page_color, layers, bounds):
     """Return the flat backdrop or sampled luminance values for a photo overlay."""
     x, y, w, h = bounds
@@ -337,6 +353,35 @@ def _text_background(read_photo, page_color, layers, bounds):
         if lx >= x + w or ly >= y + h or lx + lw <= x or ly + lh <= y:
             continue
         centered = lx <= x + w / 2 <= lx + lw and ly <= y + h / 2 <= ly + lh
+        if isinstance(color, tuple) and color[0] == "gradient":
+            _, angle, stops = color
+            if stops:
+                rad = math.radians(angle)
+                dx, dy = math.cos(rad), math.sin(rad)
+                if samples is None:
+                    samples = Image.new("RGB", size, "#" + (flat or "FFFFFF"))
+                px_access = samples.load()
+                for py in range(size[1]):
+                    cy = y + (py + 0.5) / size[1] * h
+                    if cy < ly or cy > ly + lh:
+                        continue
+                    v = (cy - ly) / max(1e-6, lh)
+                    for px in range(size[0]):
+                        cx = x + (px + 0.5) / size[0] * w
+                        if cx < lx or cx > lx + lw:
+                            continue
+                        u = (cx - lx) / max(1e-6, lw)
+                        t = 0.5 + (u - 0.5) * dx + (v - 0.5) * dy
+                        (sr, sg, sb), sa = _sample_gradient_stop(stops, t)
+                        if sa <= 0.0:
+                            continue
+                        br, bg_, bb = px_access[px, py]
+                        px_access[px, py] = (
+                            round(sr * sa + br * (1.0 - sa)),
+                            round(sg * sa + bg_ * (1.0 - sa)),
+                            round(sb * sa + bb * (1.0 - sa)),
+                        )
+            continue
         if color:
             if centered:
                 flat = color
@@ -836,9 +881,21 @@ def validate(src_path):
                         if el.get("border") or (shex and page_bg_hex6 and shex != page_bg_hex6):
                             is_card_box = True
                 elif fill.get("type") == "gradient":
-                    for si, st in enumerate(fill.get("stops") or []):
+                    raw_stops = fill.get("stops") or []
+                    resolved_stops = []
+                    n_stops = max(1, len(raw_stops) - 1)
+                    for si, st in enumerate(raw_stops):
                         _check_color(st.get("color"), colors, f"{loc}.fill.stops[{si}]", issues)
+                        shex = _hex6(st.get("color"), colors)
+                        if shex:
+                            pos = float(st.get("pos", st.get("position", si / n_stops)))
+                            op = float(st.get("opacity", 1.0))
+                            rgb = (int(shex[0:2], 16), int(shex[2:4], 16), int(shex[4:6], 16))
+                            resolved_stops.append((pos, rgb, max(0.0, min(1.0, op))))
                     if et == "shape":
+                        if resolved_stops and valid_bounds:
+                            resolved_stops.sort(key=lambda item: item[0])
+                            layers.append((b, el, ("gradient", float(fill.get("angle", 0)), resolved_stops)))
                         is_card_box = True
             if valid_bounds:
                 backdrop = _is_backdrop_image(el, W, H)
