@@ -673,23 +673,28 @@ class SlideBuilder:
         top: float = 114,
         inverted: bool = False,
     ) -> SlideBuilder:
-        """L21: Horizontal stacked progress bar + rising stepped stage columns."""
-        self.add_text([48, top, 864, 20], summary, font_size=11.5, color="$bg" if inverted else "$text", bold=True)
-        bar_y = top + 26
+        """L21: Horizontal stacked progress bar + balanced stepped stage columns."""
+        self.add_text([48, top, 864, 22], summary, font_size=12, color="$bg" if inverted else "$text", bold=True)
+        bar_y = top + 30
+        bar_h = 22
         total_ratio = sum(max(0.0, r) for r, _ in segments) or 1.0
         cur_x = 48.0
         for ratio, col in segments:
             seg_w = 864.0 * (max(0.0, ratio) / total_ratio)
-            self.add_shape([round(cur_x), bar_y, max(4, round(seg_w)), 20], shape_name="rect", fill=col, border_color=None)
+            self.add_shape([round(cur_x), bar_y, max(4, round(seg_w)), bar_h], shape_name="rect", fill=col, border_color=None)
             cur_x += seg_w
 
         count = min(5, max(1, len(steps)))
         gap = 16
         step_w = (864 - gap * (count - 1)) / count
-        bottom_y = 432
+        bottom_y = 428
+        # Gentle, balanced rise (max 40px delta across 5 stages) to avoid empty sky & hollow cards
+        max_h = bottom_y - (bar_y + bar_h + 24)
+        step_delta = 10
+        base_h = max(148, max_h - step_delta * (count - 1))
         for i, st in enumerate(steps[:count]):
             x = 48 + i * (step_w + gap)
-            col_h = 132 + i * 16
+            col_h = base_h + i * step_delta
             y = bottom_y - col_h
             is_last = i == count - 1
             if inverted:
@@ -712,14 +717,14 @@ class SlideBuilder:
                 border_color=border_c,
                 border_width=1.4 if is_last else 1.0,
             )
-            self.add_text([x + 12, y + 12, step_w - 24, 18], st.get("phase", f"阶段 0{i + 1}"), font_size=10, color=phase_c, bold=True)
-            self.add_text([x + 12, y + 34, step_w - 24, 24], st.get("title", ""), font_size=13.5, color=title_c, bold=True, role="label")
+            self.add_text([x + 14, y + 16, step_w - 28, 18], st.get("phase", f"阶段 0{i + 1}"), font_size=10, color=phase_c, bold=True)
+            self.add_text([x + 14, y + 40, step_w - 28, 26], st.get("title", ""), font_size=14, color=title_c, bold=True, role="label")
             tag = st.get("tag")
-            desc_h = col_h - (102 if tag else 74)
-            self.add_text([x + 12, y + 62, step_w - 24, max(36, desc_h)], st.get("desc", ""), font_size=11.5, color=desc_c, line_height=1.48, role="body")
+            desc_h = col_h - (116 if tag else 84)
+            self.add_text([x + 14, y + 72, step_w - 28, max(48, desc_h)], st.get("desc", ""), font_size=11.5, color=desc_c, line_height=1.55, role="body")
             if tag:
-                self.add_line([x + 12, y + col_h - 32, step_w - 24, 0], color="$bg" if is_last else "$border", width=0.75)
-                self.add_text([x + 12, y + col_h - 26, step_w - 24, 18], tag, font_size=9.5, color=phase_c, bold=True, role="note")
+                self.add_line([x + 14, y + col_h - 38, step_w - 28, 0], color="$bg" if is_last else "$border", width=0.75)
+                self.add_text([x + 14, y + col_h - 30, step_w - 28, 20], tag, font_size=10, color=phase_c, bold=True, role="note")
         return self
 
     def to_dict(self) -> dict[str, Any]:
