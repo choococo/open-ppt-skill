@@ -1,6 +1,6 @@
 ---
 name: open-ppt
-description: Create, edit, replicate, preview, validate, and export native editable PowerPoint (.pptx) presentations 100% locally with zero Node.js or external API dependencies. Use whenever the user asks to make a PPT, slide deck, pitch deck, keynote, architecture presentation, infographic, poster, or edit/convert a .pptx/.pptd file (做PPT、生成演示文稿、美化PPT). Default deliverables are BOTH a self-contained PPTD v2 project folder (.pptd + pages/ + media/) and a locally exported editable .pptx (fade or morph transitions).
+description: 100% 本地化、零 Node.js、零外部 API 依赖的原生可编辑 PowerPoint (.pptx) 生成、美化、复刻、预览与质检工作流。适用于制作 PPT、演示文稿、方案汇报、发布会、架构图、信息图、海报，或编辑/美化/转换 .pptx/.pptd 文件（Create, edit, replicate, preview, validate, and export native editable PowerPoint presentations locally）。默认同时交付自包含的 PPTD v2 工程目录（.pptd + pages/ + media/）与本地导出的可编辑 .pptx（支持淡入或平滑切换）。
 license: MIT
 compatibility: Python 3.9+ (python-pptx, PyYAML, Pillow, matplotlib). 100% offline capable, zero Node.js required; LibreOffice optional for slide image QA.
 metadata:
@@ -14,78 +14,77 @@ metadata:
     - local-first
 ---
 
-# OpenPPT — Pure-Python Local Presentation Skill
+# OpenPPT — 纯 Python 本地演示文稿 Skill
 
-`open-ppt` is a **100% local, zero-Node.js, zero-external-API** AI presentation workflow powered by the PPTD v2 YAML/JSON intermediate DSL, an embedded pure-Python visual Studio (`openppt serve`), a deterministic Lv.1 Design Linter (`openppt validate --design`), and a native OOXML PPTX engine (`openppt export`).
+`open-ppt` 是一套 **100% 本地运行、零 Node.js、零外部 API 依赖** 的 AI 演示文稿工程化工作流，由 PPTD v2（YAML/JSON 中间件）、内置纯 Python 可视化编辑器（`openppt serve`）、确定性 Lv.1 设计规范检查器（`openppt validate --design`）与原生 OOXML PPTX 导出引擎（`openppt export`）组成。
 
-**Default deliverables (unless the user explicitly asks for PPTD-only):**
-1. A self-contained PPTD v2 project directory (`<deck>.pptd` + `pages/*.page` + `media/*`);
-2. The matching native editable `.pptx` exported locally via `openppt export`.
+**默认交付物（除非用户明确只要 PPTD）：**
+1. 自包含的 PPTD v2 工程目录（`<deck>.pptd` + `pages/*.page` + `media/*`）；
+2. 本地通过 `openppt export` 导出的原生可编辑 `.pptx` 文件。
 
-## Invocation Helper
-Use `openppt ...` if installed in `PATH`, or invoke the bundled zero-install runner directly:
+## 调用方式
+若已安装到 `PATH`，直接运行 `openppt ...`；否则调用内置免安装入口：
 ```bash
 python3 <skill_dir>/scripts/run_openppt.py <command> [args...]
 ```
 
-## Workflow
+## 标准工作流
 
-### Step 0: Check local prerequisites
-Only **Python 3.9+** (`python-pptx`, `PyYAML`, `Pillow`, `matplotlib`) is required — no Node.js, no browser binary, and no cloud API keys. LibreOffice (`soffice`) is optional for `openppt images` visual QA.
+### Step 0：检查本地运行环境
+仅需 **Python 3.9+**（`python-pptx`、`PyYAML`、`Pillow`、`matplotlib`）——无需 Node.js、无需浏览器内核、无需任何云端 API Key。若本机安装了 LibreOffice（`soffice`），可用于 `openppt images` 渲染缩略图做视觉质检。
 
-### Step 1: Read the design router & quick reference
-Read all user-supplied files plus:
-- `reference/slide-design-router.md` (**master decision table**: content-to-slide routing, native-vector-first & `≥11.5pt` readability floor, product/functional/system architecture distinction, hybrid "Textless 3D `$token` SVG Backdrop + Native Editable Text" pattern, table/chart selection, media sourcing, and copy contract);
-- `reference/pptd-quickref.md` (fast ≤150-line syntax cheatsheet; read full `reference/pptd.md` only when needed);
-- `reference/visual-composition.md` for pages that combine images with explanations, compare multiple visuals, or arrange evidence, diagrams and text in several regions. Use it before choosing coordinates. Apply `reference/design-principles.md` for reading density and type sizes.
-- `reference/narrative-frameworks.md` for commercial storytelling (SCQA opening, Pyramid Principle MECE breakdown, Question-Proof data comparisons, Evidence-to-Claim mapping), upfront 2–3 style-direction discovery on major decks, and full-bleed photo scrim / frosted glass overlays (`add_scrim_hero`, `add_frosted_panel`).
-- `reference/design-director-review.md` when beautifying an existing `.pptx` or polishing an executive/high-stakes draft: run a read-only **5-question Design Director audit** first, then execute surgical rewrites under the Zero-Mutation Data Guardrail.
-- Supporting references as needed: `reference/aesthetic-systems.md`, `reference/section-blueprints.md`, `reference/design-principles.md`, `reference/color-system.md`, `reference/visual-assets-and-templates.md`, `reference/slides_categories.md`.
+### Step 1：按需读取设计路由与核心规范
+先完整阅读用户提供的原始资料，再按任务读取：
+- `reference/slide-design-router.md`（**总控路由表**：内容语义→页型路由、原生矢量优先与 `≥11.5pt` 字号底线、产品全景/功能架构/系统架构区分、“无字 3D `$token` SVG 底层 + 原生可编辑文字层”混合法、防追问数据视角、配图通道与写作契约）；
+- `reference/pptd-quickref.md`（≤150 行语法速查；仅在查生僻字段时再读完整版 `reference/pptd.md`）；
+- `reference/design-principles.md`（CRAP 底层原则、3 秒眯眼焦点测试、页面类型×固定模块规范表 Page Chrome Matrix、演讲/报告双密度档位、反 AI 味 8 条红线与交付自检表）；
+- `reference/visual-composition.md`（图文混排、多图对照、证据与图解分区布局，写坐标前必读）；
+- `reference/narrative-frameworks.md`（大稿开篇 2–3 套风格确认、SCQA / 金字塔 MECE / 防追问数据视角 / 保真美化 vs 全案重构边界、全出血渐变遮罩与磨砂玻璃叠加 `add_scrim_hero` / `add_frosted_panel`）；
+- `reference/design-director-review.md`（**美化旧 PPT 或精修重要汇报必读**：先以 10 年设计总监视角只读诊断 5 个核心问题，再在零篡改护栏下手术式重构）；
+- 其他按需参考：`reference/aesthetic-systems.md`、`reference/section-blueprints.md`、`reference/color-system.md`、`reference/visual-assets-and-templates.md`、`reference/slides_categories.md`。
 
-### Step 2: Plan & scaffold from a verified template
-1. Pick **1 Aesthetic System** (`A1–A6`). Before choosing each layout (`L1–L14`), write one sentence in the working storyboard: “First notice [specific evidence], then [decide or do what].” For mixed layouts, identify what each image shows, which conditions must stay visible, and where its explanation belongs. Allocate space around the hardest detail to read. For comparisons, keep the scale, caption baseline and key reference points aligned. Change the layout when the reading task changes.
-2. Scaffold from the closest of the 8 MIT starter templates:
+### Step 2：分镜规划与模板脚手架
+1. 选定 **1 套审美体系**（`A1–A6`）与 **1 个密度档位**（演讲简报档 vs 方案报告档）。选布局（`L1–L21`）前，在工作分镜里为每页写一句：“先看 [具体证据]，再 [判断或决定什么]”。阅读任务变化时必须切换构图，严禁整套稿子用同一模板套到底。
+2. 从最接近的 8 套 MIT 内置模板初始化工程：
    ```bash
-   openppt init --template consulting-clean --output /abs/path/my-deck --title "Deck Title"
+   openppt init --template consulting-clean --output /abs/path/my-deck --title "演示标题"
    ```
-3. If editing or beautifying an existing `.pptx`, reverse-import it first, then choose the explicit mode: **Fidelity Beautify** (preserve verbatim copy/numbers, redesign hierarchy & native objects) vs. **Full Refactor** (default: tighten AI-slop copy, restructure information architecture, and redesign visuals):
+3. 若为**优化或美化已有 `.pptx`**，先反向导入，并明确区分两种模式：**保真美化模式**（锁定原文一字不改，只重做层级、留白与原生对象）vs **全案重构模式**（默认：同步去 AI 味套话、重构信息架构与版式），并先执行 `reference/design-director-review.md` 阶段一诊断：
    ```bash
    openppt import-pptx /abs/path/source.pptx --output /abs/path/my-deck
    ```
-4. **Human-in-the-loop rule**: if the user already edited the deck in OpenPPT Studio, always re-read the latest `.pptd`, `pages/*.page`, and `.pptd-studio/ai-requests.json` from disk before making follow-up AI revisions.
+4. **人工协同底线（Human-in-the-loop）**：如果用户已在 OpenPPT Studio 中手动改过页面，后续 AI 修改前必须先从磁盘重新读取最新的 `.pptd`、`pages/*.page` 与 `.pptd-studio/ai-requests.json`，**严禁直接覆盖用户手改过的页面**。
 
-### Step 3: Author high-craft slides (Anti-Slop Redlines)
-- **5-Layer Decomposition ("守 1 · 求 2 · 目标 3")**: structure content into `role: title | viewpoint | label | body | note`.
-- **3-Second Focal Test & Restraint ("1 Hero + N Quiet")**: every slide must pass a 3-second squint test with **one clear visual focal point** (an inverted `$primary` hero block/step, a 48–72pt focal metric, a high-contrast chart, or a full-bleed scrim visual) while secondary blocks stay quiet (`$surface` / `$muted`). Use distinct size, color, and micro-decoration tiers across Page Title → Card Title → Body → Metadata. Cap bottom `Takeaway Bar` to **`≤ 30%`** of slides (never >2 consecutive pages), and insert at least 1 dark/`$primary`-inverted focal or divider slide every 3–4 content pages.
-- **No card walls, template repetition, or AI-slop copy**: keep boxed-card slides `≤ 25%` of the deck, never repeat consecutive 3-col/4-col/grid layouts ("the same template filled 5 times"), and ban gaudy card top (3–6px) or left vertical (4–6px) accent stripes, unnecessary glows/gradients, and heavy drop shadows. Strip hollow 4-character buzzwords ("赋能/抓手/压舱石/双引擎") and **never repeat the same claim 3 times** across Title + Subtitle + Bottom Takeaway Bar. Restrained 1–2px structural rules (grid lines, editorial hairlines, cover anchor rules, table dividers) are encouraged to establish clear hierarchy.
-- **Data & Rule Zero-Mutation Guardrail**: never alter user-supplied numbers, targets, dates, or business rules/policies. Any derived calculation (e.g., YoY delta or combined share) must include its explicit formula in `notes` or the delivery summary; any AI-proposed new action or policy must be presented separately or tagged `[建议项]`, never silently written as established fact.
-- **Theme tokens everywhere**: define semantic `theme.colors` (`bg`, `surface`, `surface2`, `primarySoft`, `border`, `text`, `muted`, `primary`, `accent`) and reference them as `$token` so all 23 Studio palettes recolor cleanly.
-- **Signal-Only Icons, Native Tables/Charts, Wireframes & Composite Blocks**:
-  - **Signal-Only Vector Icons** (`elementType: icon` / `sb.add_icon([x, y, 18, 18], "fas:...")`): use icons **only when they add scanning value** (recurring categories, states, or actions). Keep one style (`fas` or `far`), map recurring concepts consistently, and **omit decorative icons and gratuitous English/pinyin filler** when the text is already clear.
-  - **Native Editable Tables & Charts (No Box-Fakeups)**: whenever a slide has structured comparisons or 3+ data points/trends/shares, render real OOXML `elementType: table` or `elementType: chart` (`bar`, `line`, `pie`/`doughnut`, `area`, `radar`, `waterfall`, `funnel`, `sankey`) — **never fake tables or charts with `shape` + `text` boxes**. Prefer comparison views (YoY, actual vs. target, share shift) over isolated vanity totals.
-  - **Multi-Photo Grids & Abstract Wireframes**: combine real product screenshots or royalty-free web photos (`fit: cover/contain`, saved locally in `media/`) using `L15` (4-col portfolio), `L16` (list + 1-big-2-small collage), `L17` (1 main + 4 thumbs), or `L18` (5-step flow + multi-view). When real UI screenshots are unavailable, insert pure-`$token` abstract UI wireframes (`sb.add_wireframe("saas-window" | "mobile-frame")`) instead of empty boxes.
-  - **Page Chrome Matrix**: follow the tabular Page Chrome rules in `reference/design-principles.md` (Cover / TOC / Divider / Focal / Presentation Content / Executive Content / Closing) so headers, badges, rules, takeaway bars, and footers stay consistent across the entire deck.
-- **Programmatic Layout Builder (`openppt.layout`) for dense slides**: for multi-element slides (e.g., 4-col portfolio cards, 5-layer architectures with right governance pillar, 5-step flows, 1-big-2-small collages, stacked roadmaps), prefer `DeckBuilder` / `SlideBuilder` in `openppt.layout` (`add_chrome`, `add_icon`, `add_chart`, `add_table`, `add_wireframe`, `add_portfolio_4col`, `add_list_plus_collage`, `add_showcase_1plus4`, `add_flow_5step`, `add_layered_arch`, `add_kpi_band`, `add_stacked_roadmap`, `add_takeaway_bar`) plus pure-`$token` SVG textures (`grid-subtle`, `corner-glow`, `editorial-frame`) rather than hand-typing 80+ raw coordinates. **Never** overwrite a `.page` file that the user already edited in OpenPPT Studio.
+### Step 3：高质感页面编写（反 AI 味与保真红线）
+- **五层拆解（守 1 · 求 2 · 目标 3）**：先将每页内容拆解为 `role: title | viewpoint | label | body | note`。
+- **3 秒眯眼焦点测试（1 主焦 + N 退让）**：任意一页离屏眯眼看，3 秒内必须能锁定 **1 个唯一视觉焦点**（反白 `$primary` 主焦块、48–72pt 核心数字、高对比主图表或全出血主视觉），其余模块主动退让为 `$surface` / `$muted`。页标题 → 模块标题 → 正文 → 脚注必须拉开字号、颜色与修饰层级。底部 `Takeaway Bar` 整稿 **≤ 30%**（绝不连续超过 2 页），每 3–4 页浅底内容页穿插 1 页深色/`$primary` 反白强调页或过渡页。
+- **杜绝卡片墙、模板复读与 AI 套话**：带框卡片页 **≤ 25%**，产品全景与系统架构优先开放构图；**严禁连续两页以上使用等宽三栏/四栏/宫格排版**（避免“同一张模板被填了 5 次”）；严禁卡片顶部 3–6px / 左侧 4–6px 彩色粗条、无意义发光渐变与重阴影（克制的 1–2px 网格线、杂志细线、表格分隔线允许使用）。删掉空泛四字套话（“压舱石 / 第二曲线 / 双引擎 / 赋能 / 抓手 / 闭环”），**严禁标题、副标题、底栏三处复读同一结论**。
+- **数据与业务规则零篡改护栏**：原文中的**数字、目标值、时间节点与公司规定**一个字不许擅自篡改或编造；基于原文做的**衍生计算**（如同比百分点、合并占比）必须在 `notes` 或交付说明里**附上算式**；AI 新增的**业务建议或规则**严禁冒充既定事实写进正文，必须单独发给用户确认或显式标注 `[建议项]`。
+- **全语义 `$token` 主题化**：统一定义 `theme.colors`（`bg`、`surface`、`surface2`、`primarySoft`、`border`、`text`、`muted`、`primary`、`accent`）并以 `$token` 引用，确保 Studio 23 套浅/深色主题一键换肤无暗色隐身。
+- **信号优先图标、原生真表真图、原型线框与复合积木**：
+  - **信号优先矢量图标（Signal-Only）**：仅在需要快速视觉辨认（状态、动作、类别映射）时使用离线 FA7 图标（`elementType: icon` / `sb.add_icon([x, y, 18, 18], "fas:...")`），全稿统一实心或线框风格；**文字已清楚时主动留白，绝不堆无信息价值的装饰图标与无意义英文/拼音**。
+  - **真表格 / 真图表红线（禁形状拼假表）**：凡属明细对照、矩阵评估或 ≥ 3 组数值对比，一律使用原生 OOXML `elementType: table` 或 `elementType: chart`（`bar`、`line`、`pie`/`doughnut`、`area`、`radar`、`waterfall`、`funnel`、`sankey`），**严禁用 `shape + text` 拼假表格或假图表**；优先呈现同比/目标/占比变化等**防追问对比视角**，而非重复孤立总额。
+  - **多图排版与抽象线框**：结合真实产品截图或免版权实拍图（本地存入 `media/`，`fit: cover/contain`）使用 `L15–L18` 复合构图；缺真实截图时用纯 `$token` 抽象原型线框（`sb.add_wireframe("saas-window" | "mobile-frame")`）替代空盒子。
+  - **程序化布局引擎（`openppt.layout`）**：高密页优先使用 `DeckBuilder` / `SlideBuilder`（`add_chrome`、`add_scrim_hero`、`add_frosted_panel`、`add_icon`、`add_chart`、`add_table`、`add_wireframe`、`add_portfolio_4col`、`add_list_plus_collage`、`add_showcase_1plus4`、`add_flow_5step`、`add_layered_arch`、`add_kpi_band`、`add_stacked_roadmap`、`add_takeaway_bar`）配合纯 `$token` SVG 纹理（`grid-subtle`、`corner-glow`、`editorial-frame`），减少手工算坐标出错。
 
-### Step 4: Validate & visual QA
+### Step 4：规则校验与视觉质检
 ```bash
 openppt validate /abs/path/my-deck --design
 ```
-For new decks and full redesigns, select one ordinary slide where layout affects understanding. Follow the trial and review steps in `reference/visual-composition.md`. Compare two layouts with the same copy, images and type sizes. Record which helps the audience complete the task and why, then check an independent ordinary slide. Keep trials separate from the delivery pages. For local edits, review the affected page and its neighbors.
+- 修复所有 `error`，并逐条复核 `LowTextContrast`、`LowWhitespace`、`TextOverlap`、`LineTextOverlap`、`EdgeJitter` 警告。
+- 新稿或大改版时，按 `reference/visual-composition.md` 挑 1 页普通内容页做双方案试排对照；图片叠字必须核对实际裁切区域的亮部对比度。
+- 本机有 LibreOffice（`soffice`）时，渲染缩略图做真实视觉检查：
+  ```bash
+  openppt images /abs/path/my-deck --output /abs/path/my-deck/.qa-images --force
+  ```
 
-Fix all `error` issues and review `LowTextContrast`, `LowWhitespace`, and `EdgeJitter` warnings. For photo overlays, inspect the actual crop and the brightest areas under the text. Move the text or add a local editable gradient if needed, then review the render.
-When LibreOffice (`soffice`) is available, render slide thumbnails for visual inspection:
-```bash
-openppt images /abs/path/my-deck --output /abs/path/my-deck/.qa-images --force
-```
-
-### Step 5: Export PPTX & offer pure-local Studio preview
+### Step 5：导出原生 PPTX 并提供纯本地 Studio 预览
 ```bash
 openppt export /abs/path/my-deck --output /abs/path/my-deck/deck.pptx --transition fade --force
 ```
-(`--transition morph` enables PowerPoint smooth Morph `<p159:morph/>` with `<p:fade/>` fallback.)
+（如需 PowerPoint 平滑切换，可传 `--transition morph`，引擎会自动附带 `<p:fade/>` 降级兼容。）
 
-Deliver clickable absolute links to the project folder and `.pptx`, and mention the zero-Node interactive editor:
+交付时给出 PPTD 工程目录与 `.pptx` 的可点击绝对路径链接，并附上零 Node.js 本地编辑器启动命令：
 ```bash
 openppt serve --dir /abs/path/my-deck --open
 ```
