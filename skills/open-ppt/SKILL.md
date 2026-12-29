@@ -67,10 +67,12 @@ python3 <skill_dir>/scripts/run_openppt.py <command> [args...]
   - **多图排版与抽象线框**：结合真实产品截图或免版权实拍图（本地存入 `media/`，`fit: cover/contain`）使用 `L15–L18` 复合构图；缺真实截图时用纯 `$token` 抽象原型线框（`sb.add_wireframe("saas-window" | "mobile-frame")`）替代空盒子。
   - **程序化布局引擎（`openppt.layout`）**：高密页优先使用 `DeckBuilder` / `SlideBuilder`（`add_chrome`、`add_scrim_hero`、`add_frosted_panel`、`add_icon`、`add_chart`、`add_table`、`add_wireframe`、`add_portfolio_4col`、`add_list_plus_collage`、`add_showcase_1plus4`、`add_flow_5step`、`add_layered_arch`、`add_kpi_band`、`add_stacked_roadmap`、`add_takeaway_bar`）配合纯 `$token` SVG 纹理（`grid-subtle`、`corner-glow`、`editorial-frame`），减少手工算坐标出错。
 
-### Step 4：规则校验与视觉质检
+### Step 4：规则校验、100 分评分与视觉质检
 ```bash
 openppt validate /abs/path/my-deck --design
+openppt score /abs/path/my-deck --output /abs/path/my-deck/score-report.md --rubric
 ```
+- `openppt score` 自动生成含 **分项评分表（8 维 100 分）+ 逐页评分表（P01–PN）+ 整套 PPT 总评与等级（S/A/B/C/D）** 的 Markdown 报告；重要汇报建议达到 **≥ 80 分（A 级）** 且无 P0 红线后再交付。
 - 修复所有 `error`，并逐条复核 `LowTextContrast`、`LowWhitespace`、`TextOverlap`、`LineTextOverlap`、`EdgeJitter` 警告。
 - 新稿或大改版时，按 `reference/visual-composition.md` 挑 1 页普通内容页做双方案试排对照；图片叠字必须核对实际裁切区域的亮部对比度。
 - 本机有 LibreOffice（`soffice`）时，渲染缩略图做真实视觉检查：

@@ -1,4 +1,4 @@
-"""Unified pure-Python CLI for OpenPPT (init | serve | validate | export | import-pptx | images)."""
+"""Unified pure-Python CLI for OpenPPT (init | serve | validate | score | export | import-pptx | images)."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from openppt.engine import ppd2pptx, pptx2pptd, validate_pptd
+from openppt.score import format_markdown_report, score_deck
 from openppt.server import create_studio_server
 from openppt.workspace import find_manifest_in_dir, get_templates_dir
 
@@ -132,6 +133,31 @@ def _cmd_validate(args: argparse.Namespace) -> int:
             for s in da.get("suggestions") or []:
                 print(f"  * [{s['code']}] {s['location']}: {s['message']}")
     return 0 if report["ok"] else 1
+
+
+def _cmd_score(args: argparse.Namespace) -> int:
+    manifest = _resolve_manifest(args.src)
+    result = score_deck(manifest, density=args.density)
+    if args.as_json:
+        output_text = json.dumps(result, ensure_ascii=False, indent=2)
+    else:
+        output_text = format_markdown_report(result, include_rubric=args.rubric)
+
+    if args.output:
+        out_path = Path(args.output).expanduser().resolve()
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(output_text, encoding="utf-8")
+        if not args.as_json:
+            print(
+                f"Scored {result['title']}: {result['totalScore']:.1f}/100 ({result['grade']}) "
+                f"| avgSlide={result['avgSlideScore']:.1f} -> {out_path}"
+            )
+    else:
+        print(output_text)
+
+    if args.min_score is not None and (result["totalScore"] < args.min_score or result["blockers"]):
+        return 1
+    return 0
 
 
 def _cmd_export(args: argparse.Namespace) -> int:
@@ -316,6 +342,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_val.add_argument("--design", action="store_true", help="Show Lv.1 design audit score & suggestions")
     p_val.add_argument("--json", action="store_true", dest="as_json", help="Output JSON report")
     p_val.set_defaults(func=_cmd_validate)
+
+    p_score = sub.add_parser("score", help="Score a PPTD deck (dimension table + per-slide table + overall grade)")
+    p_score.add_argument("src", help="PPTD project directory or .pptd manifest path")
+    p_score.add_argument("-o", "--output", help="Write Markdown (or JSON) score report to file")
+    p_score.add_argument("--density", choices=("executive", "presentation"), default="executive", help="Target layout density")
+    p_score.add_argument("--rubric", action="store_true", help="Append B-tier Design Director visual review table")
+    p_score.add_argument("--min-score", type=float, default=None, help="Exit with code 1 if score is below threshold or P0 blocker triggers")
+    p_score.add_argument("--json", action="store_true", dest="as_json", help="Output structured JSON")
+    p_score.set_defaults(func=_cmd_score)
 
     p_exp = sub.add_parser("export", help="Convert a PPTD v2 project into native editable PPTX")
     p_exp.add_argument("src", help="PPTD project directory or .pptd manifest path")
