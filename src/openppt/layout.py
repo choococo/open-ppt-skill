@@ -484,7 +484,7 @@ class SlideBuilder:
         count = min(4, len(items))
         gap = 16
         col_w = (864 - gap * (count - 1)) / max(1, count)
-        img_h = 114
+        img_h = round(h * 0.44)
         for i, item in enumerate(items[:count]):
             x = 48 + i * (col_w + gap)
             hi = highlight_index is not None and i == highlight_index
@@ -502,16 +502,16 @@ class SlideBuilder:
                 self.add_shape([x + 6, top + 6, col_w - 12, img_h - 6], shape_name="rect", fill="$surface2", border_color="$border", border_width=0.75)
                 self.add_text([x + 10, top + 44, col_w - 20, 24], item.get("placeholder", f"16:9 图位 0{i + 1}"), font_size=10.5, color="$muted", align=["center", "middle"])
             if item.get("icon"):
-                self.add_icon([x + 14, top + img_h + 12, 16, 16], item["icon"], color="$primary")
+                self.add_icon([x + 14, top + img_h + 10, 15, 15], item["icon"], color="$primary")
                 if item.get("kicker"):
-                    self.add_text([x + 36, top + img_h + 13, col_w - 50, 16], item["kicker"], font_size=9.5, color="$primary", bold=True, role="note")
+                    self.add_text([x + 35, top + img_h + 10, col_w - 49, 16], item["kicker"], font_size=9.5, color="$primary", bold=True, role="note")
             elif item.get("kicker"):
-                self.add_text([x + 14, top + img_h + 14, col_w - 28, 16], item["kicker"], font_size=9.5, color="$primary", bold=True, role="note")
-            self.add_text([x + 14, top + img_h + 34, col_w - 28, 24], item.get("title", ""), font_size=14, color="$text", bold=True, role="label")
-            self.add_text([x + 14, top + img_h + 62, col_w - 28, 56], item.get("desc", ""), font_size=11.5, color="$muted", line_height=1.45, role="body")
+                self.add_text([x + 14, top + img_h + 10, col_w - 28, 16], item["kicker"], font_size=9.5, color="$primary", bold=True, role="note")
+            self.add_text([x + 14, top + img_h + 30, col_w - 28, 22], item.get("title", ""), font_size=14, color="$text", bold=True, role="label")
+            self.add_text([x + 14, top + img_h + 56, col_w - 28, 52], item.get("desc", ""), font_size=11.5, color="$muted", line_height=1.45, role="body")
             if item.get("kv"):
-                self.add_line([x + 14, top + h - 62, col_w - 28, 0], color="$border", width=1.0)
-                self.add_text([x + 14, top + h - 52, col_w - 28, 44], item["kv"], font_size=10.5, color="$muted", line_height=1.5, role="note")
+                self.add_line([x + 14, top + h - 56, col_w - 28, 0], color="$border", width=1.0)
+                self.add_text([x + 14, top + h - 48, col_w - 28, 40], item["kv"], font_size=10.5, color="$muted", line_height=1.48, role="note")
         return self
 
     def add_list_plus_collage(
@@ -649,12 +649,12 @@ class SlideBuilder:
         self.add_text([792, top + 12, 112, 22], side_title, font_size=12, color="$primary", bold=True, align=["center", "middle"])
         s_items = side_items or ["权限审计", "加密传输", "监控告警", "容灾备份", "合规管理"]
         n_side = max(1, len(s_items[:5]))
-        side_step = (side_h - 52) / n_side
+        side_step = (side_h - 46) / n_side
         for gi, gtxt in enumerate(s_items[:5]):
-            gy = top + 44 + gi * side_step
+            gy = top + 40 + gi * side_step
             if gi > 0:
-                self.add_line([800, gy - 4, 96, 0], color="$border", width=0.75)
-            self.add_text([794, gy, 108, side_step - 8], gtxt, font_size=11, color="$text", align=["center", "middle"])
+                self.add_line([798, gy, 100, 0], color="$border", width=0.75)
+            self.add_text([792, gy + 2, 112, side_step - 4], gtxt, font_size=11, color="$text", align=["center", "middle"])
 
         if bottom_bars:
             by = top + side_h + 14
@@ -673,10 +673,10 @@ class SlideBuilder:
         top: float = 114,
         inverted: bool = False,
     ) -> SlideBuilder:
-        """L21: Horizontal stacked progress bar + balanced stepped stage columns."""
+        """L21: Horizontal stacked progress bar + timeline rail + balanced stage cards."""
         self.add_text([48, top, 864, 22], summary, font_size=12, color="$bg" if inverted else "$text", bold=True)
         bar_y = top + 30
-        bar_h = 22
+        bar_h = 26
         total_ratio = sum(max(0.0, r) for r, _ in segments) or 1.0
         cur_x = 48.0
         for ratio, col in segments:
@@ -687,11 +687,24 @@ class SlideBuilder:
         count = min(5, max(1, len(steps)))
         gap = 16
         step_w = (864 - gap * (count - 1)) / count
-        bottom_y = 428
-        # Gentle, balanced rise (max 40px delta across 5 stages) to avoid empty sky & hollow cards
-        max_h = bottom_y - (bar_y + bar_h + 24)
-        step_delta = 10
-        base_h = max(148, max_h - step_delta * (count - 1))
+        # Subtle timeline milestone rail right below the progress bar (segmented between dots, zero overlap)
+        rail_y = bar_y + bar_h + 26
+        for i in range(count):
+            cx = 48 + i * (step_w + gap) + step_w / 2
+            if i < count - 1:
+                next_cx = 48 + (i + 1) * (step_w + gap) + step_w / 2
+                self.add_line([cx + 12, rail_y + 11, next_cx - cx - 24, 0], color="#3B6998" if inverted else "$border", width=1.5)
+            is_last = i == count - 1
+            dot_fill = "$accent" if (inverted and is_last) else ("#BAE6FD" if inverted else ("$primary" if is_last else "$surface"))
+            dot_txt = "$bg" if is_last else "$primary"
+            self.add_shape([cx - 11, rail_y, 22, 22], shape_name="ellipse", fill=dot_fill, border_color=None if inverted else "$primary", border_width=0 if inverted else 1.0)
+            self.add_text([cx - 11, rail_y, 22, 22], f"0{i + 1}", font_size=9.5, color=dot_txt, bold=True, align=["center", "middle"])
+
+        bottom_y = 424
+        # Tight, uniform cards with subtle 6px step rise (max 24px delta -> zero hollow voids!)
+        step_delta = 6
+        max_h = bottom_y - (rail_y + 38)
+        base_h = max(164, max_h - step_delta * (count - 1))
         for i, st in enumerate(steps[:count]):
             x = 48 + i * (step_w + gap)
             col_h = base_h + i * step_delta
@@ -717,14 +730,14 @@ class SlideBuilder:
                 border_color=border_c,
                 border_width=1.4 if is_last else 1.0,
             )
-            self.add_text([x + 14, y + 16, step_w - 28, 18], st.get("phase", f"阶段 0{i + 1}"), font_size=10, color=phase_c, bold=True)
-            self.add_text([x + 14, y + 40, step_w - 28, 26], st.get("title", ""), font_size=14, color=title_c, bold=True, role="label")
+            self.add_text([x + 14, y + 14, step_w - 28, 18], st.get("phase", f"阶段 0{i + 1}"), font_size=10, color=phase_c, bold=True)
+            self.add_text([x + 14, y + 36, step_w - 28, 24], st.get("title", ""), font_size=14, color=title_c, bold=True, role="label")
             tag = st.get("tag")
-            desc_h = col_h - (116 if tag else 84)
-            self.add_text([x + 14, y + 72, step_w - 28, max(48, desc_h)], st.get("desc", ""), font_size=11.5, color=desc_c, line_height=1.55, role="body")
+            desc_h = col_h - (108 if tag else 76)
+            self.add_text([x + 14, y + 66, step_w - 28, max(54, desc_h)], st.get("desc", ""), font_size=11.5, color=desc_c, line_height=1.62, role="body")
             if tag:
-                self.add_line([x + 14, y + col_h - 38, step_w - 28, 0], color="$bg" if is_last else "$border", width=0.75)
-                self.add_text([x + 14, y + col_h - 30, step_w - 28, 20], tag, font_size=10, color=phase_c, bold=True, role="note")
+                self.add_line([x + 14, y + col_h - 36, step_w - 28, 0], color="$bg" if is_last else "$border", width=0.75)
+                self.add_text([x + 14, y + col_h - 28, step_w - 28, 20], tag, font_size=10, color=phase_c, bold=True, role="note")
         return self
 
     def to_dict(self) -> dict[str, Any]:
