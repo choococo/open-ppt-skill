@@ -709,13 +709,17 @@ class SlideBuilder:
             x = 48 + i * (step_w + gap)
             col_h = base_h + i * step_delta
             y = bottom_y - col_h
+            cx = x + step_w / 2
+            # Vertical connector stem linking milestone dot directly to card top
+            if y - (rail_y + 22) > 4:
+                self.add_line([cx, rail_y + 22, 0, y - (rail_y + 22)], color="#3B6998" if inverted else "$border", width=1.2)
             is_last = i == count - 1
             if inverted:
-                fill_c = "$accent" if is_last else "$bg"
+                fill_c = "$primarySoft" if is_last else "$bg"
                 border_c = "$accent" if is_last else "$border"
-                phase_c = "$bg" if is_last else "$primary"
-                title_c = "$bg" if is_last else "$text"
-                desc_c = "$bg" if is_last else "$muted"
+                phase_c = "$primary"
+                title_c = "$primary" if is_last else "$text"
+                desc_c = "$text" if is_last else "$muted"
             else:
                 fill_c = "$primary" if is_last else "$surface"
                 border_c = "$primary" if is_last else "$border"
@@ -728,15 +732,20 @@ class SlideBuilder:
                 adjustments=[5000],
                 fill=fill_c,
                 border_color=border_c,
-                border_width=1.4 if is_last else 1.0,
+                border_width=1.8 if is_last else 1.0,
             )
             self.add_text([x + 14, y + 14, step_w - 28, 18], st.get("phase", f"阶段 0{i + 1}"), font_size=10, color=phase_c, bold=True)
             self.add_text([x + 14, y + 36, step_w - 28, 24], st.get("title", ""), font_size=14, color=title_c, bold=True, role="label")
             tag = st.get("tag")
-            desc_h = col_h - (108 if tag else 76)
-            self.add_text([x + 14, y + 66, step_w - 28, max(54, desc_h)], st.get("desc", ""), font_size=11.5, color=desc_c, line_height=1.62, role="body")
+            lines = [ln.strip() for ln in str(st.get("desc", "")).split("\n") if ln.strip()]
+            if len(lines) > 1:
+                for li, ln in enumerate(lines[:3]):
+                    self.add_text([x + 14, y + 66 + li * 22, step_w - 28, 20], ln, font_size=11.5, color=desc_c, line_height=1.25, role="body")
+            else:
+                desc_h = col_h - (108 if tag else 76)
+                self.add_text([x + 14, y + 66, step_w - 28, max(54, desc_h)], st.get("desc", ""), font_size=11.5, color=desc_c, line_height=1.5, role="body")
             if tag:
-                self.add_line([x + 14, y + col_h - 36, step_w - 28, 0], color="$bg" if is_last else "$border", width=0.75)
+                self.add_line([x + 14, y + col_h - 36, step_w - 28, 0], color="$accent" if (inverted and is_last) else ("$bg" if is_last else "$border"), width=0.75)
                 self.add_text([x + 14, y + col_h - 28, step_w - 28, 20], tag, font_size=10, color=phase_c, bold=True, role="note")
         return self
 
