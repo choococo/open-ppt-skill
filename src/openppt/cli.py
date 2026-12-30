@@ -138,26 +138,34 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 def _cmd_score(args: argparse.Namespace) -> int:
     src_path = Path(args.src).expanduser().resolve()
     target = src_path if (src_path.is_file() and src_path.suffix.lower() == ".pptx") else _resolve_manifest(src_path)
-    result = score_deck(target, density=args.density)
+    result = score_deck(target, density=args.density, visual_scores=args.visual)
     if args.as_json:
         output_text = json.dumps(result, ensure_ascii=False, indent=2)
     else:
-        output_text = format_markdown_report(result, include_rubric=args.rubric)
+        output_text = format_markdown_report(result, include_rubric=not args.no_rubric)
 
     if args.output:
         out_path = Path(args.output).expanduser().resolve()
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(output_text, encoding="utf-8")
         if not args.as_json:
-            print(
-                f"Scored {result['title']}: {result['totalScore']:.1f}/100 ({result['grade']}) "
-                f"| avgSlide={result['avgSlideScore']:.1f} -> {out_path}"
-            )
+            if result["totalScore"] is not None:
+                print(
+                    f"Scored {result['title']}: {result['totalScore']:.1f}/100 ({result['grade']}) "
+                    f"[A={result['engScore']:.1f}/40 + B={result['visualScore']:.1f}/60] -> {out_path}"
+                )
+            else:
+                print(
+                    f"Scored {result['title']}: A={result['engScore']:.1f}/40 "
+                    f"(avgSlide={result['avgSlideEngScore']:.1f}/40, pending B-tier visual review) -> {out_path}"
+                )
     else:
         print(output_text)
 
-    if args.min_score is not None and (result["totalScore"] < args.min_score or result["blockers"]):
-        return 1
+    if args.min_score is not None:
+        check_val = result["totalScore"] if result["totalScore"] is not None else result["engScore"]
+        if check_val < args.min_score or result["blockers"]:
+            return 1
     return 0
 
 
@@ -344,11 +352,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_val.add_argument("--json", action="store_true", dest="as_json", help="Output JSON report")
     p_val.set_defaults(func=_cmd_validate)
 
-    p_score = sub.add_parser("score", help="Score a PPTD deck (dimension table + per-slide table + overall grade)")
-    p_score.add_argument("src", help="PPTD project directory or .pptd manifest path")
+    p_score = sub.add_parser("score", help="Score a PPTD deck or .pptx (40 Engineering + 60 Visual rubric)")
+    p_score.add_argument("src", help="PPTD project directory, .pptd manifest, or .pptx file path")
     p_score.add_argument("-o", "--output", help="Write Markdown (or JSON) score report to file")
     p_score.add_argument("--density", choices=("executive", "presentation"), default="executive", help="Target layout density")
-    p_score.add_argument("--rubric", action="store_true", help="Append B-tier Design Director visual review table")
+    p_score.add_argument("--visual", help="Merge B-tier visual review scores, e.g. B1=12,B2=11,B3=9,B4=8,B5=7")
+    p_score.add_argument("--no-rubric", action="store_true", help="Omit empty B-tier visual table when --visual is not set")
     p_score.add_argument("--min-score", type=float, default=None, help="Exit with code 1 if score is below threshold or P0 blocker triggers")
     p_score.add_argument("--json", action="store_true", dest="as_json", help="Output structured JSON")
     p_score.set_defaults(func=_cmd_score)
