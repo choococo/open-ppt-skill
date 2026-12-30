@@ -34,13 +34,19 @@ openppt init \
 
 The single biggest visual differentiator between an average AI slide deck and a studio-grade presentation is **visual pacing and imagery**.
 
-### Rule of Visual Rhythm
-- **No more than 2 consecutive text-only slides.**
-- Choose visuals according to the audience task and the available material. For mixed layouts and image groups, use [visual composition](visual-composition.md). Common options include:
-  - **1 Hero Visual** on the Cover (`01.page`) — either a custom 16:9 editorial/3D/photographic image with a dark/light readability scrim OR a crisp asymmetric architectural Bento/vector focal panel.
-  - **Section / Feature Visuals** — real product screenshots, relevant photographs, generated atmospheric imagery or full-width visual callouts.
-  - **Data Charts & Layered Diagrams** on quantitative/architecture pages (using PPTD v2 native `chart` types: `bar`, `line`, `pie`/`doughnut`, `area`, `radar`, `waterfall`, `funnel`, `sankey`) rather than dumping numbers into bullet lists.
-  - **Offline Vector Icons** (`elementType: icon`) on feature cards, process steps, and capability grids.
+### Rule of Visual Rhythm（硬性视觉节拍）
+- **严禁连续超过 2 页纯文字页**（不含封面/过渡/封底）。
+- **每 8–12 页必须包含**：**1 张封面 Hero 视觉**（`01.page` 全出血/半出血视觉或高密度矢量焦点）+ **1–2 张章节/功能视觉图**（真实截图、业务实拍或定制生成图）。
+- 量化数据页与架构页必须使用原生图表（`bar`/`line`/`pie`/`doughnut`/`area`/`radar`/`waterfall`/`funnel`/`sankey`）或有向分层图，严禁把数字堆成纯项目符号。
+
+### Image Channel Ladder（配图通道阶梯 · 逐页探测、写明所选通道）
+动笔前先逐页探测可用配图通道，并在页面 `notes` 中写明本页选用的通道编号（`①–④`）；按以下优先级从高到低执行：
+1. **① 用户/产品真实截图（软件类 Deck 强制）**：凡涉及 SaaS、系统平台、CLI、Studio 或后台界面，必须优先采集/裁剪真实截图（存 `media/`），严禁用空框或无关概念图替代。
+2. **② 宿主生图工具（`image-generator` / Nano Banana / 任何可用生图 skill）**：**封面与核心章节页必须生成定制视觉图**；生图提示词强制约束：**无文字/无水印、预留约 40% 干净标题区、主色调贴合当前主题 `$primary` / `$bg`**。
+3. **③ 联网免版权实拍图（Unsplash / Pexels）**：宿主可联网且非软件界面页时，下载与业务强相关的免版权实拍图存至 `media/`，并在页脚或 `notes` 记录图片来源；**严禁使用泛科技玻璃幕墙、握手、发光大脑等无关图库占位照**。
+4. **④ 纯 `$token` 原生矢量焦点构图（兜底硬底线）**：当 ①–③ 全部不可用时，必须使用纯 `$token` 矢量图形构建焦点构图（中心枢纽图、等轴测分层、有向流水线、抽象原型线框），**图形区域必须占主内容区 ≥ 25%** —— **纯文字 + 大片留白按设计缺陷处理，不算极简风格**。
+
+混合多图与图注排版规范详见 [visual composition](visual-composition.md)。
 
 ### Image Composition Rules
 1. **Save all images locally in `media/`** and reference them as `media/<filename>` so both OpenPPT Studio and `ppd2pptx.py --offline` stay 100% self-contained.

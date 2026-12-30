@@ -68,12 +68,14 @@ python3 <skill_dir>/scripts/run_openppt.py <command> [args...]
   - **多图排版与抽象线框**：结合真实产品截图或免版权实拍图（本地存入 `media/`，`fit: cover/contain`）使用 `L15–L18` 复合构图；缺真实截图时用纯 `$token` 抽象原型线框（`sb.add_wireframe("saas-window" | "mobile-frame")`）替代空盒子。
   - **程序化布局引擎（`openppt.layout`）**：高密页优先使用 `DeckBuilder` / `SlideBuilder`（`add_chrome`、`add_scrim_hero`、`add_frosted_panel`、`add_icon`、`add_chart`、`add_table`、`add_wireframe`、`add_portfolio_4col`、`add_list_plus_collage`、`add_showcase_1plus4`、`add_flow_5step`、`add_layered_arch`、`add_kpi_band`、`add_stacked_roadmap`、`add_takeaway_bar`）配合纯 `$token` SVG 纹理（`grid-subtle`、`corner-glow`、`editorial-frame`），减少手工算坐标出错。
 
-### Step 4：规则校验、v2 门控评分与以评促改
+### Step 4：规则校验、门控评分与以评促改
 ```bash
 openppt validate /abs/path/my-deck --design
-openppt score /abs/path/my-deck --genre consulting --render --output /abs/path/my-deck/score-report.md
+# B2B 产品介绍 / 方案 / 评审 / 独立阅读稿默认 --genre report（仅现场演讲用 keynote，轻量汇报用 consulting）
+openppt score /abs/path/my-deck --genre report --render --output /abs/path/my-deck/score-report.md
 ```
-- **Agent 默认全自动闭环**：先执行 `openppt score <deck或.pptx> --genre keynote|consulting|report --render` 跑完 20 项卫生门禁（`PASS/WARN/BLOCK`）并渲染高清图，再按 `reference/scoring-rubric.md` 看图打完 12 项质量分（100 分制、`0.5` 步进；重要稿用 `--visual-a` / `--visual-b` 双评仲裁）合算正式总评。随后针对失分最多的 Top 3 短板定向修复并重跑验证（以评促改）。
+- **B2B 阅读稿体裁绑定与加密回环**：B2B 产品介绍、方案与独立阅读稿执行 `openppt score` 时**默认使用 `--genre report`**；卫生门禁中 **`A2.2`（体裁并集留白率）与 `A2.3`（无卡内空洞/上半区空天）必须 `PASS`**；若全稿平均留白 **`> 36%`**，必须按报告 Top 3 失分页/高留白页定向加密（补齐证据块、机制/边界解释层或矢量焦点构图占主区 ≥25%）后复跑直到达标。
+- **Agent 默认全自动闭环**：先执行 `openppt score <deck或.pptx> --genre report|consulting|keynote --render` 跑完 20 项卫生门禁（`PASS/WARN/BLOCK`）并渲染高清图，再按 `reference/scoring-rubric.md` 看图打完质量分（100 分制、`0.5` 步进，支持 `--rubric v3` 与 `--visual-a` / `--visual-b` / `--visual-c` 双评仲裁）合算正式总评。随后针对失分最多的 Top 3 短板定向修复并重跑验证（以评促改）。
 - 修复所有 `error`，并逐条复核 `LowTextContrast`、`LowWhitespace`、`TextOverlap`、`LineTextOverlap`、`EdgeJitter` 警告。
 - 新稿或大改版时，按 `reference/visual-composition.md` 挑 1 页普通内容页做双方案试排对照；图片叠字必须核对实际裁切区域的亮部对比度。
 - 本机有 LibreOffice（`soffice`）时，渲染缩略图做真实视觉检查：
