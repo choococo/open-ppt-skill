@@ -136,8 +136,9 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 
 
 def _cmd_score(args: argparse.Namespace) -> int:
-    manifest = _resolve_manifest(args.src)
-    result = score_deck(manifest, density=args.density)
+    src_path = Path(args.src).expanduser().resolve()
+    target = src_path if (src_path.is_file() and src_path.suffix.lower() == ".pptx") else _resolve_manifest(src_path)
+    result = score_deck(target, density=args.density)
     if args.as_json:
         output_text = json.dumps(result, ensure_ascii=False, indent=2)
     else:

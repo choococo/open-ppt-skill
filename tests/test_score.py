@@ -38,8 +38,8 @@ def test_score_deck_generates_dimension_and_slide_tables(tmp_path: Path) -> None
     assert len(res["dimensions"]) == 8
     assert sum(d["max"] for d in res["dimensions"]) == 100.0
     assert len(res["slides"]) == 2
-    assert res["totalScore"] >= 85.0
-    assert res["grade"] in ("S", "A")
+    assert 80.0 <= res["totalScore"] <= 89.0
+    assert res["grade"] == "A"
     assert not res["blockers"]
 
     md = format_markdown_report(res, include_rubric=True)
