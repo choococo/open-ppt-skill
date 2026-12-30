@@ -41,7 +41,7 @@ python3 <skill_dir>/scripts/run_openppt.py <command> [args...]
 - `reference/visual-composition.md`（图文混排、多图对照、证据与图解分区布局，写坐标前必读）；
 - `reference/narrative-frameworks.md`（大稿开篇 2–3 套风格确认、SCQA / 金字塔 MECE / 防追问数据视角 / 保真美化 vs 全案重构边界、全出血渐变遮罩与磨砂玻璃叠加 `add_scrim_hero` / `add_frosted_panel`）；
 - `reference/design-director-review.md`（**美化旧 PPT 或精修重要汇报必读**：先以 10 年设计总监视角只读诊断 5 个核心问题，再在零篡改护栏下手术式重构）；
-- `reference/scoring-rubric.md`（**公开评分细则与检查项表格**：40 分 A 档自动机审工程卫生 + 60 分 B 档看图视觉审美 = 100 分，含 4 条 P0 红线与逐项扣分公式）；
+- `reference/scoring-rubric.md`（**公开 32 条原子评分细则表**：6 大维度 = 20 条自动机审 45 分 + 12 条看图视觉审美 55 分，含 4 条 P0 红线、逐项扣分公式与 Advisory 建议区）；
 - 其他按需参考：`reference/aesthetic-systems.md`、`reference/section-blueprints.md`、`reference/color-system.md`、`reference/visual-assets-and-templates.md`、`reference/slides_categories.md`。
 
 ### Step 2：分镜规划与模板脚手架
@@ -68,12 +68,12 @@ python3 <skill_dir>/scripts/run_openppt.py <command> [args...]
   - **多图排版与抽象线框**：结合真实产品截图或免版权实拍图（本地存入 `media/`，`fit: cover/contain`）使用 `L15–L18` 复合构图；缺真实截图时用纯 `$token` 抽象原型线框（`sb.add_wireframe("saas-window" | "mobile-frame")`）替代空盒子。
   - **程序化布局引擎（`openppt.layout`）**：高密页优先使用 `DeckBuilder` / `SlideBuilder`（`add_chrome`、`add_scrim_hero`、`add_frosted_panel`、`add_icon`、`add_chart`、`add_table`、`add_wireframe`、`add_portfolio_4col`、`add_list_plus_collage`、`add_showcase_1plus4`、`add_flow_5step`、`add_layered_arch`、`add_kpi_band`、`add_stacked_roadmap`、`add_takeaway_bar`）配合纯 `$token` SVG 纹理（`grid-subtle`、`corner-glow`、`editorial-frame`），减少手工算坐标出错。
 
-### Step 4：规则校验、40+60 双轨评分与视觉质检
+### Step 4：规则校验、32 项双轨评分与视觉质检
 ```bash
 openppt validate /abs/path/my-deck --design
-openppt score /abs/path/my-deck --output /abs/path/my-deck/score-report.md
+openppt score /abs/path/my-deck --render --output /abs/path/my-deck/score-report.md
 ```
-- `openppt score` 严格依据 `reference/scoring-rubric.md` 输出含 **A 档工程卫生分项表（40 分，列明具体检查项与扣分公式）+ B 档视觉审美盲评表（60 分）+ 逐页工程评分表** 的 Markdown 报告；未看渲染图前绝不自动发 100 分总评或 S/A 等级。看图盲评后可用 `--visual B1=...,B2=...,B3=...,B4=...,B5=...` 合算最终 100 分总评。
+- **Agent 默认全自动闭环**：执行 `openppt score <deck或.pptx> --render` 自动完成 20 条机审（45 分）并渲染高清缩略图，随后由独立视觉 subagent 按 `reference/scoring-rubric.md` 看图打完 12 条视觉原子分（`V5.1–V6.6`，55 分），再用 `--visual ...` 合算输出 **完整 100 分正式评分报告**（无图纯终端快检则仅给 `XX / 45` 与暂定最高 B 级）。
 - 修复所有 `error`，并逐条复核 `LowTextContrast`、`LowWhitespace`、`TextOverlap`、`LineTextOverlap`、`EdgeJitter` 警告。
 - 新稿或大改版时，按 `reference/visual-composition.md` 挑 1 页普通内容页做双方案试排对照；图片叠字必须核对实际裁切区域的亮部对比度。
 - 本机有 LibreOffice（`soffice`）时，渲染缩略图做真实视觉检查：

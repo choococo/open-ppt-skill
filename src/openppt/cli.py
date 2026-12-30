@@ -135,35 +135,78 @@ def _cmd_validate(args: argparse.Namespace) -> int:
     return 0 if report["ok"] else 1
 
 
+def _render_source_for_score(src_path: Path, out_dir: Path, dpi: int = 150) -> Path | None:
+    soffice = _find_soffice()
+    if not soffice:
+        return None
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pages_dir = out_dir / "pages"
+    with tempfile.TemporaryDirectory(prefix="openppt_score_img_") as tmp:
+        tmp_path = Path(tmp)
+        if src_path.is_file() and src_path.suffix.lower() == ".pptx":
+            pptx_file = src_path
+        else:
+            manifest = _resolve_manifest(src_path)
+            pptx_file = tmp_path / f"{manifest.stem}.pptx"
+            ppd2pptx.build(str(manifest), str(pptx_file), transition="none")
+        subprocess.run(
+            [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(tmp_path), str(pptx_file)],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+        )
+        pdf_path = tmp_path / f"{pptx_file.stem}.pdf"
+        pngs = _render_pdf_to_pngs(pdf_path, pages_dir, dpi)
+        _stitch_overview(pngs, out_dir / "overview.jpg")
+    return out_dir
+
+
 def _cmd_score(args: argparse.Namespace) -> int:
     src_path = Path(args.src).expanduser().resolve()
     target = src_path if (src_path.is_file() and src_path.suffix.lower() == ".pptx") else _resolve_manifest(src_path)
     result = score_deck(target, density=args.density, visual_scores=args.visual)
+
+    rendered_dir: str | None = None
+    if args.render:
+        render_out = (
+            Path(args.render_dir).expanduser().resolve()
+            if args.render_dir
+            else (
+                Path(args.output).expanduser().resolve().parent / ".score-images"
+                if args.output
+                else (src_path.parent / f".{src_path.stem}-score-images" if src_path.is_file() else src_path / ".score-images")
+            )
+        )
+        done = _render_source_for_score(src_path, render_out)
+        if done:
+            rendered_dir = str(done)
+            result["renderDir"] = rendered_dir
+
     if args.as_json:
         output_text = json.dumps(result, ensure_ascii=False, indent=2)
     else:
-        output_text = format_markdown_report(result, include_rubric=not args.no_rubric)
+        output_text = format_markdown_report(result, include_rubric=not args.no_rubric, render_dir=rendered_dir)
 
     if args.output:
         out_path = Path(args.output).expanduser().resolve()
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(output_text, encoding="utf-8")
         if not args.as_json:
-            if result["totalScore"] is not None:
+            if result["certified"] and result["totalScore"] is not None:
                 print(
                     f"Scored {result['title']}: {result['totalScore']:.1f}/100 ({result['grade']}) "
-                    f"[A={result['engScore']:.1f}/40 + B={result['visualScore']:.1f}/60] -> {out_path}"
+                    f"[Auto={result['autoScore']:.1f}/45 + Visual={result['visualScore']:.1f}/55] -> {out_path}"
                 )
             else:
                 print(
-                    f"Scored {result['title']}: A={result['engScore']:.1f}/40 "
-                    f"(avgSlide={result['avgSlideEngScore']:.1f}/40, pending B-tier visual review) -> {out_path}"
+                    f"Scored {result['title']}: Auto={result['autoScore']:.1f}/45 ({result['grade']}) "
+                    f"| avgSlide={result['avgSlideAutoScore']:.1f}/45 -> {out_path}"
                 )
     else:
         print(output_text)
 
     if args.min_score is not None:
-        check_val = result["totalScore"] if result["totalScore"] is not None else result["engScore"]
+        check_val = result["totalScore"] if result["totalScore"] is not None else result["autoScore"]
         if check_val < args.min_score or result["blockers"]:
             return 1
     return 0
@@ -352,12 +395,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_val.add_argument("--json", action="store_true", dest="as_json", help="Output JSON report")
     p_val.set_defaults(func=_cmd_validate)
 
-    p_score = sub.add_parser("score", help="Score a PPTD deck or .pptx (40 Engineering + 60 Visual rubric)")
+    p_score = sub.add_parser("score", help="Score a PPTD deck or .pptx (32 atomic items: 45 Auto + 55 Visual)")
     p_score.add_argument("src", help="PPTD project directory, .pptd manifest, or .pptx file path")
     p_score.add_argument("-o", "--output", help="Write Markdown (or JSON) score report to file")
     p_score.add_argument("--density", choices=("executive", "presentation"), default="executive", help="Target layout density")
-    p_score.add_argument("--visual", help="Merge B-tier visual review scores, e.g. B1=12,B2=11,B3=9,B4=8,B5=7")
-    p_score.add_argument("--no-rubric", action="store_true", help="Omit empty B-tier visual table when --visual is not set")
+    p_score.add_argument("--render", action="store_true", help="Auto-render slides to PNGs & overview.jpg via LibreOffice for visual audit")
+    p_score.add_argument("--render-dir", help="Custom output directory for --render images")
+    p_score.add_argument("--visual", help="Merge 12 Visual scores (V5.1=5,V5.2=4.5,... or path to JSON)")
+    p_score.add_argument("--no-rubric", action="store_true", help="Omit empty visual table when --visual is not set")
     p_score.add_argument("--min-score", type=float, default=None, help="Exit with code 1 if score is below threshold or P0 blocker triggers")
     p_score.add_argument("--json", action="store_true", dest="as_json", help="Output structured JSON")
     p_score.set_defaults(func=_cmd_score)

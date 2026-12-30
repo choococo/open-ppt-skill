@@ -1,14 +1,12 @@
-"""Pure-Python transparent PPTD v2 & PPTX scoring engine (40 Engineering + 60 Visual = 100).
+"""Pure-Python 32-item PPTD v2 & PPTX scoring engine (20 Auto / 45 pts + 12 Visual / 55 pts = 100).
 
-Design principles:
-- Transparency first: every check item, measured metric, and exact deduction rule is
-  printed directly in the Markdown tables so humans immediately see HOW scores were derived.
-- Honest separation of concerns:
-  - Tier A (40 pts): deterministic engineering hygiene computed by Python (`openppt score`).
-  - Tier B (60 pts): visual aesthetics & complex layout, MUST be scored from rendered images
-    by a human or multimodal Design Director (`--visual B1=...,B2=...,B3=...,B4=...,B5=...`).
-  - Without Tier B visual scores, `openppt score` reports ONLY Tier A (`XX / 40`) and NEVER
-    auto-awards an inflated 100-point A/S overall grade.
+- 6 Dimensions · 32 Atomic Checks + 4 P0 Blockers + Advisory section:
+  - D1–D4 (A1.1..A4.6): 20 deterministic Auto checks (45 pts) — universal across PPTD & external PPTX.
+  - D5–D6 (V5.1..V6.6): 12 multimodal Visual checks (55 pts) — scored from rendered slide images.
+  - Advisory: PPTD-specific tips ($token purity, speaker notes coverage, takeaway bar ratio)
+    that do NOT unfairly penalize external .pptx decks.
+- Auto-Only mode outputs XX/45 + Provisional grade capped at B (never auto-awards A/S without visual review).
+- Full Visual mode (`--visual V5.1=...,...` or `--visual D5=...,D6=...`) computes the certified 100-pt score & S/A/B/C/D grade.
 """
 
 from __future__ import annotations
@@ -21,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from PIL import Image
 
 from openppt.engine import pptx2pptd, validate_pptd
 
@@ -36,37 +35,21 @@ AI_BUZZWORDS = (
     "携手共创辉煌",
 )
 
-VISUAL_DIMENSIONS: tuple[dict[str, Any], ...] = (
-    {
-        "id": "B1",
-        "name": "3 秒眯眼焦点与视觉张力",
-        "max": 15.0,
-        "criteria": "离屏 2 米 3 秒锁定唯一主焦点；标题/模块/正文/脚注层级拉开；深浅明暗节奏自然",
-    },
-    {
-        "id": "B2",
-        "name": "图文融合与配图裁切质感",
-        "max": 15.0,
-        "criteria": "配图与业务强相关（零无关占位照）；截图清晰无腰斩残字；图注紧贴且画布融合度高",
-    },
-    {
-        "id": "B3",
-        "name": "复杂排版与跨页构图多样度",
-        "max": 12.0,
-        "criteria": "架构/流程具流向与层次（非盒子墙）；跨页构图随任务变化；带框卡片克制不堆砌",
-    },
-    {
-        "id": "B4",
-        "name": "去 AI 味文案与防追问数据视角",
-        "max": 10.0,
-        "criteria": "标题即结论（Action Title）；无三段复读与套话；数据含同比/目标对照、无表图 100% 重复",
-    },
-    {
-        "id": "B5",
-        "name": "品牌统一性与叙事逻辑闭环",
-        "max": 8.0,
-        "criteria": "全套字体/圆角/色板/页眉页脚统一；SCQA/MECE 自洽且图文一致；原文数据规则零篡改",
-    },
+CODE_FONTS = {"menlo", "consolas", "monaco", "courier new", "courier", "jetbrains mono", "fira code", "sf mono"}
+
+VISUAL_CHECKS: tuple[dict[str, Any], ...] = (
+    {"id": "V5.1", "dim": "D5", "name": "3 秒眯眼唯一主焦点", "max": 6.0, "criteria": "离屏 2 米 3 秒内一眼锁定唯一主焦点，不平铺失焦"},
+    {"id": "V5.2", "dim": "D5", "name": "色彩层级（1 主焦 + N 退让）", "max": 5.0, "criteria": "明度对比克制高级，主色聚焦、次要元素退让，无彩虹爆色"},
+    {"id": "V5.3", "dim": "D5", "name": "配图业务强相关（零无关占位）", "max": 5.0, "criteria": "全为业务实景/产品界面/高契合视觉，无咖啡桌椅/幕墙占位照"},
+    {"id": "V5.4", "dim": "D5", "name": "截图清晰度与零腰斩截字", "max": 5.0, "criteria": "截图锐利可读，无文字/卡片腰斩、无残缺标点、无蚂蚁字"},
+    {"id": "V5.5", "dim": "D5", "name": "图注亲密性与画布融合", "max": 4.0, "criteria": "图注紧贴所属图片，底图/大屏与画布自然融合无生硬硬边"},
+    {"id": "V5.6", "dim": "D5", "name": "复杂架构/流程有向层次", "max": 5.0, "criteria": "架构与流程具明确流向箭头与多区域层次，非无方向盒子墙"},
+    {"id": "V6.1", "dim": "D6", "name": "Action Title 结论力", "max": 5.0, "criteria": "标题即精准判断句，而非“背景介绍/产品功能”类空洞名词"},
+    {"id": "V6.2", "dim": "D6", "name": "跨页构图多样度", "max": 4.0, "criteria": "随阅读任务动态切换构图，不“同一张模板填 N 次”"},
+    {"id": "V6.3", "dim": "D6", "name": "防追问数据对照与零表图复读", "max": 5.0, "criteria": "数据页给同比/目标/占比变化对照，同页无图表+3行表 100% 重复"},
+    {"id": "V6.4", "dim": "D6", "name": "三线表与克制配色图表", "max": 4.0, "criteria": "去竖线专业表格、90%灰+10%主色克制图表，标签清晰"},
+    {"id": "V6.5", "dim": "D6", "name": "品牌视觉一致性", "max": 3.0, "criteria": "全套字体、圆角、色板、页眉页脚规范统一，具备品牌辨识度"},
+    {"id": "V6.6", "dim": "D6", "name": "SCQA/MECE 闭环与图文一致", "max": 4.0, "criteria": "整体叙事严密、图文完全吻合无张冠李戴，数据与规则零篡改"},
 )
 
 HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
@@ -108,18 +91,18 @@ def _overall_grade(score_100: float, has_blocker: bool = False) -> tuple[str, st
     if score_100 >= 80:
         return "A", "商业交付级（工程规整、视觉在线，可直接商业交付）"
     if score_100 >= 70:
-        return "B", "可用进阶级（工程或视觉有一项短板，建议定向打磨）"
+        return "B", "可用进阶级（结构合格，工程或视觉仍有提升空间）"
     return "C", "明显 AI 味（模板化或排版问题突出，不建议直接演示）"
 
 
-def _eng_status(eng_score: float, has_blocker: bool = False) -> str:
-    if has_blocker or eng_score < 24:
-        return "不通过（触发 P0 或 <24/40）"
-    if eng_score >= 35:
-        return "优秀（工程规整）"
-    if eng_score >= 30:
-        return "合格（有轻微工程瑕疵）"
-    return "偏弱（建议先修工程短板）"
+def _provisional_grade(auto_score: float, has_blocker: bool = False) -> tuple[str, str]:
+    """Auto-Only provisional grade (hard-capped at B; A/S requires Visual confirmation)."""
+    if has_blocker or auto_score < 25.0:
+        return "D (暂定)", "工程卫生未过线或触发 P0 红线"
+    pct = auto_score / 45.0
+    if pct >= 0.72:
+        return "B (暂定封顶)", "工程机审达标，待视觉盲评解锁 A / S 正式等级"
+    return "C (暂定)", "工程卫生存在多项扣分，建议先修再视觉评审"
 
 
 def _estimate_text_height(text: str, width: float, font_size: float, line_height: float) -> float:
@@ -155,8 +138,16 @@ def _collect_hardcoded_colors(obj: Any) -> int:
     return count
 
 
+def _char_overlap_ratio(a: str, b: str) -> float:
+    sa = {ch for ch in re.sub(r"\s+|[，。！？、：；,.!?:;“”\"'（）()·\-]", "", a)}
+    sb = {ch for ch in re.sub(r"\s+|[，。！？、：；,.!?:;“”\"'（）()·\-]", "", b)}
+    if len(sa) < 6 or len(sb) < 6:
+        return 0.0
+    return len(sa & sb) / min(len(sa), len(sb))
+
+
 def parse_visual_scores(spec: str | dict[str, float] | None) -> dict[str, float] | None:
-    """Parse `--visual B1=12,B2=11,B3=9,B4=8,B5=7` or a dict into validated visual scores."""
+    """Parse `--visual V5.1=5,V5.2=4.5,...` (12 atomic checks) or JSON file/dict."""
     if not spec:
         return None
     raw: dict[str, float] = {}
@@ -164,23 +155,29 @@ def parse_visual_scores(spec: str | dict[str, float] | None) -> dict[str, float]
         for k, v in spec.items():
             raw[str(k).strip().upper()] = float(v)
     else:
-        for part in str(spec).split(","):
-            part = part.strip()
-            if not part or "=" not in part:
-                continue
-            k, v = part.split("=", 1)
-            raw[k.strip().upper()] = float(v.strip())
+        s = str(spec).strip()
+        if s.endswith(".json") and Path(s).is_file():
+            data = json.loads(Path(s).read_text(encoding="utf-8"))
+            for k, v in data.items():
+                raw[str(k).strip().upper()] = float(v)
+        else:
+            for part in s.split(","):
+                part = part.strip()
+                if not part or "=" not in part:
+                    continue
+                k, v = part.split("=", 1)
+                raw[k.strip().upper()] = float(v.strip())
     if not raw:
         return None
     validated: dict[str, float] = {}
-    for meta in VISUAL_DIMENSIONS:
-        dim_id = meta["id"]
-        if dim_id not in raw:
-            raise ValueError(f"Missing visual dimension '{dim_id}' (expected all of B1..B5)")
-        val = raw[dim_id]
+    for meta in VISUAL_CHECKS:
+        cid = meta["id"]
+        if cid not in raw:
+            raise ValueError(f"Missing visual check '{cid}' (expected all 12 items V5.1..V6.6)")
+        val = raw[cid]
         if val < 0 or val > meta["max"]:
-            raise ValueError(f"Visual score for {dim_id} must be within 0..{meta['max']} (got {val})")
-        validated[dim_id] = round(val, 1)
+            raise ValueError(f"Visual score for {cid} must be within 0..{meta['max']} (got {val})")
+        validated[cid] = round(val, 1)
     return validated
 
 
@@ -190,7 +187,7 @@ def score_deck(
     density: str = "executive",
     visual_scores: str | dict[str, float] | None = None,
 ) -> dict[str, Any]:
-    """Score a PPTD v2 project OR an external `.pptx` file directly under the 40+60 rubric."""
+    """Score a PPTD v2 project OR an external `.pptx` file directly under the 32-item rubric."""
     parsed_visual = parse_visual_scores(visual_scores)
     p = Path(src).expanduser().resolve()
     if p.is_file() and p.suffix.lower() == ".pptx":
@@ -257,15 +254,24 @@ def _score_pptd_project(
         sugs_by_page.setdefault(loc, []).append(sug)
 
     content_image_usage: Counter[str] = Counter()
+    primary_fonts: set[str] = set()
     page_infos: list[dict[str, Any]] = []
     dark_pages = 0
+    takeaway_pages = 0
     total_hardcoded_colors = 0
     total_buzzwords = 0
+    total_title_takeaway_dups = 0
     total_bullet_risks = 0
     total_hollow_cards = 0
+    total_empty_sky = 0
+    total_fake_table_pages = 0
+    total_centered_body_pages = 0
+    total_stretched_images = 0
+    chrome_violations = 0
     dead_image_pages = 0
     notes_present = 0
     severe_contrast_issues = 0
+    card_wall_flags: list[bool] = []
 
     for idx, ref in enumerate(page_refs, start=1):
         rel = str(ref.get("path") if isinstance(ref, dict) else ref)
@@ -294,12 +300,21 @@ def _score_pptd_project(
         images: list[tuple[str, float, float, float, float, str]] = []
         content_images: list[str] = []
         occ_boxes: list[tuple[float, float, float, float]] = []
-
+        small_grid_rects = 0
+        has_native_table = False
+        has_takeaway = False
+        takeaway_text = ""
+        title_text = ""
         hardcoded_on_page = 0
         buzz_hits: list[str] = []
         bullet_risk = False
         body_fonts: list[float] = []
+        max_font = 0.0
         out_of_margin = 0
+        centered_body = False
+        stretched_imgs = 0
+        n_content_cards = 0
+        content_top_ys: list[float] = []
 
         for el in els:
             if not isinstance(el, dict):
@@ -313,6 +328,8 @@ def _score_pptd_project(
 
             if not is_full_bg and et in ("text", "shape", "image", "table", "chart", "icon"):
                 occ_boxes.append((x, y, x + max(0.0, w), y + max(0.0, h)))
+                if y >= 92 and y < H - 55:
+                    content_top_ys.append(y)
 
             if not is_full_bg and et in ("text", "table", "chart") and y < H - 46:
                 if x < 28 or (x + w) > (W - 28):
@@ -321,24 +338,70 @@ def _score_pptd_project(
             if et != "image":
                 hardcoded_on_page += _collect_hardcoded_colors(el)
 
+            if et == "table":
+                has_native_table = True
+
             if et == "shape" and not is_full_bg:
                 shapes.append((str(el.get("elementId") or ""), x, y, w, h))
+                if y >= H - 96 and h <= 46 and w >= W * 0.80:
+                    has_takeaway = True
+                if 30 <= w <= 260 and 18 <= h <= 44 and y >= 95:
+                    small_grid_rects += 1
+                if w >= 120 and h >= 80 and y >= 90:
+                    n_content_cards += 1
+
             elif et == "image":
-                src_img = str((el.get("content") or {}).get("src") or el.get("src") or "")
+                c = el.get("content") or {}
+                src_img = str(c.get("src") or el.get("src") or "")
+                fit_mode = str(c.get("fit") or el.get("fit") or "").lower()
                 images.append((str(el.get("elementId") or ""), x, y, w, h, src_img))
                 is_logo_or_chrome = (max(w, h) <= 135) or (y + h <= 92) or (y >= H - 62)
                 if src_img and not src_img.endswith(".svg") and not is_full_bg and not is_logo_or_chrome:
                     content_image_usage[src_img] += 1
                     content_images.append(src_img)
+                # Aspect-ratio stretch check (only when fit is stretch/fill or unset on local raster image)
+                if src_img and not src_img.endswith(".svg") and fit_mode not in ("contain", "cover") and w > 40 and h > 40:
+                    img_path = (root / src_img).resolve()
+                    if img_path.is_file():
+                        try:
+                            with Image.open(img_path) as im:
+                                iw, ih = im.size
+                            if iw > 0 and ih > 0:
+                                nat_r = iw / ih
+                                box_r = w / h
+                                dist = max(nat_r / box_r, box_r / nat_r)
+                                if dist > 1.38:
+                                    stretched_imgs += 1
+                        except OSError:
+                            pass
+
             elif et == "text":
                 c = el.get("content") or {}
                 txt = str(c.get("text") or "")
                 fs = float(c.get("fontSize") or 12.0)
                 lh = float(c.get("lineHeight") or 1.35)
                 role = str(el.get("role") or "")
+                align = c.get("align") or ["left", "top"]
+                h_align = str(align[0]).lower() if isinstance(align, list) and align else "left"
+                ff = c.get("fontFamily")
+                if isinstance(ff, dict):
+                    for fk in ("ea", "latin"):
+                        fv = str(ff.get(fk) or "").strip()
+                        if fv and fv.lower() not in CODE_FONTS:
+                            primary_fonts.add(fv)
+                elif isinstance(ff, str) and ff.strip() and ff.strip().lower() not in CODE_FONTS:
+                    primary_fonts.add(ff.strip())
+
+                max_font = max(max_font, fs)
+                if (role == "title" or (fs >= 18.0 and y <= 145)) and len(txt.strip()) >= 4 and not title_text:
+                    title_text = txt.strip()
+                if y >= H - 96 and h <= 46 and w >= W * 0.65:
+                    takeaway_text = txt.strip()
                 in_content_zone = 82.0 <= y <= (H - 54.0)
                 if role not in ("note", "label", "title") and in_content_zone and len(txt.strip()) >= 16:
                     body_fonts.append(fs)
+                    if ptype == "content" and h_align == "center" and len(txt.strip()) >= 28 and w >= 260:
+                        centered_body = True
                 if _has_mixed_bullet_risk(txt):
                     bullet_risk = True
                 for bw in AI_BUZZWORDS:
@@ -346,6 +409,29 @@ def _score_pptd_project(
                         buzz_hits.append(bw)
                 est_h = _estimate_text_height(txt, w, fs, lh)
                 texts.append((str(el.get("elementId") or ""), x, y, w, h, fs, est_h, txt))
+
+        if has_takeaway:
+            takeaway_pages += 1
+
+        # Fake table detection (>=12 small grid rects on a page with no native table)
+        is_fake_table = (not has_native_table) and (small_grid_rects >= 12)
+        if is_fake_table:
+            total_fake_table_pages += 1
+
+        # Page Chrome compliance
+        chrome_bad = (ptype == "cover" and has_takeaway) or (ptype == "content" and not title_text)
+        if chrome_bad:
+            chrome_violations += 1
+
+        # Title vs bottom takeaway near-duplicate check
+        title_takeaway_dup = bool(title_text and takeaway_text and _char_overlap_ratio(title_text, takeaway_text) >= 0.68)
+        if title_takeaway_dup:
+            total_title_takeaway_dups += 1
+
+        # Empty sky check (>90px gap below header line y=86 on content slides)
+        empty_sky = ptype == "content" and bool(content_top_ys) and (min(content_top_ys) - 86.0 > 90.0)
+        if empty_sky:
+            total_empty_sky += 1
 
         is_dead_image = (
             ptype == "content"
@@ -392,10 +478,17 @@ def _score_pptd_project(
                     p_contrast_severe += 1
         severe_contrast_issues += p_contrast_severe
 
+        median_body = sorted(body_fonts)[len(body_fonts) // 2] if body_fonts else 12.0
+        min_body = min(body_fonts) if body_fonts else 12.0
+        hier_ratio = max_font / max(8.0, median_body)
+        card_wall_flags.append(n_content_cards >= 3)
+
         total_hardcoded_colors += hardcoded_on_page
         total_buzzwords += len(buzz_hits)
         total_bullet_risks += int(bullet_risk)
         total_hollow_cards += hollow_cards
+        total_centered_body_pages += int(centered_body)
+        total_stretched_images += stretched_imgs
 
         page_infos.append(
             {
@@ -407,9 +500,16 @@ def _score_pptd_project(
                 "hasNotes": has_notes,
                 "outOfMargin": out_of_margin,
                 "buzzwords": buzz_hits,
+                "titleTakeawayDup": title_takeaway_dup,
                 "bulletRisk": bullet_risk,
                 "hollowCards": hollow_cards,
-                "minBodyFont": min(body_fonts) if body_fonts else 12.0,
+                "emptySky": empty_sky,
+                "minBodyFont": min_body,
+                "hierRatio": hier_ratio,
+                "centeredBody": centered_body,
+                "stretchedImgs": stretched_imgs,
+                "isFakeTable": is_fake_table,
+                "chromeBad": chrome_bad,
                 "isDeadImage": is_dead_image,
                 "contentImages": content_images,
                 "severeContrast": p_contrast_severe,
@@ -420,168 +520,102 @@ def _score_pptd_project(
     dup_images = {k: v for k, v in content_image_usage.items() if v > 1}
     dup_image_excess = sum(v - 1 for v in dup_images.values())
 
+    # Count max consecutive card-wall pages
+    max_consec_cards = 0
+    cur_consec = 0
+    for flag in card_wall_flags:
+        if flag:
+            cur_consec += 1
+            max_consec_cards = max(max_consec_cards, cur_consec)
+        else:
+            cur_consec = 0
+
     err_cnt = int(val_report.get("errors") or 0)
     warn_cnt = int(val_report.get("warnings") or 0)
     contrast_warns = sum(1 for i in issues if i.get("code") == "LowTextContrast")
     overlap_cnt = sum(1 for s in suggestions if s.get("code") in ("TextOverlap", "LineTextOverlap"))
     jitter_cnt = sum(1 for s in suggestions if s.get("code") == "EdgeJitter")
+    boxed_ratio = float(design_audit.get("boxedCardPageRatio") or 0.0)
     avg_ws = sum(p["whitespace"] for p in page_infos) / n_pages
+    margin_hits = sum(p["outOfMargin"] for p in page_infos)
 
-    # --- P0 Blockers ---
+    # --- 4 P0 Blockers ---
     blockers: list[str] = []
     if dead_image_pages > 0:
-        blockers.append(f"B2 整页死图：{dead_image_pages} 页内容页疑似整页静态图")
+        blockers.append(f"P0-2 整页死图：{dead_image_pages} 页内容页疑似整页静态图")
     if err_cnt > 0 or overlap_cnt > 0:
-        blockers.append(f"B3 结构错误或遮挡：errors={err_cnt}, overlaps={overlap_cnt}")
+        blockers.append(f"P0-3 结构错误或严重遮挡：errors={err_cnt}, overlaps={overlap_cnt}")
     if severe_contrast_issues > 0:
-        blockers.append(f"B4 严重低对比度：{severe_contrast_issues} 处 <2.8:1 不可读文字")
+        blockers.append(f"P0-4 严重低对比度：{severe_contrast_issues} 处 <2.8:1 不可读文字")
 
-    # --- Tier A: 5 Engineering Hygiene Dimensions (Total = 40 pts, 100% transparent formulas) ---
-    eng_dims: list[dict[str, Any]] = []
+    # --- 20 Atomic Auto Checks (D1..D4 = 45.0 pts) ---
+    def _chk(cid: str, dim: str, name: str, max_pt: float, pen: float, basis: str) -> dict[str, Any]:
+        sc = round(max(0.0, max_pt - pen), 2)
+        status = "PASS" if sc >= max_pt - 1e-6 else ("PARTIAL" if sc >= max_pt * 0.5 else "FAIL")
+        return {"id": cid, "dim": dim, "name": name, "max": max_pt, "score": sc, "status": status, "basis": basis}
 
-    # A1: Engineering Compliance & Native Editability (10)
-    a1 = 10.0
-    a1_ded: list[str] = []
-    if err_cnt:
-        pen = min(6.0, err_cnt * 3.0)
-        a1 -= pen
-        a1_ded.append(f"校验错误 {err_cnt} 处 (-{pen:.1f})")
-    if dead_image_pages:
-        pen = min(6.0, dead_image_pages * 4.0)
-        a1 -= pen
-        a1_ded.append(f"死图内容页 {dead_image_pages} 页 (-{pen:.1f})")
-    if not is_imported_pptx and total_hardcoded_colors > n_pages * 2:
-        pen = round(min(2.0, (total_hardcoded_colors - n_pages * 2) * 0.2), 1)
-        a1 -= pen
-        a1_ded.append(f"PPTD 硬编码色值 {total_hardcoded_colors} 处 (-{pen:.1f})")
-    eng_dims.append(
-        {
-            "id": "A1",
-            "name": "工程合规与原生可编辑",
-            "max": 10.0,
-            "score": round(max(0.0, a1), 1),
-            "criteria": "Schema/路径/图标 0 错；无整页死图；PPTD 全语义 $token（外部 PPTX 免扣）",
-            "basis": "；".join(a1_ded) or "0 错误、0 死图，原生可编辑结构合规",
-        }
-    )
+    auto_checks: list[dict[str, Any]] = []
 
-    # A2: Safe Margins, Whitespace & Card Density (8)
-    a2 = 8.0
-    a2_ded: list[str] = []
+    # D1: Structure & Native Engineering (10.0)
+    auto_checks.append(_chk("A1.1", "D1", "Schema / 路径 / 图标合规", 3.0, min(3.0, err_cnt * 1.5), f"errors={err_cnt}" if err_cnt else "0 错误"))
+    auto_checks.append(_chk("A1.2", "D1", "非死图原生可编辑", 3.0, min(3.0, dead_image_pages * 2.0), f"疑似死图 {dead_image_pages} 页" if dead_image_pages else "100% 原生可编辑"))
+    auto_checks.append(_chk("A1.3", "D1", "真表格/真图表（反形状拼假表）", 2.5, min(2.5, total_fake_table_pages * 1.2), f"疑似假表 {total_fake_table_pages} 页" if total_fake_table_pages else "无形状拼假表"))
+    n_fonts = len(primary_fonts)
+    auto_checks.append(_chk("A1.4", "D1", "全稿字体族克制（≤2 种）", 1.5, min(1.5, max(0, n_fonts - 2) * 0.5), f"使用 {n_fonts} 种主字体（{', '.join(sorted(primary_fonts)[:3])}）"))
+
+    # D2: Layout Safety & Space (12.0)
+    auto_checks.append(_chk("A2.1", "D2", "左右安全边距（≥28px）", 2.5, min(2.5, margin_hits * 0.5), f"越界 {margin_hits} 处" if margin_hits else "全部在安全区内"))
     ws_lo, ws_hi = (0.32, 0.60) if density == "presentation" else (0.20, 0.52)
-    if avg_ws < ws_lo:
-        pen = round(min(3.0, (ws_lo - avg_ws) * 25.0), 1)
-        a2 -= pen
-        a2_ded.append(f"平均留白 {avg_ws * 100:.1f}% < {ws_lo * 100:.0f}% (-{pen:.1f})")
-    elif avg_ws > ws_hi:
-        pen = round(min(2.0, (avg_ws - ws_hi) * 15.0), 1)
-        a2 -= pen
-        a2_ded.append(f"平均留白 {avg_ws * 100:.1f}% > {ws_hi * 100:.0f}% (-{pen:.1f})")
-    margin_hits = sum(p["outOfMargin"] for p in page_infos)
-    if margin_hits:
-        pen = round(min(3.0, margin_hits * 1.0), 1)
-        a2 -= pen
-        a2_ded.append(f"边距越界 {margin_hits} 处 (-{pen:.1f})")
-    if total_hollow_cards:
-        pen = round(min(2.5, total_hollow_cards * 0.6), 1)
-        a2 -= pen
-        a2_ded.append(f"卡内空洞(>56px) {total_hollow_cards} 处 (-{pen:.1f})")
-    eng_dims.append(
-        {
-            "id": "A2",
-            "name": "安全边距、留白与卡内密度",
-            "max": 8.0,
-            "score": round(max(0.0, a2), 1),
-            "criteria": f"左右安全边距 ≥28px；平均并集留白 {ws_lo * 100:.0f}–{ws_hi * 100:.0f}%；无 >56px 卡内空洞",
-            "basis": "；".join(a2_ded) or f"平均留白 {avg_ws * 100:.1f}%，0 越界、0 空洞",
-        }
-    )
+    ws_pen = min(2.5, (ws_lo - avg_ws) * 20.0) if avg_ws < ws_lo else (min(1.5, (avg_ws - ws_hi) * 12.0) if avg_ws > ws_hi else 0.0)
+    auto_checks.append(_chk("A2.2", "D2", f"分档并集留白率（{ws_lo * 100:.0f}–{ws_hi * 100:.0f}%）", 2.5, ws_pen, f"实测平均留白 {avg_ws * 100:.1f}%"))
+    void_hits = total_hollow_cards + total_empty_sky
+    auto_checks.append(_chk("A2.3", "D2", "无卡内空洞与上半区空天", 2.0, min(2.0, void_hits * 0.4), f"空洞 {total_hollow_cards} 处 / 空天 {total_empty_sky} 页" if void_hits else "纵深空间均衡"))
+    auto_checks.append(_chk("A2.4", "D2", "文本与线条零重叠", 3.0, min(3.0, overlap_cnt * 1.5), f"重叠 {overlap_cnt} 处" if overlap_cnt else "0 重叠"))
+    auto_checks.append(_chk("A2.5", "D2", "同列对齐精度（零 EdgeJitter）", 2.0, min(2.0, jitter_cnt * 0.25), f"{jitter_cnt} 页存在 2–5px 轻微抖动" if jitter_cnt else "对齐精准"))
 
-    # A3: Alignment & Anti-Overlap (8)
-    a3 = 8.0
-    a3_ded: list[str] = []
-    if overlap_cnt:
-        pen = round(min(6.0, overlap_cnt * 3.0), 1)
-        a3 -= pen
-        a3_ded.append(f"文本/线条重叠 {overlap_cnt} 处 (-{pen:.1f})")
-    if jitter_cnt:
-        pen = round(min(2.5, jitter_cnt * 0.5), 1)
-        a3 -= pen
-        a3_ded.append(f"左边缘轻微抖动 {jitter_cnt} 页 (-{pen:.1f})")
-    eng_dims.append(
-        {
-            "id": "A3",
-            "name": "对齐精度与零遮挡",
-            "max": 8.0,
-            "score": round(max(0.0, a3), 1),
-            "criteria": "零 TextOverlap / LineTextOverlap；零同列 2–5px EdgeJitter 边缘抖动",
-            "basis": "；".join(a3_ded) or "0 重叠、0 边缘抖动",
-        }
-    )
+    # D3: Typography Hierarchy & Ergonomics (11.0)
+    small_body_pages = sum(1 for p in page_infos if p["minBodyFont"] < 10.5)
+    auto_checks.append(_chk("A3.1", "D3", "正文字号底线（≥10.5pt）", 3.0, min(3.0, (small_body_pages / n_pages) * 4.0), f"{small_body_pages}/{n_pages} 页正文 <10.5pt" if small_body_pages else "全部长正文 ≥10.5pt"))
+    content_pages = [p for p in page_infos if p["pageType"] == "content"]
+    good_hier = sum(1 for p in content_pages if p["hierRatio"] >= 1.25)
+    hier_rate = good_hier / max(1, len(content_pages))
+    auto_checks.append(_chk("A3.2", "D3", "4 级字号阶梯比（≥1.25×）", 2.0, 0.0 if hier_rate >= 0.9 else min(2.0, (0.9 - hier_rate) * 5.0), f"{good_hier}/{max(1, len(content_pages))} 页达标"))
+    auto_checks.append(_chk("A3.3", "D3", "正文与多行列表左对齐", 2.0, min(2.0, total_centered_body_pages * 0.5), f"{total_centered_body_pages} 页长正文居中" if total_centered_body_pages else "长正文均左对齐"))
+    auto_checks.append(_chk("A3.4", "D3", "无 • 跨字库混排抖动", 1.5, min(1.5, total_bullet_risks * 0.75), f"{total_bullet_risks} 页存在 • 中英混排" if total_bullet_risks else "无混排风险"))
+    auto_checks.append(_chk("A3.5", "D3", "像素对比度达标", 2.5, min(2.5, (contrast_warns / n_pages) * 2.5), f"{contrast_warns} 处对比度偏紧" if contrast_warns else "0 对比度告警"))
 
-    # A4: Font Floor & Bullet Safety (7)
-    a4 = 7.0
-    a4_ded: list[str] = []
-    small_body_pages = sum(1 for p in page_infos if p["minBodyFont"] < 10.0)
-    if small_body_pages:
-        pen = round(min(4.0, (small_body_pages / n_pages) * 5.0), 1)
-        a4 -= pen
-        a4_ded.append(f"{small_body_pages}/{n_pages} 页正文 <10pt (-{pen:.1f})")
-    if total_bullet_risks:
-        pen = round(min(3.0, total_bullet_risks * 1.2), 1)
-        a4 -= pen
-        a4_ded.append(f"{total_bullet_risks} 页 • 中英混排抖动风险 (-{pen:.1f})")
-    eng_dims.append(
-        {
-            "id": "A4",
-            "name": "字号底线与符号安全",
-            "max": 7.0,
-            "score": round(max(0.0, a4), 1),
-            "criteria": "内容区长正文(≥16字) ≥10pt（排除页眉/注脚）；无单框 • 混排中英文首字",
-            "basis": "；".join(a4_ded) or "全部正文 ≥10pt，无圆点混排风险",
-        }
-    )
+    # D4: Anti-Template & Media Hygiene (12.0)
+    auto_checks.append(_chk("A4.1", "D4", "Page Chrome 页型外壳合规", 2.0, min(2.0, chrome_violations * 0.5), f"{chrome_violations} 页缺标题或封面外壳违规" if chrome_violations else "页型外壳规范"))
+    pacing_pen = 1.5 if (n_pages >= 6 and dark_pages == 0) else 0.0
+    auto_checks.append(_chk("A4.2", "D4", "深浅/焦点页节奏", 2.0, pacing_pen, f"含 {dark_pages} 页深色页" if dark_pages else "全浅色无深浅呼吸节奏"))
+    card_cap = 0.35 if density == "presentation" else 0.55
+    card_pen = min(1.5, max(0.0, boxed_ratio - card_cap) * 5.0) + (1.0 if max_consec_cards >= 3 else 0.0)
+    auto_checks.append(_chk("A4.3", "D4", "卡片占比与禁连页同构墙", 2.5, min(2.5, card_pen), f"卡片页 {boxed_ratio * 100:.0f}%，最长连续多卡 {max_consec_cards} 页"))
+    auto_checks.append(_chk("A4.4", "D4", "图片原始纵横比零拉伸", 2.0, min(2.0, total_stretched_images * 0.5), f"{total_stretched_images} 张图片比例失真" if total_stretched_images else "全部图片比例正常"))
+    auto_checks.append(_chk("A4.5", "D4", "正文配图零跨页复读", 1.5, min(1.5, dup_image_excess * 0.4), f"正文配图复读 {dup_image_excess} 次" if dup_image_excess else "无正文配图复读"))
+    copy_hits = total_buzzwords + total_title_takeaway_dups
+    auto_checks.append(_chk("A4.6", "D4", "零 AI 套话与标题/底栏复读", 2.0, min(2.0, copy_hits * 0.6), f"AI套话 {total_buzzwords} 处 / 标题底栏复读 {total_title_takeaway_dups} 页" if copy_hits else "文案纯净无套话"))
 
-    # A5: Contrast, Deduplication, Copy Purity & Notes (7)
-    a5 = 7.0
-    a5_ded: list[str] = []
-    if contrast_warns:
-        pen = round(min(2.5, (contrast_warns / n_pages) * 2.5), 1)
-        a5 -= pen
-        a5_ded.append(f"对比度偏紧 {contrast_warns} 处 (-{pen:.1f})")
-    if dup_image_excess:
-        pen = round(min(2.0, dup_image_excess * 0.8), 1)
-        a5 -= pen
-        a5_ded.append(f"正文配图跨页复读 {dup_image_excess} 次 (-{pen:.1f})")
-    if total_buzzwords:
-        pen = round(min(2.0, total_buzzwords * 1.0), 1)
-        a5 -= pen
-        a5_ded.append(f"AI 套话 {total_buzzwords} 处 (-{pen:.1f})")
-    notes_ratio = notes_present / n_pages
-    if notes_ratio < 0.8:
-        pen = round((1.0 - notes_ratio) * 1.0, 1)
-        a5 -= pen
-        a5_ded.append(f"讲稿覆盖 {notes_present}/{n_pages} (-{pen:.1f})")
-    eng_dims.append(
-        {
-            "id": "A5",
-            "name": "对比度、去重与基础规范",
-            "max": 7.0,
-            "score": round(max(0.0, a5), 1),
-            "criteria": "像素对比度 0 警；正文图零跨页复读（排除页眉 LOGO）；零 AI 套话；讲稿覆盖",
-            "basis": "；".join(a5_ded) or f"0 对比度告警、0 复读图、0 套话，讲稿 {notes_present}/{n_pages}",
-        }
-    )
+    # Group D1..D4 dimension totals
+    dim_meta = [
+        ("D1", "结构与原生工程", 10.0, "Auto"),
+        ("D2", "版面安全与空间", 12.0, "Auto"),
+        ("D3", "排版层级与工效", 11.0, "Auto"),
+        ("D4", "反模板与素材合规", 12.0, "Auto"),
+    ]
+    dim_summary: list[dict[str, Any]] = []
+    for did, dname, dmax, dmode in dim_meta:
+        dsc = round(sum(c["score"] for c in auto_checks if c["dim"] == did), 1)
+        dim_summary.append({"id": did, "name": dname, "max": dmax, "score": dsc, "mode": dmode})
 
-    eng_total = round(sum(d["score"] for d in eng_dims), 1)
+    auto_total = round(sum(c["score"] for c in auto_checks), 1)
 
-    # --- Per-Slide Engineering Hygiene Scores (each 0..40) ---
+    # --- Per-Slide Engineering Scores (each 0..45) ---
     slide_scores: list[dict[str, Any]] = []
     for pinfo in page_infos:
         rel = pinfo["rel"]
-        ps = 40.0
+        ps = 45.0
         pnotes: list[str] = []
-
         p_issues = issues_by_page.get(rel) or []
         p_errs = sum(1 for i in p_issues if i.get("level") == "error")
         p_contrast = sum(1 for i in p_issues if i.get("code") == "LowTextContrast")
@@ -590,52 +624,57 @@ def _score_pptd_project(
         p_jitter = sum(1 for s in p_sugs if s.get("code") == "EdgeJitter")
 
         if p_errs:
-            pen = min(12.0, p_errs * 6.0)
-            ps -= pen
-            pnotes.append(f"校验错误×{p_errs}(-{pen:.0f})")
+            ps -= min(12.0, p_errs * 6.0)
+            pnotes.append(f"错误×{p_errs}")
         if pinfo["severeContrast"]:
-            pen = min(10.0, pinfo["severeContrast"] * 5.0)
-            ps -= pen
-            pnotes.append(f"严重低对比×{pinfo['severeContrast']}(-{pen:.0f})")
+            ps -= min(10.0, pinfo["severeContrast"] * 5.0)
+            pnotes.append(f"严重低对比×{pinfo['severeContrast']}")
         elif p_contrast:
-            pen = min(3.0, p_contrast * 1.5)
-            ps -= pen
-            pnotes.append(f"对比度偏紧×{p_contrast}(-{pen:.1f})")
+            ps -= min(3.0, p_contrast * 1.5)
+            pnotes.append(f"对比度偏紧×{p_contrast}")
         if p_overlap:
-            pen = min(10.0, p_overlap * 5.0)
-            ps -= pen
-            pnotes.append(f"重叠×{p_overlap}(-{pen:.0f})")
+            ps -= min(10.0, p_overlap * 5.0)
+            pnotes.append(f"重叠×{p_overlap}")
         if p_jitter:
             ps -= 1.5
-            pnotes.append("边缘抖动(-1.5)")
+            pnotes.append("轻微抖动")
         if pinfo["isDeadImage"]:
-            ps -= 16.0
-            pnotes.append("疑似死图(-16)")
+            ps -= 18.0
+            pnotes.append("疑似死图")
+        if pinfo["isFakeTable"]:
+            ps -= 4.0
+            pnotes.append("疑似假表")
         if pinfo["outOfMargin"]:
-            pen = min(4.0, pinfo["outOfMargin"] * 1.5)
-            ps -= pen
-            pnotes.append(f"越界×{pinfo['outOfMargin']}(-{pen:.1f})")
+            ps -= min(4.0, pinfo["outOfMargin"] * 1.5)
+            pnotes.append(f"越界×{pinfo['outOfMargin']}")
         if pinfo["hollowCards"]:
-            pen = min(3.0, pinfo["hollowCards"] * 1.5)
-            ps -= pen
-            pnotes.append(f"卡内空洞×{pinfo['hollowCards']}(-{pen:.1f})")
+            ps -= min(3.0, pinfo["hollowCards"] * 1.5)
+            pnotes.append(f"卡内空洞×{pinfo['hollowCards']}")
+        if pinfo["emptySky"]:
+            ps -= 2.0
+            pnotes.append("上半区空天")
+        if pinfo["minBodyFont"] < 10.5:
+            ps -= 3.0
+            pnotes.append(f"正文偏小({pinfo['minBodyFont']:.1f}pt)")
+        if pinfo["centeredBody"]:
+            ps -= 2.0
+            pnotes.append("长正文居中")
         if pinfo["bulletRisk"]:
             ps -= 2.5
-            pnotes.append("圆点混排(-2.5)")
+            pnotes.append("•混排风险")
+        if pinfo["stretchedImgs"]:
+            ps -= min(4.0, pinfo["stretchedImgs"] * 2.0)
+            pnotes.append(f"图片拉伸×{pinfo['stretchedImgs']}")
         if pinfo["buzzwords"]:
-            pen = min(4.0, len(pinfo["buzzwords"]) * 2.0)
-            ps -= pen
-            pnotes.append(f"AI套话(-{pen:.0f})")
-        if pinfo["minBodyFont"] < 10.0:
-            ps -= 3.0
-            pnotes.append(f"正文偏小 {pinfo['minBodyFont']:.1f}pt(-3)")
+            ps -= min(4.0, len(pinfo["buzzwords"]) * 2.0)
+            pnotes.append("AI套话")
+        if pinfo["titleTakeawayDup"]:
+            ps -= 2.0
+            pnotes.append("标题底栏复读")
         p_dups = [im for im in pinfo["contentImages"] if dup_images.get(im, 0) > 1]
         if p_dups:
             ps -= 2.0
-            pnotes.append("复用正文图(-2)")
-        if not pinfo["hasNotes"]:
-            ps -= 1.0
-            pnotes.append("无备注(-1)")
+            pnotes.append("复用正文图")
 
         ps = round(max(0.0, ps), 1)
         slide_scores.append(
@@ -644,31 +683,44 @@ def _score_pptd_project(
                 "rel": rel,
                 "pageType": pinfo["pageType"],
                 "whitespace": round(pinfo["whitespace"] * 100.0, 1),
-                "engScore": ps,
+                "autoScore": ps,
                 "notes": "；".join(pnotes) or "0 扣分 ✅",
             }
         )
 
-    avg_slide_eng = round(sum(s["engScore"] for s in slide_scores) / max(1, len(slide_scores)), 1)
+    avg_slide_auto = round(sum(s["autoScore"] for s in slide_scores) / max(1, len(slide_scores)), 1)
 
-    # --- Tier B (60 pts) & Final 100-pt Merge (only when visual scores provided!) ---
-    vis_dims: list[dict[str, Any]] = []
-    vis_total: float | None = None
+    # --- 12 Atomic Visual Checks (D5..D6 = 55.0 pts) ---
+    visual_items: list[dict[str, Any]] = []
+    visual_total: float | None = None
     final_total: float | None = None
-    overall_grade: str | None = None
-    verdict: str
 
     if visual_scores:
-        for meta in VISUAL_DIMENSIONS:
-            sc = visual_scores[meta["id"]]
-            vis_dims.append({**meta, "score": sc})
-        vis_total = round(sum(d["score"] for d in vis_dims), 1)
-        final_total = round(eng_total + vis_total, 1)
-        overall_grade, verdict = _overall_grade(final_total, has_blocker=bool(blockers))
+        for meta in VISUAL_CHECKS:
+            visual_items.append({**meta, "score": visual_scores[meta["id"]]})
+        d5_sc = round(sum(v["score"] for v in visual_items if v["dim"] == "D5"), 1)
+        d6_sc = round(sum(v["score"] for v in visual_items if v["dim"] == "D6"), 1)
+        dim_summary.append({"id": "D5", "name": "视觉张力与图文融合", "max": 30.0, "score": d5_sc, "mode": "Visual"})
+        dim_summary.append({"id": "D6", "name": "叙事说服与品牌质感", "max": 25.0, "score": d6_sc, "mode": "Visual"})
+        visual_total = round(d5_sc + d6_sc, 1)
+        final_total = round(auto_total + visual_total, 1)
+        grade, verdict = _overall_grade(final_total, has_blocker=bool(blockers))
+        is_certified = True
     else:
-        for meta in VISUAL_DIMENSIONS:
-            vis_dims.append({**meta, "score": None})
-        verdict = f"仅完成 A 档机审（{_eng_status(eng_total, bool(blockers))}）；待 B 档看图盲评后合算 100 分总评"
+        for meta in VISUAL_CHECKS:
+            visual_items.append({**meta, "score": None})
+        dim_summary.append({"id": "D5", "name": "视觉张力与图文融合", "max": 30.0, "score": None, "mode": "Visual"})
+        dim_summary.append({"id": "D6", "name": "叙事说服与品牌质感", "max": 25.0, "score": None, "mode": "Visual"})
+        grade, verdict = _provisional_grade(auto_total, has_blocker=bool(blockers))
+        is_certified = False
+
+    # Advisory (PPTD-specific / non-blocking engineering recommendations, excluded from cross-tool 100 pts)
+    advisories: list[str] = [
+        f"演讲备注（notes）覆盖度：`{notes_present}/{n_pages}` 页",
+        f"底部结论条占比：`{takeaway_pages}/{n_pages}` 页（建议 ≤ 30%）",
+    ]
+    if not is_imported_pptx:
+        advisories.append(f"PPTD `$token` 主题纯度：检测到 `{total_hardcoded_colors}` 处硬编码色值（越少换肤越稳）")
 
     return {
         "title": title,
@@ -676,18 +728,21 @@ def _score_pptd_project(
         "sourceType": "pptx" if is_imported_pptx else "pptd",
         "density": density,
         "pages": len(slide_scores),
-        "engScore": eng_total,
-        "engMax": 40.0,
-        "avgSlideEngScore": avg_slide_eng,
-        "visualScore": vis_total,
-        "visualMax": 60.0,
+        "certified": is_certified,
+        "autoScore": auto_total,
+        "autoMax": 45.0,
+        "avgSlideAutoScore": avg_slide_auto,
+        "visualScore": visual_total,
+        "visualMax": 55.0,
         "totalScore": final_total,
-        "grade": overall_grade,
+        "grade": grade,
         "verdict": verdict,
         "blockers": blockers,
-        "engineeringDimensions": eng_dims,
-        "visualDimensions": vis_dims,
+        "dimensions": dim_summary,
+        "autoChecks": auto_checks,
+        "visualChecks": visual_items,
         "slides": slide_scores,
+        "advisories": advisories,
         "summary": {
             "errors": err_cnt,
             "warnings": warn_cnt,
@@ -698,84 +753,117 @@ def _score_pptd_project(
     }
 
 
-def format_markdown_report(result: dict[str, Any], *, include_rubric: bool = True) -> str:
-    """Render the transparent 40+60 scoring report with full criteria & deduction tables."""
+def format_markdown_report(
+    result: dict[str, Any],
+    *,
+    include_rubric: bool = True,
+    render_dir: str | None = None,
+) -> str:
+    """Render the full 6-dimension / 32-item Markdown score report."""
     s = result["summary"]
     lines: list[str] = [
         f"# PPT 质量评分报告：{result['title']}",
         "",
-        "> **评分依据**：公开细则见 `skills/open-ppt/reference/scoring-rubric.md`（**A 档工程卫生 40 分机审 + B 档视觉审美 60 分看图盲评 = 100 分**；纯机审绝不越权发 100 分总评或 S/A 等级）。",
+        "> **评分依据**：公开 32 条原子细则见 `skills/open-ppt/reference/scoring-rubric.md`（**D1–D4 机审 20 项 / 45 分 + D5–D6 视觉 12 项 / 55 分 = 100 分**）。",
         "",
     ]
-    if result["totalScore"] is not None:
+    if result["certified"] and result["totalScore"] is not None:
         lines.append(
-            f"- **最终总评（A+B）**：**{result['totalScore']:.1f} / 100**（等级：**{result['grade']}** — {result['verdict']}）"
+            f"- **最终认证总评**：**{result['totalScore']:.1f} / 100**（等级：**{result['grade']}** — {result['verdict']}）"
         )
         lines.append(
-            f"- **双轨拆解**：A 档工程卫生 `{result['engScore']:.1f} / 40` ＋ B 档视觉审美 `{result['visualScore']:.1f} / 60`"
+            f"- **双轨构成**：机审工程分 `{result['autoScore']:.1f} / 45`（{result['autoScore'] / 45 * 100:.0f}%） ＋ 视觉审美分 `{result['visualScore']:.1f} / 55`（{result['visualScore'] / 55 * 100:.0f}%）"
         )
     else:
         lines.append(
-            f"- **A 档工程卫生分（自动机审）**：**{result['engScore']:.1f} / 40**（逐页工程均分 `{result['avgSlideEngScore']:.1f} / 40`）"
+            f"- **机审工程分（20 项 Auto）**：**{result['autoScore']:.1f} / 45**（达成率 `{result['autoScore'] / 45 * 100:.0f}%`，逐页均分 `{result['avgSlideAutoScore']:.1f} / 45`）"
         )
-        lines.append(f"- **最终 100 分总评**：**待 B 档看图盲评合算**（{result['verdict']}）")
+        lines.append(f"- **当前状态**：**{result['grade']}** — {result['verdict']}")
 
     lines.append(
-        f"- **基础体检**：共 `{result['pages']}` 页（`{result['sourceType']}`，`{result['density']}` 档） · `errors={s['errors']}` · 平均留白 `{s['avgWhitespacePct']}%` · 深色页 `{s['darkFocalPages']}` 页 · 讲稿 `{s['notesCoverage']}`"
+        f"- **基础体检**：共 `{result['pages']}` 页（`{result['sourceType']}`，`{result['density']}` 档） · `errors={s['errors']}` · 平均留白 `{s['avgWhitespacePct']}%` · 深色页 `{s['darkFocalPages']}` 页"
     )
+    if render_dir:
+        lines.append(f"- **渲染图目录**：`{render_dir}`")
     if result["blockers"]:
         lines.append(f"- **P0 一票否决项（阻断）**：{'；'.join(result['blockers'])}")
     else:
         lines.append("- **P0 一票否决项**：无触发 ✅")
 
+    # Dimension summary table
     lines.extend(
         [
             "",
-            "## 一、A 档：工程卫生分项表（满分 40 分 · 自动机审）",
+            "## 一、6 大维度总览表（45 Auto + 55 Visual = 100 分）",
             "",
-            "| 编号 | 评分维度 | 具体检查项（评分依据） | 满分 | 得分 | 实测结果与扣分明细 |",
-            "| :---: | :--- | :--- | :---: | :---: | :--- |",
+            "| 维度 | 名称 | 评审方式 | 满分 | 得分 | 达成率 |",
+            "| :---: | :--- | :---: | :---: | :---: | :---: |",
         ]
     )
-    for d in result["engineeringDimensions"]:
-        lines.append(
-            f"| {d['id']} | {d['name']} | {d['criteria']} | {d['max']:.0f} | **{d['score']:.1f}** | {d['basis']} |"
-        )
-    lines.append(
-        f"| **A 合计** | **工程卫生总分** | — | **40** | **{result['engScore']:.1f}** | 占最终总评 40% |"
-    )
+    for d in result["dimensions"]:
+        if d["score"] is not None:
+            pct = f"{d['score'] / d['max'] * 100:.0f}%"
+            sc_s = f"**{d['score']:.1f}**"
+        else:
+            pct = "待看图"
+            sc_s = "_待看图_"
+        lines.append(f"| {d['id']} | {d['name']} | {d['mode']} | {d['max']:.0f} | {sc_s} | {pct} |")
+    if result["certified"] and result["totalScore"] is not None:
+        lines.append(f"| **合计** | **最终认证总评** | **Auto+Visual** | **100** | **{result['totalScore']:.1f}** | **{result['totalScore']:.0f}%（{result['grade']}）** |")
+    else:
+        lines.append(f"| **阶段合计** | **机审工程分（待补 D5–D6）** | **Auto-Only** | **45** | **{result['autoScore']:.1f}** | **{result['autoScore'] / 45 * 100:.0f}%（{result['grade']}）** |")
 
+    # 20 Auto atomic checks
+    lines.extend(
+        [
+            "",
+            "## 二、D1–D4 自动机审明细表（20 条原子检查项 · 满分 45 分）",
+            "",
+            "| ID | 维度 | 检查项 | 满分 | 得分 | 状态 | 实测依据与扣分明细 |",
+            "| :---: | :---: | :--- | :---: | :---: | :---: | :--- |",
+        ]
+    )
+    for c in result["autoChecks"]:
+        lines.append(
+            f"| `{c['id']}` | {c['dim']} | {c['name']} | {c['max']:.1f} | **{c['score']:.1f}** | {c['status']} | {c['basis']} |"
+        )
+
+    # 12 Visual atomic checks
     if include_rubric or result["visualScore"] is not None:
         lines.extend(
             [
                 "",
-                "## 二、B 档：视觉审美与复杂排版表（满分 60 分 · 必须看渲染图盲评）",
+                "## 三、D5–D6 视觉审美盲评表（12 条原子检查项 · 满分 55 分）",
                 "",
-                "| 编号 | 评分维度 | 具体检查项（评分依据） | 满分 | 得分 |",
-                "| :---: | :--- | :--- | :---: | :---: |",
+                "| ID | 维度 | 检查项 | 评审依据 | 满分 | 得分 |",
+                "| :---: | :---: | :--- | :--- | :---: | :---: |",
             ]
         )
-        for vd in result["visualDimensions"]:
-            sc_txt = f"**{vd['score']:.1f}**" if vd["score"] is not None else "_待看图打分_"
-            lines.append(f"| {vd['id']} | {vd['name']} | {vd['criteria']} | {vd['max']:.0f} | {sc_txt} |")
-        vis_tot_txt = f"**{result['visualScore']:.1f}**" if result["visualScore"] is not None else "_待合算_"
-        lines.append(f"| **B 合计** | **视觉审美总分** | — | **60** | {vis_tot_txt} |")
+        for v in result["visualChecks"]:
+            sc_s = f"**{v['score']:.1f}**" if v["score"] is not None else "_待看图_"
+            lines.append(f"| `{v['id']}` | {v['dim']} | {v['name']} | {v['criteria']} | {v['max']:.1f} | {sc_s} |")
 
+    # Per-slide table
     lines.extend(
         [
             "",
-            "## 三、逐页工程卫生评分表（每页满分 40 分）",
+            "## 四、逐页工程卫生评分表（每页满分 45 分）",
             "",
-            "| 页码 | 页面文件 | 页型 | 并集留白 | 工程分 (/40) | 实测扣分依据 |",
+            "| 页码 | 页面文件 | 页型 | 并集留白 | 工程分 (/45) | 实测扣分点 |",
             "| :---: | :--- | :---: | :---: | :---: | :--- |",
         ]
     )
     for sl in result["slides"]:
         lines.append(
-            f"| {sl['page']} | `{sl['rel']}` | {sl['pageType']} | {sl['whitespace']:.1f}% | **{sl['engScore']:.1f}** | {sl['notes']} |"
+            f"| {sl['page']} | `{sl['rel']}` | {sl['pageType']} | {sl['whitespace']:.1f}% | **{sl['autoScore']:.1f}** | {sl['notes']} |"
         )
     lines.append(
-        f"| **均值** | **全稿 {result['pages']} 页平均** | — | {s['avgWhitespacePct']:.1f}% | **{result['avgSlideEngScore']:.1f}** | A 档总计 `{result['engScore']:.1f} / 40` |"
+        f"| **均值** | **全稿 {result['pages']} 页平均** | — | {s['avgWhitespacePct']:.1f}% | **{result['avgSlideAutoScore']:.1f}** | 机审汇总 `{result['autoScore']:.1f} / 45` |"
     )
+
+    # Advisory section
+    lines.extend(["", "## 五、工程附加建议（Advisory · 不计入跨工具 100 分）", ""])
+    for adv in result["advisories"]:
+        lines.append(f"- {adv}")
 
     return "\n".join(lines) + "\n"
