@@ -54,11 +54,11 @@ def test_score_deck_32_items_auto_and_visual_merge(tmp_path: Path) -> None:
     assert "| `A1.1` |" in md and "| `V5.1` |" in md
 
     # Merge 12 Visual checks -> certified 100-pt score
-    vis_spec = "V5.1=5,V5.2=4.5,V5.3=4.5,V5.4=4.5,V5.5=3.5,V5.6=4.5,V6.1=4.5,V6.2=3.5,V6.3=4,V6.4=3.5,V6.5=3,V6.6=3.5"
+    vis_spec = "V5.1=5,V5.2=4.5,V5.3=4.5,V5.4=4.5,V5.5=3.5,V5.6=4.5,V6.1=3.5,V6.2=3.5,V6.3=4,V6.4=3.5,V6.5=2,V6.6=5"
     merged = score_deck(deck_dir, visual_scores=vis_spec)
     assert merged["certified"] is True
-    assert merged["visualScore"] == 48.5
-    assert merged["totalScore"] == round(merged["autoScore"] + 48.5, 1)
+    assert merged["visualScore"] == 48.0
+    assert merged["totalScore"] == round(merged["autoScore"] + 48.0, 1)
     assert merged["grade"] in ("S", "A")
 
 

@@ -38,18 +38,18 @@ AI_BUZZWORDS = (
 CODE_FONTS = {"menlo", "consolas", "monaco", "courier new", "courier", "jetbrains mono", "fira code", "sf mono"}
 
 VISUAL_CHECKS: tuple[dict[str, Any], ...] = (
-    {"id": "V5.1", "dim": "D5", "name": "3 秒眯眼唯一主焦点", "max": 6.0, "criteria": "离屏 2 米 3 秒内一眼锁定唯一主焦点，不平铺失焦"},
-    {"id": "V5.2", "dim": "D5", "name": "色彩层级（1 主焦 + N 退让）", "max": 5.0, "criteria": "明度对比克制高级，主色聚焦、次要元素退让，无彩虹爆色"},
-    {"id": "V5.3", "dim": "D5", "name": "配图业务强相关（零无关占位）", "max": 5.0, "criteria": "全为业务实景/产品界面/高契合视觉，无咖啡桌椅/幕墙占位照"},
+    {"id": "V5.1", "dim": "D5", "name": "3 秒眯眼唯一主焦点与视觉张力", "max": 6.0, "criteria": "离屏 2 米 3 秒锁定主焦点且具商业视觉冲击力（工整偏素封顶 4.2）"},
+    {"id": "V5.2", "dim": "D5", "name": "色彩层级（1 主焦 + N 退让）", "max": 5.0, "criteria": "明度对比克制高级、多阶表面层次丰富，无彩虹爆色"},
+    {"id": "V5.3", "dim": "D5", "name": "配图业务强相关与素材丰富度", "max": 5.0, "criteria": "丰富业务实景/硬件/大屏/真实案例图，无无关图库占位照"},
     {"id": "V5.4", "dim": "D5", "name": "截图清晰度与零腰斩截字", "max": 5.0, "criteria": "截图锐利可读，无文字/卡片腰斩、无残缺标点、无蚂蚁字"},
     {"id": "V5.5", "dim": "D5", "name": "图注亲密性与画布融合", "max": 4.0, "criteria": "图注紧贴所属图片，底图/大屏与画布自然融合无生硬硬边"},
-    {"id": "V5.6", "dim": "D5", "name": "复杂架构/流程有向层次", "max": 5.0, "criteria": "架构与流程具明确流向箭头与多区域层次，非无方向盒子墙"},
-    {"id": "V6.1", "dim": "D6", "name": "Action Title 结论力", "max": 5.0, "criteria": "标题即精准判断句，而非“背景介绍/产品功能”类空洞名词"},
-    {"id": "V6.2", "dim": "D6", "name": "跨页构图多样度", "max": 4.0, "criteria": "随阅读任务动态切换构图，不“同一张模板填 N 次”"},
-    {"id": "V6.3", "dim": "D6", "name": "防追问数据对照与零表图复读", "max": 5.0, "criteria": "数据页给同比/目标/占比变化对照，同页无图表+3行表 100% 重复"},
-    {"id": "V6.4", "dim": "D6", "name": "三线表与克制配色图表", "max": 4.0, "criteria": "去竖线专业表格、90%灰+10%主色克制图表，标签清晰"},
-    {"id": "V6.5", "dim": "D6", "name": "品牌视觉一致性", "max": 3.0, "criteria": "全套字体、圆角、色板、页眉页脚规范统一，具备品牌辨识度"},
-    {"id": "V6.6", "dim": "D6", "name": "SCQA/MECE 闭环与图文一致", "max": 4.0, "criteria": "整体叙事严密、图文完全吻合无张冠李戴，数据与规则零篡改"},
+    {"id": "V5.6", "dim": "D5", "name": "复杂排版与架构/流程有向层次", "max": 5.0, "criteria": "多区域复杂图文混排、流向层次高级（常规基础排布封顶 3.5）"},
+    {"id": "V6.1", "dim": "D6", "name": "Action Title 结论力", "max": 4.0, "criteria": "标题即精准判断句，而非“背景介绍/产品功能”类空洞名词"},
+    {"id": "V6.2", "dim": "D6", "name": "跨页构图多样度与排版丰富度", "max": 4.0, "criteria": "多样复杂构图（全景/多图拼贴/流程/对照/实证），不重复套模板"},
+    {"id": "V6.3", "dim": "D6", "name": "防追问数据对照与零表图复读", "max": 5.0, "criteria": "数据页给同比/ROI/目标参数对照，同页无图表+3行表 100% 重复"},
+    {"id": "V6.4", "dim": "D6", "name": "专业表格与克制配色图表", "max": 4.0, "criteria": "去竖线专业表格、克制配色图表、信息密度扎实"},
+    {"id": "V6.5", "dim": "D6", "name": "品牌视觉一致性", "max": 2.0, "criteria": "全套字体、圆角、色板、页眉页脚规范统一，具备品牌辨识度"},
+    {"id": "V6.6", "dim": "D6", "name": "内容全面度、业务深度与逻辑闭环", "max": 6.0, "criteria": "方案/架构/实证/案例/落地完整全面（概览型浅稿封顶 4.2），数据零篡改"},
 )
 
 HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
@@ -575,9 +575,10 @@ def _score_pptd_project(
     auto_checks.append(_chk("A2.4", "D2", "文本与线条零重叠", 3.0, min(3.0, overlap_cnt * 1.5), f"重叠 {overlap_cnt} 处" if overlap_cnt else "0 重叠"))
     auto_checks.append(_chk("A2.5", "D2", "同列对齐精度（零 EdgeJitter）", 2.0, min(2.0, (jitter_cnt / n_pages) * 2.5), f"{jitter_cnt}/{n_pages} 页存在 2–5px 轻微抖动" if jitter_cnt else "对齐精准"))
 
-    # D3: Typography Hierarchy & Ergonomics (11.0)
-    small_body_pages = sum(1 for p in page_infos if p["minBodyFont"] < 10.5)
-    auto_checks.append(_chk("A3.1", "D3", "正文字号底线（≥10.5pt）", 3.0, min(3.0, (small_body_pages / n_pages) * 4.0), f"{small_body_pages}/{n_pages} 页正文 <10.5pt" if small_body_pages else "全部长正文 ≥10.5pt"))
+    # D3: Typography Hierarchy & Ergonomics (11.0) — density-aware font floor (executive >=9.0pt, presentation >=10.5pt)
+    font_floor = 10.5 if density == "presentation" else 9.0
+    small_body_pages = sum(1 for p in page_infos if p["minBodyFont"] < font_floor)
+    auto_checks.append(_chk("A3.1", "D3", f"分档正文字号底线（≥{font_floor:.1f}pt）", 3.0, min(3.0, (small_body_pages / n_pages) * 4.0), f"{small_body_pages}/{n_pages} 页正文 <{font_floor:.1f}pt" if small_body_pages else f"全部长正文 ≥{font_floor:.1f}pt"))
     content_pages = [p for p in page_infos if p["pageType"] == "content"]
     good_hier = sum(1 for p in content_pages if p["hierRatio"] >= 1.25)
     hier_rate = good_hier / max(1, len(content_pages))
@@ -655,7 +656,7 @@ def _score_pptd_project(
         if pinfo["emptySky"]:
             ps -= 2.0
             pnotes.append("上半区空天")
-        if pinfo["minBodyFont"] < 10.5:
+        if pinfo["minBodyFont"] < font_floor:
             ps -= 3.0
             pnotes.append(f"正文偏小({pinfo['minBodyFont']:.1f}pt)")
         if pinfo["centeredBody"]:
