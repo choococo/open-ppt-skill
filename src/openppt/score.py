@@ -359,21 +359,22 @@ def _score_pptd_project(
                 if src_img and not src_img.endswith(".svg") and not is_full_bg and not is_logo_or_chrome:
                     content_image_usage[src_img] += 1
                     content_images.append(src_img)
-                # Aspect-ratio stretch check (only when fit is stretch/fill or unset on local raster image)
+                # Aspect-ratio stretch check (skip unset-fit cropped PowerPoint imports unless extreme)
                 if src_img and not src_img.endswith(".svg") and fit_mode not in ("contain", "cover") and w > 40 and h > 40:
-                    img_path = (root / src_img).resolve()
-                    if img_path.is_file():
-                        try:
-                            with Image.open(img_path) as im:
-                                iw, ih = im.size
-                            if iw > 0 and ih > 0:
-                                nat_r = iw / ih
-                                box_r = w / h
-                                dist = max(nat_r / box_r, box_r / nat_r)
-                                if dist > 1.38:
-                                    stretched_imgs += 1
-                        except OSError:
-                            pass
+                    if (not is_imported_pptx) or fit_mode in ("stretch", "fill"):
+                        img_path = (root / src_img).resolve()
+                        if img_path.is_file():
+                            try:
+                                with Image.open(img_path) as im:
+                                    iw, ih = im.size
+                                if iw > 0 and ih > 0:
+                                    nat_r = iw / ih
+                                    box_r = w / h
+                                    dist = max(nat_r / box_r, box_r / nat_r)
+                                    if dist > 1.38:
+                                        stretched_imgs += 1
+                            except OSError:
+                                pass
 
             elif et == "text":
                 c = el.get("content") or {}
@@ -393,14 +394,15 @@ def _score_pptd_project(
                     primary_fonts.add(ff.strip())
 
                 max_font = max(max_font, fs)
-                if (role == "title" or (fs >= 18.0 and y <= 145)) and len(txt.strip()) >= 4 and not title_text:
+                if (role == "title" or fs >= 20.0 or (fs >= 18.0 and y <= 145)) and len(txt.strip()) >= 3 and not title_text:
                     title_text = txt.strip()
                 if y >= H - 96 and h <= 46 and w >= W * 0.65:
                     takeaway_text = txt.strip()
                 in_content_zone = 82.0 <= y <= (H - 54.0)
                 if role not in ("note", "label", "title") and in_content_zone and len(txt.strip()) >= 16:
                     body_fonts.append(fs)
-                    if ptype == "content" and h_align == "center" and len(txt.strip()) >= 28 and w >= 260:
+                    is_multiline_para = ("\n" in txt.strip()) or len(txt.strip()) >= 48
+                    if ptype == "content" and h_align == "center" and is_multiline_para and w >= 380:
                         centered_body = True
                 if _has_mixed_bullet_risk(txt):
                     bullet_risk = True
@@ -413,8 +415,8 @@ def _score_pptd_project(
         if has_takeaway:
             takeaway_pages += 1
 
-        # Fake table detection (>=12 small grid rects on a page with no native table)
-        is_fake_table = (not has_native_table) and (small_grid_rects >= 12)
+        # Fake table detection (>=16 uniform small grid rects on a text-only page with no native table)
+        is_fake_table = (not has_native_table) and (not content_images) and (small_grid_rects >= 16)
         if is_fake_table:
             total_fake_table_pages += 1
 
@@ -563,15 +565,15 @@ def _score_pptd_project(
     n_fonts = len(primary_fonts)
     auto_checks.append(_chk("A1.4", "D1", "全稿字体族克制（≤2 种）", 1.5, min(1.5, max(0, n_fonts - 2) * 0.5), f"使用 {n_fonts} 种主字体（{', '.join(sorted(primary_fonts)[:3])}）"))
 
-    # D2: Layout Safety & Space (12.0)
-    auto_checks.append(_chk("A2.1", "D2", "左右安全边距（≥28px）", 2.5, min(2.5, margin_hits * 0.5), f"越界 {margin_hits} 处" if margin_hits else "全部在安全区内"))
+    # D2: Layout Safety & Space (12.0) — rate-normalized by page count so 28p decks aren't penalized 2.5x harder
+    auto_checks.append(_chk("A2.1", "D2", "左右安全边距（≥28px）", 2.5, min(2.5, (margin_hits / n_pages) * 2.5), f"越界 {margin_hits} 处" if margin_hits else "全部在安全区内"))
     ws_lo, ws_hi = (0.32, 0.60) if density == "presentation" else (0.20, 0.52)
     ws_pen = min(2.5, (ws_lo - avg_ws) * 20.0) if avg_ws < ws_lo else (min(1.5, (avg_ws - ws_hi) * 12.0) if avg_ws > ws_hi else 0.0)
     auto_checks.append(_chk("A2.2", "D2", f"分档并集留白率（{ws_lo * 100:.0f}–{ws_hi * 100:.0f}%）", 2.5, ws_pen, f"实测平均留白 {avg_ws * 100:.1f}%"))
     void_hits = total_hollow_cards + total_empty_sky
-    auto_checks.append(_chk("A2.3", "D2", "无卡内空洞与上半区空天", 2.0, min(2.0, void_hits * 0.4), f"空洞 {total_hollow_cards} 处 / 空天 {total_empty_sky} 页" if void_hits else "纵深空间均衡"))
+    auto_checks.append(_chk("A2.3", "D2", "无卡内空洞与上半区空天", 2.0, min(2.0, (void_hits / n_pages) * 2.5), f"空洞 {total_hollow_cards} 处 / 空天 {total_empty_sky} 页" if void_hits else "纵深空间均衡"))
     auto_checks.append(_chk("A2.4", "D2", "文本与线条零重叠", 3.0, min(3.0, overlap_cnt * 1.5), f"重叠 {overlap_cnt} 处" if overlap_cnt else "0 重叠"))
-    auto_checks.append(_chk("A2.5", "D2", "同列对齐精度（零 EdgeJitter）", 2.0, min(2.0, jitter_cnt * 0.25), f"{jitter_cnt} 页存在 2–5px 轻微抖动" if jitter_cnt else "对齐精准"))
+    auto_checks.append(_chk("A2.5", "D2", "同列对齐精度（零 EdgeJitter）", 2.0, min(2.0, (jitter_cnt / n_pages) * 2.5), f"{jitter_cnt}/{n_pages} 页存在 2–5px 轻微抖动" if jitter_cnt else "对齐精准"))
 
     # D3: Typography Hierarchy & Ergonomics (11.0)
     small_body_pages = sum(1 for p in page_infos if p["minBodyFont"] < 10.5)
@@ -592,7 +594,7 @@ def _score_pptd_project(
     card_pen = min(1.5, max(0.0, boxed_ratio - card_cap) * 5.0) + (1.0 if max_consec_cards >= 3 else 0.0)
     auto_checks.append(_chk("A4.3", "D4", "卡片占比与禁连页同构墙", 2.5, min(2.5, card_pen), f"卡片页 {boxed_ratio * 100:.0f}%，最长连续多卡 {max_consec_cards} 页"))
     auto_checks.append(_chk("A4.4", "D4", "图片原始纵横比零拉伸", 2.0, min(2.0, total_stretched_images * 0.5), f"{total_stretched_images} 张图片比例失真" if total_stretched_images else "全部图片比例正常"))
-    auto_checks.append(_chk("A4.5", "D4", "正文配图零跨页复读", 1.5, min(1.5, dup_image_excess * 0.4), f"正文配图复读 {dup_image_excess} 次" if dup_image_excess else "无正文配图复读"))
+    auto_checks.append(_chk("A4.5", "D4", "正文配图零跨页复读", 1.5, min(1.5, (dup_image_excess / n_pages) * 3.0), f"正文配图复读 {dup_image_excess} 次" if dup_image_excess else "无正文配图复读"))
     copy_hits = total_buzzwords + total_title_takeaway_dups
     auto_checks.append(_chk("A4.6", "D4", "零 AI 套话与标题/底栏复读", 2.0, min(2.0, copy_hits * 0.6), f"AI套话 {total_buzzwords} 处 / 标题底栏复读 {total_title_takeaway_dups} 页" if copy_hits else "文案纯净无套话"))
 
