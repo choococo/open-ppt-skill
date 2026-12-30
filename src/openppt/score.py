@@ -271,7 +271,7 @@ def _score_pptd_project(
     dead_image_pages = 0
     notes_present = 0
     severe_contrast_issues = 0
-    card_wall_flags: list[bool] = []
+    card_wall_flags: list[str] = []
 
     for idx, ref in enumerate(page_refs, start=1):
         rel = str(ref.get("path") if isinstance(ref, dict) else ref)
@@ -300,8 +300,9 @@ def _score_pptd_project(
         images: list[tuple[str, float, float, float, float, str]] = []
         content_images: list[str] = []
         occ_boxes: list[tuple[float, float, float, float]] = []
-        small_grid_rects = 0
+        small_grid_rects: list[tuple[float, float, float, float]] = []
         has_native_table = False
+        has_connector_lines = False
         has_takeaway = False
         takeaway_text = ""
         title_text = ""
@@ -340,26 +341,32 @@ def _score_pptd_project(
 
             if et == "table":
                 has_native_table = True
+            elif et == "line":
+                has_connector_lines = True
 
             if et == "shape" and not is_full_bg:
                 shapes.append((str(el.get("elementId") or ""), x, y, w, h))
                 if y >= H - 96 and h <= 46 and w >= W * 0.80:
                     has_takeaway = True
                 if 30 <= w <= 260 and 18 <= h <= 44 and y >= 95:
-                    small_grid_rects += 1
+                    small_grid_rects.append((x, y, w, h))
                 if w >= 120 and h >= 80 and y >= 90:
                     n_content_cards += 1
 
             elif et == "image":
                 c = el.get("content") or {}
                 src_img = str(c.get("src") or el.get("src") or "")
-                fit_mode = str(c.get("fit") or el.get("fit") or "").lower()
+                fit_raw = c.get("fit") if c.get("fit") is not None else el.get("fit")
+                if isinstance(fit_raw, dict):
+                    fit_mode = str(fit_raw.get("mode") or "").lower()
+                else:
+                    fit_mode = str(fit_raw or "").lower()
                 images.append((str(el.get("elementId") or ""), x, y, w, h, src_img))
                 is_logo_or_chrome = (max(w, h) <= 135) or (y + h <= 92) or (y >= H - 62)
                 if src_img and not src_img.endswith(".svg") and not is_full_bg and not is_logo_or_chrome:
                     content_image_usage[src_img] += 1
                     content_images.append(src_img)
-                # Aspect-ratio stretch check (skip unset-fit cropped PowerPoint imports unless extreme)
+                # Aspect-ratio stretch check: skip cover/contain (both dict & str modes)
                 if src_img and not src_img.endswith(".svg") and fit_mode not in ("contain", "cover") and w > 40 and h > 40:
                     if (not is_imported_pptx) or fit_mode in ("stretch", "fill"):
                         img_path = (root / src_img).resolve()
@@ -401,8 +408,11 @@ def _score_pptd_project(
                 in_content_zone = 82.0 <= y <= (H - 54.0)
                 if role not in ("note", "label", "title") and in_content_zone and len(txt.strip()) >= 16:
                     body_fonts.append(fs)
-                    is_multiline_para = ("\n" in txt.strip()) or len(txt.strip()) >= 48
-                    if ptype == "content" and h_align == "center" and is_multiline_para and w >= 380:
+                    # True multiline check using box height vs line height (never misflags single-line h=16-24px bars)
+                    line_slots = h / max(1.0, fs * lh)
+                    explicit_lines = len([ln for ln in txt.strip().split("\n") if ln.strip()])
+                    is_multiline_para = (explicit_lines >= 2) or (line_slots >= 2.2 and len(txt.strip()) >= 40)
+                    if ptype == "content" and h_align == "center" and is_multiline_para and w >= 320:
                         centered_body = True
                 if _has_mixed_bullet_risk(txt):
                     bullet_risk = True
@@ -415,8 +425,17 @@ def _score_pptd_project(
         if has_takeaway:
             takeaway_pages += 1
 
-        # Fake table detection (>=16 uniform small grid rects on a text-only page with no native table)
-        is_fake_table = (not has_native_table) and (not content_images) and (small_grid_rects >= 16)
+        # Fake table detection: dense >=3x3 uniform-cell grid with no native table & no connector lines
+        is_fake_table = False
+        if (not has_native_table) and (not content_images) and (not has_connector_lines) and len(small_grid_rects) >= 9:
+            row_ys = sorted({round(ry / 10) for _, ry, _, _ in small_grid_rects})
+            col_xs = sorted({round(rx / 15) for rx, _, _, _ in small_grid_rects})
+            ws = [rw for _, _, rw, _ in small_grid_rects]
+            hs = [rh for _, _, _, rh in small_grid_rects]
+            uniform_h = (max(hs) - min(hs)) <= 6.0
+            uniform_w = (max(ws) - min(ws)) <= 40.0
+            if len(row_ys) >= 3 and len(col_xs) >= 3 and uniform_h and uniform_w and len(small_grid_rects) >= len(row_ys) * len(col_xs) * 0.75:
+                is_fake_table = True
         if is_fake_table:
             total_fake_table_pages += 1
 
@@ -483,7 +502,7 @@ def _score_pptd_project(
         median_body = sorted(body_fonts)[len(body_fonts) // 2] if body_fonts else 12.0
         min_body = min(body_fonts) if body_fonts else 12.0
         hier_ratio = max_font / max(8.0, median_body)
-        card_wall_flags.append(n_content_cards >= 3)
+        card_wall_flags.append(f"cards:{min(4, n_content_cards)}|img:{int(bool(content_images))}|tbl:{int(has_native_table)}")
 
         total_hardcoded_colors += hardcoded_on_page
         total_buzzwords += len(buzz_hits)
@@ -522,19 +541,34 @@ def _score_pptd_project(
     dup_images = {k: v for k, v in content_image_usage.items() if v > 1}
     dup_image_excess = sum(v - 1 for v in dup_images.values())
 
-    # Count max consecutive card-wall pages
+    # Count max consecutive isomorphic multi-card pages (same layout signature with >=3 cards)
     max_consec_cards = 0
     cur_consec = 0
-    for flag in card_wall_flags:
-        if flag:
+    prev_sig = ""
+    for sig in card_wall_flags:
+        is_multi = sig.startswith(("cards:3", "cards:4"))
+        if is_multi and sig == prev_sig:
             cur_consec += 1
-            max_consec_cards = max(max_consec_cards, cur_consec)
+        elif is_multi:
+            cur_consec = 1
         else:
             cur_consec = 0
+        prev_sig = sig
+        max_consec_cards = max(max_consec_cards, cur_consec)
 
     err_cnt = int(val_report.get("errors") or 0)
     warn_cnt = int(val_report.get("warnings") or 0)
-    contrast_warns = sum(1 for i in issues if i.get("code") == "LowTextContrast")
+    # Deduplicate LowTextContrast by (fg_hex, ratio_bucket) so one template footer color isn't penalized 19x
+    contrast_sigs: set[str] = set()
+    contrast_raw_cnt = 0
+    for iss in issues:
+        if iss.get("code") == "LowTextContrast":
+            contrast_raw_cnt += 1
+            msg = str(iss.get("message") or "")
+            m_hex = re.search(r"#[0-9A-Fa-f]{6}", msg)
+            m_rat = re.search(r"\((\d+\.\d+):1\)", msg)
+            contrast_sigs.add(f"{m_hex.group(0) if m_hex else 'unk'}@{m_rat.group(1) if m_rat else '0'}")
+    contrast_unique = len(contrast_sigs)
     overlap_cnt = sum(1 for s in suggestions if s.get("code") in ("TextOverlap", "LineTextOverlap"))
     jitter_cnt = sum(1 for s in suggestions if s.get("code") == "EdgeJitter")
     boxed_ratio = float(design_audit.get("boxedCardPageRatio") or 0.0)
@@ -550,9 +584,9 @@ def _score_pptd_project(
     if severe_contrast_issues > 0:
         blockers.append(f"P0-4 严重低对比度：{severe_contrast_issues} 处 <2.8:1 不可读文字")
 
-    # --- 20 Atomic Auto Checks (D1..D4 = 45.0 pts) ---
+    # --- 20 Atomic Auto Checks (D1..D4 = 45.0 pts; round to 0.1 so displayed column sums exactly!) ---
     def _chk(cid: str, dim: str, name: str, max_pt: float, pen: float, basis: str) -> dict[str, Any]:
-        sc = round(max(0.0, max_pt - pen), 2)
+        sc = round(max(0.0, max_pt - pen), 1)
         status = "PASS" if sc >= max_pt - 1e-6 else ("PARTIAL" if sc >= max_pt * 0.5 else "FAIL")
         return {"id": cid, "dim": dim, "name": name, "max": max_pt, "score": sc, "status": status, "basis": basis}
 
@@ -585,12 +619,17 @@ def _score_pptd_project(
     auto_checks.append(_chk("A3.2", "D3", "4 级字号阶梯比（≥1.25×）", 2.0, 0.0 if hier_rate >= 0.9 else min(2.0, (0.9 - hier_rate) * 5.0), f"{good_hier}/{max(1, len(content_pages))} 页达标"))
     auto_checks.append(_chk("A3.3", "D3", "正文与多行列表左对齐", 2.0, min(2.0, total_centered_body_pages * 0.5), f"{total_centered_body_pages} 页长正文居中" if total_centered_body_pages else "长正文均左对齐"))
     auto_checks.append(_chk("A3.4", "D3", "无 • 跨字库混排抖动", 1.5, min(1.5, total_bullet_risks * 0.75), f"{total_bullet_risks} 页存在 • 中英混排" if total_bullet_risks else "无混排风险"))
-    auto_checks.append(_chk("A3.5", "D3", "像素对比度达标", 2.5, min(2.5, (contrast_warns / n_pages) * 2.5), f"{contrast_warns} 处对比度偏紧" if contrast_warns else "0 对比度告警"))
+    auto_checks.append(_chk("A3.5", "D3", "像素对比度达标", 2.5, min(2.5, contrast_unique * 0.6), f"{contrast_unique} 组色阶对比度偏紧（共 {contrast_raw_cnt} 处）" if contrast_unique else "0 对比度告警"))
 
     # D4: Anti-Template & Media Hygiene (12.0)
     auto_checks.append(_chk("A4.1", "D4", "Page Chrome 页型外壳合规", 2.0, min(2.0, chrome_violations * 0.5), f"{chrome_violations} 页缺标题或封面外壳违规" if chrome_violations else "页型外壳规范"))
-    pacing_pen = 1.5 if (n_pages >= 6 and dark_pages == 0) else 0.0
-    auto_checks.append(_chk("A4.2", "D4", "深浅/焦点页节奏", 2.0, pacing_pen, f"含 {dark_pages} 页深色页" if dark_pages else "全浅色无深浅呼吸节奏"))
+    if n_pages >= 6 and dark_pages == 0:
+        pacing_pen, pacing_txt = 1.5, "全浅色无深浅呼吸节奏"
+    elif n_pages >= 6 and dark_pages == n_pages:
+        pacing_pen, pacing_txt = 0.5, f"全深色（{dark_pages}/{n_pages} 页，缺少浅色/亮色呼吸变化）"
+    else:
+        pacing_pen, pacing_txt = 0.0, f"含 {dark_pages}/{n_pages} 页深色页，明暗有节奏"
+    auto_checks.append(_chk("A4.2", "D4", "深浅/焦点页节奏", 2.0, pacing_pen, pacing_txt))
     card_cap = 0.35 if density == "presentation" else 0.55
     card_pen = min(1.5, max(0.0, boxed_ratio - card_cap) * 5.0) + (1.0 if max_consec_cards >= 3 else 0.0)
     auto_checks.append(_chk("A4.3", "D4", "卡片占比与禁连页同构墙", 2.5, min(2.5, card_pen), f"卡片页 {boxed_ratio * 100:.0f}%，最长连续多卡 {max_consec_cards} 页"))
