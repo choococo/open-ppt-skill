@@ -85,3 +85,40 @@ def test_score_cli_penalties_and_visual_flag(tmp_path: Path) -> None:
     assert parsed["certified"] is True
     assert parsed["visualScore"] == 23.5
     assert parsed["totalScore"] < 80.0
+
+
+def test_score_regression_fit_dict_fake_table_and_single_line_center(tmp_path: Path) -> None:
+    from PIL import Image
+
+    deck_dir = tmp_path / "reg-deck"
+    media_dir = deck_dir / "media"
+    media_dir.mkdir(parents=True, exist_ok=True)
+    # Create a wide 400x100 (4:1) raster image
+    Image.new("RGB", (400, 100), (30, 60, 120)).save(media_dir / "wide.png")
+
+    deck = DeckBuilder("回归测试", theme="mckinsey-navy")
+    # Slide 1: cover fit dict should NOT be flagged as stretched; single-line centered bar should NOT be flagged
+    s1 = deck.add_slide("01_ok.page", notes="正常页")
+    s1.add_text([48, 42, 700, 34], "回归验证封面与单行居中结论条", font_size=22, color="$text", bold=True, role="title")
+    s1.add_image([48, 110, 200, 200], "media/wide.png", fit="cover")
+    s1.add_text([48, 440, 852, 22], "这是一条宽度很宽但高度只有 22px 的单行居中结论条，不应被误判为多行长正文居中排版。", font_size=11, color="$text", align=["center", "middle"])
+
+    # Slide 2: true stretched image (fit omitted -> unset) + true 3x3 uniform fake table + true multiline centered body
+    s2 = deck.add_slide("02_bad.page", notes="真实缺陷页")
+    s2.add_text([48, 42, 700, 34], "真实缺陷检出验证", font_size=22, color="$text", bold=True, role="title")
+    s2.elements.append({"elementId": "img_stretch", "elementType": "image", "bounds": [700, 110, 120, 200], "content": {"src": "media/wide.png"}})
+    for r in range(3):
+        for c in range(3):
+            s2.add_shape([48 + c * 150, 120 + r * 36, 140, 30], shape_name="rect", fill="$surface", border_color="$border")
+    s2.add_text([48, 280, 500, 80], "第一行居中长正文内容用于测试多行居中检测\n第二行居中长正文内容用于确认真正多行段落仍被扣分", font_size=12, color="$text", align=["center", "top"])
+    deck.save(deck_dir, manifest_name="reg.pptd")
+
+    res = score_deck(deck_dir)
+    chk = {c["id"]: c for c in res["autoChecks"]}
+    # Slide 1's cover image is skipped, Slide 2's unset-fit 4:1->0.6:1 image is caught (1 stretched)
+    assert chk["A4.4"]["score"] < 2.0 and "1 张" in chk["A4.4"]["basis"]
+    # Slide 2's 3x3 uniform grid is caught as fake table
+    assert chk["A1.3"]["score"] < 2.5 and "1 页" in chk["A1.3"]["basis"]
+    # Only Slide 2 (multiline), NOT Slide 1 (single-line h=22px), is caught by A3.3
+    assert chk["A3.3"]["score"] == 1.5 and "1 页" in chk["A3.3"]["basis"]
+

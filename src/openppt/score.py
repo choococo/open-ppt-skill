@@ -6,7 +6,7 @@
   - Advisory: PPTD-specific tips ($token purity, speaker notes coverage, takeaway bar ratio)
     that do NOT unfairly penalize external .pptx decks.
 - Auto-Only mode outputs XX/45 + Provisional grade capped at B (never auto-awards A/S without visual review).
-- Full Visual mode (`--visual V5.1=...,...` or `--visual D5=...,D6=...`) computes the certified 100-pt score & S/A/B/C/D grade.
+- Full Visual mode (`--visual V5.1=...,...` or JSON file) computes the certified 100-pt score & S/A/B/C/D grade.
 """
 
 from __future__ import annotations
@@ -366,22 +366,21 @@ def _score_pptd_project(
                 if src_img and not src_img.endswith(".svg") and not is_full_bg and not is_logo_or_chrome:
                     content_image_usage[src_img] += 1
                     content_images.append(src_img)
-                # Aspect-ratio stretch check: skip cover/contain (both dict & str modes)
+                # Symmetric aspect-ratio stretch check for BOTH pptd & pptx (fit dict/str already parsed above)
                 if src_img and not src_img.endswith(".svg") and fit_mode not in ("contain", "cover") and w > 40 and h > 40:
-                    if (not is_imported_pptx) or fit_mode in ("stretch", "fill"):
-                        img_path = (root / src_img).resolve()
-                        if img_path.is_file():
-                            try:
-                                with Image.open(img_path) as im:
-                                    iw, ih = im.size
-                                if iw > 0 and ih > 0:
-                                    nat_r = iw / ih
-                                    box_r = w / h
-                                    dist = max(nat_r / box_r, box_r / nat_r)
-                                    if dist > 1.38:
-                                        stretched_imgs += 1
-                            except OSError:
-                                pass
+                    img_path = (root / src_img).resolve()
+                    if img_path.is_file():
+                        try:
+                            with Image.open(img_path) as im:
+                                iw, ih = im.size
+                            if iw > 0 and ih > 0:
+                                nat_r = iw / ih
+                                box_r = w / h
+                                dist = max(nat_r / box_r, box_r / nat_r)
+                                if dist > 1.38:
+                                    stretched_imgs += 1
+                        except OSError:
+                            pass
 
             elif et == "text":
                 c = el.get("content") or {}
@@ -408,10 +407,10 @@ def _score_pptd_project(
                 in_content_zone = 82.0 <= y <= (H - 54.0)
                 if role not in ("note", "label", "title") and in_content_zone and len(txt.strip()) >= 16:
                     body_fonts.append(fs)
-                    # True multiline check using box height vs line height (never misflags single-line h=16-24px bars)
+                    # True multiline check using box height >= fontSize*lineHeight*1.9 (never misflags single-line h=16-24px bars)
                     line_slots = h / max(1.0, fs * lh)
                     explicit_lines = len([ln for ln in txt.strip().split("\n") if ln.strip()])
-                    is_multiline_para = (explicit_lines >= 2) or (line_slots >= 2.2 and len(txt.strip()) >= 40)
+                    is_multiline_para = (explicit_lines >= 2) or (line_slots >= 1.9 and len(txt.strip()) >= 40)
                     if ptype == "content" and h_align == "center" and is_multiline_para and w >= 320:
                         centered_body = True
                 if _has_mixed_bullet_risk(txt):
@@ -427,7 +426,7 @@ def _score_pptd_project(
 
         # Fake table detection: dense >=3x3 uniform-cell grid with no native table & no connector lines
         is_fake_table = False
-        if (not has_native_table) and (not content_images) and (not has_connector_lines) and len(small_grid_rects) >= 9:
+        if (not has_native_table) and (not has_connector_lines) and len(small_grid_rects) >= 9:
             row_ys = sorted({round(ry / 10) for _, ry, _, _ in small_grid_rects})
             col_xs = sorted({round(rx / 15) for rx, _, _, _ in small_grid_rects})
             ws = [rw for _, _, rw, _ in small_grid_rects]
@@ -619,7 +618,7 @@ def _score_pptd_project(
     auto_checks.append(_chk("A3.2", "D3", "4 级字号阶梯比（≥1.25×）", 2.0, 0.0 if hier_rate >= 0.9 else min(2.0, (0.9 - hier_rate) * 5.0), f"{good_hier}/{max(1, len(content_pages))} 页达标"))
     auto_checks.append(_chk("A3.3", "D3", "正文与多行列表左对齐", 2.0, min(2.0, total_centered_body_pages * 0.5), f"{total_centered_body_pages} 页长正文居中" if total_centered_body_pages else "长正文均左对齐"))
     auto_checks.append(_chk("A3.4", "D3", "无 • 跨字库混排抖动", 1.5, min(1.5, total_bullet_risks * 0.75), f"{total_bullet_risks} 页存在 • 中英混排" if total_bullet_risks else "无混排风险"))
-    auto_checks.append(_chk("A3.5", "D3", "像素对比度达标", 2.5, min(2.5, contrast_unique * 0.6), f"{contrast_unique} 组色阶对比度偏紧（共 {contrast_raw_cnt} 处）" if contrast_unique else "0 对比度告警"))
+    auto_checks.append(_chk("A3.5", "D3", "像素对比度达标", 2.5, min(2.5, contrast_unique * 0.4), f"{contrast_unique} 组色阶对比度偏紧（去重前 {contrast_raw_cnt} 处）" if contrast_unique else "0 对比度告警"))
 
     # D4: Anti-Template & Media Hygiene (12.0)
     auto_checks.append(_chk("A4.1", "D4", "Page Chrome 页型外壳合规", 2.0, min(2.0, chrome_violations * 0.5), f"{chrome_violations} 页缺标题或封面外壳违规" if chrome_violations else "页型外壳规范"))
@@ -884,6 +883,15 @@ def format_markdown_report(
         for v in result["visualChecks"]:
             sc_s = f"**{v['score']:.1f}**" if v["score"] is not None else "_待看图_"
             lines.append(f"| `{v['id']}` | {v['dim']} | {v['name']} | {v['criteria']} | {v['max']:.1f} | {sc_s} |")
+        cap_thresholds = {"V5.1": 4.2, "V5.6": 3.5, "V6.2": 2.8, "V6.6": 4.2}
+        over_cap = [
+            f"{v['id']}={v['score']:.1f}>{cap_thresholds[v['id']]}"
+            for v in result["visualChecks"]
+            if v["id"] in cap_thresholds and v["score"] is not None and v["score"] > cap_thresholds[v["id"]]
+        ]
+        if over_cap:
+            lines.append("")
+            lines.append(f"> **70% 防注水核验提示**：{', '.join(over_cap)} 超出基础卡片/概览风 70% 封顶线，请确认稿件确具复杂多区域图文与完整业务闭环。")
 
     # Per-slide table
     lines.extend(
