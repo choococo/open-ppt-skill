@@ -182,6 +182,7 @@ const dom = {
   openDialog: document.getElementById("open-dialog"),
   closeOpenDialog: document.getElementById("close-open-dialog"),
   serverDirInput: document.getElementById("server-dir-input"),
+  btnBrowseServerDir: document.getElementById("btn-browse-server-dir"),
   btnOpenServerDir: document.getElementById("btn-open-server-dir"),
   recentSection: document.getElementById("recent-section"),
   recentCards: document.getElementById("recent-cards"),
@@ -3874,9 +3875,58 @@ dom.reloadDeck.addEventListener("click", () => {
     .then((ok) => toast(ok ? "已从磁盘重新载入" : "当前无已挂载的磁盘目录"))
     .catch((e) => toast(e.message, "error"));
 });
+async function pickAndMountServerDir() {
+  const btn = dom.btnBrowseServerDir;
+  const openBtn = dom.btnOpenServerDir;
+  const prevBrowse = btn ? btn.textContent : "";
+  const prevOpen = openBtn ? openBtn.textContent : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "选择中...";
+  }
+  if (openBtn) {
+    openBtn.disabled = true;
+  }
+  try {
+    const res = await fetch("/api/workspace/pick-dir", { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || "无法打开本地文件夹选择器");
+    }
+    if (data.cancelled || !data.dir) {
+      return;
+    }
+    dom.serverDirInput.value = data.dir;
+    await openServerWorkspace(data.dir);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = prevBrowse || "浏览...";
+    }
+    if (openBtn) {
+      openBtn.disabled = false;
+      openBtn.textContent = prevOpen || "挂载打开";
+    }
+  }
+}
+
+if (dom.btnBrowseServerDir) {
+  dom.btnBrowseServerDir.addEventListener("click", () => {
+    pickAndMountServerDir().catch((e) => toast(e.message, "error"));
+  });
+}
+dom.serverDirInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    dom.btnOpenServerDir.click();
+  }
+});
 dom.btnOpenServerDir.addEventListener("click", () => {
   const dir = dom.serverDirInput.value.trim();
-  if (!dir) return;
+  if (!dir) {
+    pickAndMountServerDir().catch((e) => toast(e.message, "error"));
+    return;
+  }
   openServerWorkspace(dir).catch((e) => toast(e.message, "error"));
 });
 dom.chooseWritableFolder.addEventListener("click", () => {

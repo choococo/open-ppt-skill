@@ -6,6 +6,9 @@ import json
 import os
 import queue
 import re
+import shutil
+import subprocess
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -29,6 +32,59 @@ CONTENT_TYPES: dict[str, str] = {
 }
 
 MAX_JSON_BYTES = 25 * 1024 * 1024
+
+
+def _pick_local_directory(initial_dir: Path | None = None) -> tuple[str | None, str | None]:
+    """Open a native OS folder picker dialog on the local machine.
+
+    Returns `(selected_path, error_message)`. When the user cancels, returns `(None, None)`.
+    """
+    init_str = str(initial_dir) if (initial_dir and initial_dir.is_dir()) else ""
+    try:
+        if sys.platform == "darwin":
+            osa = shutil.which("osascript") or "/usr/bin/osascript"
+            if init_str:
+                escaped = init_str.replace("\\", "\\\\").replace('"', '\\"')
+                script = f'POSIX path of (choose folder with prompt "选择本地 PPTD 项目文件夹" default location POSIX file "{escaped}")'
+            else:
+                script = 'POSIX path of (choose folder with prompt "选择本地 PPTD 项目文件夹")'
+            proc = subprocess.run([osa, "-e", script], capture_output=True, text=True, timeout=180, check=False)
+            if proc.returncode == 0 and proc.stdout.strip():
+                return proc.stdout.strip().rstrip("/"), None
+            if "-128" in (proc.stderr or "") or "User canceled" in (proc.stderr or ""):
+                return None, None
+            return None, (proc.stderr.strip() or "无法打开系统文件夹选择器")
+
+        if sys.platform == "win32":
+            ps_script = (
+                "Add-Type -AssemblyName System.Windows.Forms; "
+                "$d = New-Object System.Windows.Forms.FolderBrowserDialog; "
+                "$d.Description = '选择本地 PPTD 项目文件夹'; "
+                + (f"$d.SelectedPath = '{init_str}'; " if init_str else "")
+                + "if ($d.ShowDialog() -eq 'OK') { Write-Output $d.SelectedPath }"
+            )
+            proc = subprocess.run(["powershell", "-NoProfile", "-Command", ps_script], capture_output=True, text=True, timeout=180, check=False)
+            out = proc.stdout.strip()
+            return (out, None) if out else (None, None)
+
+        if shutil.which("zenity"):
+            cmd = ["zenity", "--file-selection", "--directory", "--title=选择本地 PPTD 项目文件夹"]
+            if init_str:
+                cmd.append(f"--filename={init_str}/")
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180, check=False)
+            out = proc.stdout.strip()
+            return (out, None) if proc.returncode == 0 and out else (None, None)
+
+        if shutil.which("kdialog"):
+            proc = subprocess.run(["kdialog", "--getexistingdirectory", init_str or str(Path.home())], capture_output=True, text=True, timeout=180, check=False)
+            out = proc.stdout.strip()
+            return (out, None) if proc.returncode == 0 and out else (None, None)
+
+        return None, "当前环境不支持系统原生文件夹选择器，请手动粘贴绝对路径或使用方式二"
+    except subprocess.TimeoutExpired:
+        return None, "文件夹选择已超时，请重试"
+    except Exception as exc:
+        return None, f"打开系统文件夹选择器失败：{exc}"
 
 
 def is_trusted_local_mutation(headers: Any) -> bool:
@@ -229,6 +285,14 @@ class OpenPPTRequestHandler(BaseHTTPRequestHandler):
                 if self.command == "GET" and pathname == "/api/workspace":
                     deck = ws.read_deck()
                     self._send_json(200, {"open": bool(deck), "deck": deck})
+                    return
+                if self.command == "POST" and pathname == "/api/workspace/pick-dir":
+                    init_dir = ws.root_dir.parent if getattr(ws, "root_dir", None) else Path.home()
+                    picked, err = _pick_local_directory(init_dir)
+                    if err:
+                        self._send_json(501, {"error": err})
+                        return
+                    self._send_json(200, {"dir": picked, "cancelled": picked is None})
                     return
                 if self.command == "POST" and pathname == "/api/workspace/open":
                     body = self._read_json_body()
