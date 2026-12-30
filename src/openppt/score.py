@@ -1,18 +1,19 @@
-"""OpenPPT v2 Scoring Engine: Deterministic Hygiene Gate + Genre-Parameterized 100-pt Quality Score.
+"""OpenPPT Scoring Engine (v2.1): Pure Hygiene Gate + Auto-Verified Genre + 100-pt Evidence Dual-Judge.
 
-Architecture (v2):
-- Layer 1 — Hygiene Gate (20 atomic Auto checks, 45 hygiene points, per-page breakdown):
-  Hygiene is a GATE, not a free 45-point cushion added to the final score.
+Architecture:
+- Layer 1 — Pure Hygiene Gate (20 atomic Auto checks, 45 internal pts -> 0..100% hygienePct):
+  Hygiene is a PURE GATE (zero point deduction from quality), controlling grade eligibility only:
   - Hard deterministic P0 blockers ONLY: P0-2 (dead raster slide), P0-3 (schema errors / overlaps).
   - R0-1 (<2.8:1 sampled contrast) triggers a Mandatory Visual Review Gate (not a blind D blocker).
   - P0-1 (data/rule fidelity) explicitly reports `N/A` unless `--source-checked` is verified.
-  - Passing the gate applies only a bounded residual hygiene deduction (0..-8 pts) against the
-    100-point Quality Score; failing the gate (<65% hygiene or hard P0) blocks at Grade D.
+  - Gate Capping: >=85% PASS (no cap; S-grade also requires >=90% hygiene & no quality item <60%),
+    70-84% WARN (grade capped at B), 50-69% WARN (grade capped at C), <50% or hard P0 -> BLOCK (D).
 - Layer 2 — Quality Score (12 Visual/Content checks = 100 pts, strict 0.5-point step):
-  - Genre-parameterized (`--genre keynote | consulting | report`) so minimalist keynotes,
-    consulting decks, and dense B2B reports are evaluated fairly on their own genre norms.
+  - Genre-parameterized (`--genre auto | keynote | consulting | report`) with `infer_genre()`
+    telemetry verification to detect self-reported genre/density gaming.
   - Supports single-judge (`--visual`) and dual-judge (`--visual-a` + `--visual-b`) with
-    automatic >15% divergence arbitration flags.
+    optional page-level evidence (`V5.1=8.5@P01:强主焦` or JSON `{score, evidence}`) and
+    automatic >15% per-item divergence arbitration flags.
   - Without visual scores (Auto-Only), outputs Hygiene Gate + Provisional cap at B (never A/S).
 """
 
@@ -122,24 +123,60 @@ def _round_half(val: float) -> float:
     return round(val * 2.0) / 2.0
 
 
-def _overall_grade(score_100: float, gate_blocked: bool = False) -> tuple[str, str]:
-    if gate_blocked or score_100 < 60.0:
-        return "D", "阻断返工（未过卫生门禁或总分 < 60）"
+GRADE_ORDER = {"S": 4, "A": 3, "B": 2, "C": 1, "D": 0}
+GRADE_VERDICTS = {
+    "S": "发布级（工程卫生 ≥90%、无短板且视觉叙事达标杆水准）",
+    "A": "商业交付级（工程过门禁、视觉与内容均在线）",
+    "B": "可用进阶级（结构合格，局部视觉或卫生仍有提升空间）",
+    "C": "明显 AI 味或卫生偏弱（模板化/工程瑕疵突出，不建议直接演示）",
+    "D": "阻断返工（未过卫生门禁、触硬红线或质量分 < 60）",
+}
+
+
+def _overall_grade(
+    score_100: float,
+    *,
+    gate_cap: str | None = None,
+    hygiene_pct: float = 100.0,
+    min_item_ratio: float = 1.0,
+) -> tuple[str, str, str | None]:
+    if gate_cap == "D" or score_100 < 60.0:
+        return "D", GRADE_VERDICTS["D"], ("卫生门禁 BLOCK" if gate_cap == "D" else None)
     if score_100 >= 90.0:
-        return "S", "发布级（工程过门禁且视觉叙事达标杆水准）"
-    if score_100 >= 80.0:
-        return "A", "商业交付级（工程过门禁、视觉与内容均在线）"
-    if score_100 >= 70.0:
-        return "B", "可用进阶级（结构合格，局部视觉或内容仍可精修）"
-    return "C", "明显 AI 味（模板化或视觉平淡问题突出，不建议直接演示）"
+        raw_grade = "S"
+    elif score_100 >= 80.0:
+        raw_grade = "A"
+    elif score_100 >= 70.0:
+        raw_grade = "B"
+    else:
+        raw_grade = "C"
+
+    cap_reason: str | None = None
+    final_grade = raw_grade
+    if raw_grade == "S" and (hygiene_pct < 90.0 or min_item_ratio < 0.60):
+        final_grade = "A"
+        reasons = []
+        if hygiene_pct < 90.0:
+            reasons.append(f"卫生 {hygiene_pct:.0f}% < 90%")
+        if min_item_ratio < 0.60:
+            reasons.append(f"存在单项达成率 {min_item_ratio * 100:.0f}% < 60%")
+        cap_reason = f"S 级门槛未满（{'、'.join(reasons)}），降档为 A"
+
+    if gate_cap in ("B", "C") and GRADE_ORDER[final_grade] > GRADE_ORDER[gate_cap]:
+        final_grade = gate_cap
+        cap_reason = f"卫生门禁 {hygiene_pct:.0f}% 封顶 {gate_cap} 级"
+
+    return final_grade, GRADE_VERDICTS[final_grade], cap_reason
 
 
-def _provisional_grade(gate_status: str) -> tuple[str, str]:
+def _provisional_grade(gate_status: str, gate_cap: str | None = None) -> tuple[str, str]:
     if gate_status == "BLOCK":
         return "D (暂定阻断)", "未通过卫生门禁或触发确定性 P0 红线"
     if gate_status == "PASS":
         return "B (暂定封顶)", "卫生门禁 PASS，待 100 分质量视觉评审解锁 A / S 正式等级"
-    return "C (暂定)", "卫生门禁 WARN（存在多项工程瑕疵），建议先修再视觉评审"
+    if gate_cap == "C":
+        return "C (暂定封顶)", "卫生门禁偏低（50–69%），封顶 C 级，建议先修工程瑕疵"
+    return "B (暂定封顶)", "卫生门禁 WARN（70–84%），最高封顶 B 级，建议修复工程瑕疵后再审"
 
 
 def _estimate_text_height(text: str, width: float, font_size: float, line_height: float) -> float:
@@ -183,48 +220,91 @@ def _char_overlap_ratio(a: str, b: str) -> float:
     return len(sa & sb) / min(len(sa), len(sb))
 
 
-def parse_visual_scores(spec: str | dict[str, float] | None) -> dict[str, float] | None:
-    """Parse 12 quality scores (V5.1..V6.6, total 100 pts) enforcing strict 0.5-point steps."""
+def parse_visual_spec(
+    spec: str | dict[str, Any] | None,
+) -> tuple[dict[str, float] | None, dict[str, str]]:
+    """Parse 12 quality scores (V5.1..V6.6, total 100 pts, 0.5 step) + optional page evidence.
+
+    Supported formats:
+    - CLI string: `V5.1=8.5,V5.2=7.5,...` or with evidence `V5.1=8.5@P01:主焦明确;P06:深色强,V5.2=7.5@...`
+    - Dict / JSON file: `{"V5.1": 8.5}` or `{"V5.1": {"score": 8.5, "evidence": "P01: 主焦明确"}}`
+    """
     if not spec:
-        return None
-    raw: dict[str, float] = {}
+        return None, {}
+    raw_scores: dict[str, float] = {}
+    evidences: dict[str, str] = {}
+
+    def _ingest_kv(k_raw: str, v_raw: Any) -> None:
+        key = str(k_raw).strip().upper()
+        if isinstance(v_raw, dict):
+            raw_scores[key] = float(v_raw["score"])
+            ev = str(v_raw.get("evidence") or "").strip()
+            if ev:
+                evidences[key] = ev
+        else:
+            sv = str(v_raw).strip()
+            if "@" in sv:
+                num_s, ev = sv.split("@", 1)
+                raw_scores[key] = float(num_s.strip())
+                if ev.strip():
+                    evidences[key] = ev.strip()
+            else:
+                raw_scores[key] = float(sv)
+
     if isinstance(spec, dict):
         for k, v in spec.items():
-            raw[str(k).strip().upper()] = float(v)
+            _ingest_kv(k, v)
     else:
         s = str(spec).strip()
         if s.endswith(".json") and Path(s).is_file():
             data = json.loads(Path(s).read_text(encoding="utf-8"))
             for k, v in data.items():
-                raw[str(k).strip().upper()] = float(v)
+                _ingest_kv(k, v)
         else:
-            for part in s.split(","):
+            for part in re.split(r",(?=\s*V\d\.\d\s*=)", s, flags=re.IGNORECASE):
                 part = part.strip()
                 if not part or "=" not in part:
                     continue
                 k, v = part.split("=", 1)
-                raw[k.strip().upper()] = float(v.strip())
-    if not raw:
-        return None
+                _ingest_kv(k, v)
+    if not raw_scores:
+        return None, {}
     validated: dict[str, float] = {}
     for meta in QUALITY_CHECKS:
         cid = meta["id"]
-        if cid not in raw:
+        if cid not in raw_scores:
             raise ValueError(f"Missing visual check '{cid}' (expected all 12 items V5.1..V6.6)")
-        val = raw[cid]
+        val = raw_scores[cid]
         if val < 0 or val > meta["max"]:
             raise ValueError(f"Score for {cid} must be within 0..{meta['max']} (got {val})")
         if abs(val * 2.0 - round(val * 2.0)) > 1e-6:
             raise ValueError(f"Score for {cid} must use 0.5-point steps (got {val})")
         validated[cid] = _round_half(val)
-    return validated
+    return validated, evidences
+
+
+def parse_visual_scores(spec: str | dict[str, Any] | None) -> dict[str, float] | None:
+    """Backwards-compatible wrapper returning validated 12 quality scores (0.5 step)."""
+    scores, _ = parse_visual_spec(spec)
+    return scores
+
+
+def infer_genre(avg_ws: float, median_body_font: float, n_pages: int) -> str:
+    """Infer actual deck genre from whitespace, median body font, and slide count."""
+    if avg_ws >= 0.42 and median_body_font >= 12.0 and n_pages <= 16:
+        return "keynote"
+    if n_pages >= 16 or (avg_ws <= 0.28 and median_body_font <= 10.5):
+        return "report"
+    return "consulting"
 
 
 def resolve_genre(genre: str | None = None, density: str | None = None) -> str:
     if genre:
         g = genre.strip().lower()
+        if g == "auto":
+            return "auto"
         if g not in GENRE_PROFILES:
-            raise ValueError(f"Unknown genre '{genre}' (expected keynote | consulting | report)")
+            raise ValueError(f"Unknown genre '{genre}' (expected auto | keynote | consulting | report)")
         return g
     if density == "presentation":
         return "keynote"
@@ -238,16 +318,17 @@ def score_deck(
     *,
     genre: str | None = None,
     density: str | None = None,
-    visual_scores: str | dict[str, float] | None = None,
-    visual_scores_b: str | dict[str, float] | None = None,
+    visual_scores: str | dict[str, Any] | None = None,
+    visual_scores_b: str | dict[str, Any] | None = None,
     source_checked: bool = False,
 ) -> dict[str, Any]:
-    """Score a PPTD v2 project OR an external `.pptx` file under v2 Gate + Genre + 100-pt Quality."""
+    """Score a PPTD v2 project OR an external `.pptx` file under Pure Gate + Genre + 100-pt Quality."""
     resolved_genre = resolve_genre(genre, density)
-    va = parse_visual_scores(visual_scores)
-    vb = parse_visual_scores(visual_scores_b)
+    va, ev_a = parse_visual_spec(visual_scores)
+    vb, ev_b = parse_visual_spec(visual_scores_b)
     if vb is not None and va is None:
         va, vb = vb, None
+        ev_a, ev_b = ev_b, {}
 
     p = Path(src).expanduser().resolve()
     if p.is_file() and p.suffix.lower() == ".pptx":
@@ -262,6 +343,8 @@ def score_deck(
                 display_source=str(p),
                 visual_a=va,
                 visual_b=vb,
+                evidence_a=ev_a,
+                evidence_b=ev_b,
                 source_checked=source_checked,
             )
     return _score_pptd_project(
@@ -270,6 +353,8 @@ def score_deck(
         is_imported_pptx=False,
         visual_a=va,
         visual_b=vb,
+        evidence_a=ev_a,
+        evidence_b=ev_b,
         source_checked=source_checked,
     )
 
@@ -283,6 +368,8 @@ def _score_pptd_project(
     display_source: str | None = None,
     visual_a: dict[str, float] | None = None,
     visual_b: dict[str, float] | None = None,
+    evidence_a: dict[str, str] | None = None,
+    evidence_b: dict[str, str] | None = None,
     source_checked: bool = False,
 ) -> dict[str, Any]:
     if src_path.is_file() and src_path.suffix.lower() == ".pptd":
@@ -295,7 +382,9 @@ def _score_pptd_project(
     else:
         raise FileNotFoundError(f"Invalid PPTD path: {src_path}")
 
-    profile = GENRE_PROFILES[genre]
+    declared_genre = genre
+    ev_a = evidence_a or {}
+    ev_b = evidence_b or {}
     root = manifest_path.parent
     manifest = _load_structured(manifest_path) or {}
     title = display_title or str(manifest.get("title") or manifest_path.stem)
@@ -468,7 +557,7 @@ def _score_pptd_project(
                 if y >= H - 96 and h <= 46 and w >= W * 0.65:
                     takeaway_text = txt.strip()
                 in_content_zone = 82.0 <= y <= (H - 54.0)
-                if role not in ("note", "label", "title") and in_content_zone and len(txt.strip()) >= 16:
+                if role not in ("note", "label", "title", "caption") and in_content_zone and len(txt.strip()) >= 16:
                     body_fonts.append(fs)
                     line_slots = h / max(1.0, fs * lh)
                     explicit_lines = len([ln for ln in txt.strip().split("\n") if ln.strip()])
@@ -581,6 +670,7 @@ def _score_pptd_project(
                 "hollowCards": hollow_cards,
                 "emptySky": empty_sky,
                 "minBodyFont": min_body,
+                "medianBodyFont": median_body,
                 "hierRatio": hier_ratio,
                 "centeredBody": centered_body,
                 "stretchedImgs": stretched_imgs,
@@ -628,6 +718,19 @@ def _score_pptd_project(
     boxed_ratio = float(design_audit.get("boxedCardPageRatio") or 0.0)
     avg_ws = sum(p["whitespace"] for p in page_infos) / n_pages
     margin_hits = sum(p["outOfMargin"] for p in page_infos)
+    all_medians = sorted(p["medianBodyFont"] for p in page_infos)
+    deck_median_font = all_medians[len(all_medians) // 2] if all_medians else 12.0
+    inferred_genre = infer_genre(avg_ws, deck_median_font, n_pages)
+    effective_genre = inferred_genre if declared_genre == "auto" else declared_genre
+    profile = GENRE_PROFILES[effective_genre]
+    genre_mismatch = (declared_genre != "auto") and (declared_genre != inferred_genre)
+    genre_audit = {
+        "declared": declared_genre,
+        "inferred": inferred_genre,
+        "effective": effective_genre,
+        "mismatch": genre_mismatch,
+        "telemetry": f"留白 {avg_ws * 100:.1f}% · 正文中位字号 {deck_median_font:.1f}pt · {n_pages} 页",
+    }
 
     # --- Hard Deterministic P0 Blockers + Review Gates ---
     blockers: list[str] = []
@@ -682,7 +785,7 @@ def _score_pptd_project(
     if chrome_violations:
         chrome_txt.append(f"{chrome_violations} 页外壳违规")
     if takeaway_ratio > takeaway_cap:
-        chrome_txt.append(f"底栏占比 {takeaway_pages}/{n_pages} 超 {genre} 建议({takeaway_cap * 100:.0f}%)")
+        chrome_txt.append(f"底栏占比 {takeaway_pages}/{n_pages} 超 {effective_genre} 建议({takeaway_cap * 100:.0f}%)")
     auto_checks.append(_chk("A4.1", "D4", "Page Chrome 与体裁底栏规范", 2.0, chrome_pen, "；".join(chrome_txt) or "页型外壳与底栏占比规范"))
 
     if n_pages >= 6 and dark_pages == 0:
@@ -703,15 +806,19 @@ def _score_pptd_project(
     hygiene_score = round(sum(c["score"] for c in auto_checks), 1)
     hygiene_pct = round(hygiene_score / 45.0 * 100.0, 1)
 
-    if blockers or hygiene_pct < 65.0:
+    # Pure Hygiene Gate Capping (zero deduction from quality score)
+    if blockers or hygiene_pct < 50.0:
         gate_status = "BLOCK"
-        hygiene_penalty = 8.0
+        gate_cap: str | None = "D"
+    elif hygiene_pct < 70.0:
+        gate_status = "WARN"
+        gate_cap = "C"
     elif hygiene_pct < 85.0:
         gate_status = "WARN"
-        hygiene_penalty = round(min(8.0, (45.0 - hygiene_score) * 0.4), 1)
+        gate_cap = "B"
     else:
         gate_status = "PASS"
-        hygiene_penalty = round(min(4.0, (45.0 - hygiene_score) * 0.3), 1)
+        gate_cap = None
 
     # --- Per-Slide Hygiene Deduction Breakdown (0..45) ---
     slide_scores: list[dict[str, Any]] = []
@@ -792,56 +899,83 @@ def _score_pptd_project(
 
     avg_slide_hygiene = round(sum(s["hygieneScore"] for s in slide_scores) / max(1, len(slide_scores)), 1)
 
-    # --- Layer 2: 100-pt Quality Score (Single or Dual-Judge Arbitration) ---
+    # --- Layer 2: 100-pt Quality Score (Single or Dual-Judge Arbitration + Evidence) ---
     quality_items: list[dict[str, Any]] = []
     arbitration_flags: list[str] = []
     quality_total: float | None = None
     final_total: float | None = None
+    cap_reason: str | None = None
     dual_judge = visual_a is not None and visual_b is not None
+    evidence_count = 0
 
     if visual_a is not None:
+        min_item_ratio = 1.0
         for meta in QUALITY_CHECKS:
             cid = meta["id"]
             sa = visual_a[cid]
+            eva = ev_a.get(cid, "")
             if visual_b is not None:
                 sb = visual_b[cid]
+                evb = ev_b.get(cid, "")
                 merged_sc = _round_half((sa + sb) / 2.0)
                 diff_pct = abs(sa - sb) / meta["max"]
                 needs_arb = diff_pct > 0.15
                 if needs_arb:
                     arbitration_flags.append(f"{cid} 分歧 {diff_pct * 100:.0f}% (评委A={sa}, 评委B={sb})")
-                quality_items.append({**meta, "scoreA": sa, "scoreB": sb, "score": merged_sc, "arbitrate": needs_arb})
+                ev_parts = []
+                if eva:
+                    ev_parts.append(f"A: {eva}")
+                if evb:
+                    ev_parts.append(f"B: {evb}")
+                ev_joined = " ｜ ".join(ev_parts)
+                if ev_joined:
+                    evidence_count += 1
+                min_item_ratio = min(min_item_ratio, merged_sc / meta["max"])
+                quality_items.append({**meta, "scoreA": sa, "scoreB": sb, "score": merged_sc, "arbitrate": needs_arb, "evidence": ev_joined})
             else:
-                quality_items.append({**meta, "scoreA": sa, "scoreB": None, "score": sa, "arbitrate": False})
+                if eva:
+                    evidence_count += 1
+                min_item_ratio = min(min_item_ratio, sa / meta["max"])
+                quality_items.append({**meta, "scoreA": sa, "scoreB": None, "score": sa, "arbitrate": False, "evidence": eva})
 
         quality_total = round(sum(item["score"] for item in quality_items), 1)
-        final_total = round(max(0.0, quality_total - hygiene_penalty), 1)
-        grade, verdict = _overall_grade(final_total, gate_blocked=(gate_status == "BLOCK"))
+        final_total = quality_total
+        grade, verdict, cap_reason = _overall_grade(
+            final_total,
+            gate_cap=gate_cap,
+            hygiene_pct=hygiene_pct,
+            min_item_ratio=min_item_ratio,
+        )
         is_certified = True
     else:
         for meta in QUALITY_CHECKS:
-            quality_items.append({**meta, "scoreA": None, "scoreB": None, "score": None, "arbitrate": False})
-        grade, verdict = _provisional_grade(gate_status)
+            quality_items.append({**meta, "scoreA": None, "scoreB": None, "score": None, "arbitrate": False, "evidence": ""})
+        grade, verdict = _provisional_grade(gate_status, gate_cap)
         is_certified = False
 
     advisories: list[str] = [f"演讲备注（notes）覆盖度：`{notes_present}/{n_pages}` 页"]
     if not is_imported_pptx:
         advisories.append(f"PPTD `$token` 主题纯度：检测到 `{total_hardcoded_colors}` 处硬编码色值")
+    if is_certified and evidence_count == 0:
+        advisories.append("本次人工视觉分未附页码依据（建议用 `V5.1=8@P01:理由` 或 JSON `{score, evidence}` 增强可复核性）")
 
     return {
         "title": title,
         "manifest": display_source or str(manifest_path),
         "sourceType": "pptx" if is_imported_pptx else "pptd",
-        "genre": genre,
+        "genre": effective_genre,
         "genreLabel": profile["label"],
+        "genreAudit": genre_audit,
         "pages": len(slide_scores),
         "certified": is_certified,
         "dualJudge": dual_judge,
+        "evidenceCount": evidence_count,
         "gateStatus": gate_status,
+        "gateCap": gate_cap,
+        "capReason": cap_reason,
         "hygieneScore": hygiene_score,
         "hygieneMax": 45.0,
         "hygienePct": hygiene_pct,
-        "hygienePenalty": hygiene_penalty,
         "avgSlideHygiene": avg_slide_hygiene,
         "qualityScore": quality_total,
         "totalScore": final_total,
@@ -871,33 +1005,42 @@ def format_markdown_report(
     include_rubric: bool = True,
     render_dir: str | None = None,
 ) -> str:
-    """Render the v2 Gate + Genre-Parameterized 100-pt Markdown score report."""
+    """Render the Pure Gate + Auto-Verified Genre + 100-pt Evidence Dual-Judge Markdown report."""
     s = result["summary"]
+    ga = result.get("genreAudit") or {}
     lines: list[str] = [
         f"# PPT 质量评分报告：{result['title']}",
         "",
-        f"> **v2 门控评测体系**（`skills/open-ppt/reference/scoring-rubric.md`）：20 项机审作**卫生门禁（PASS/WARN/BLOCK + 瑕疵微扣）**而非保底加分；12 项质量分直接采用 **100 分制（0.5 步进，支持双评仲裁）**；按体裁 `{result['genreLabel']}` 独立定标。",
+        f"> **OpenPPT 纯门控评测体系**（`skills/open-ppt/reference/scoring-rubric.md`）：20 项机审作**零扣分卫生门禁（≥85% 不封顶 / 70–84% 封顶 B / 50–69% 封顶 C / <50% 阻断 D）**；12 项质量分直接采用 **100 分制（0.5 步进，支持页码证据与双评仲裁）**；按体裁 `{result['genreLabel']}` 独立定标。",
         "",
     ]
     if result["certified"] and result["totalScore"] is not None:
         judge_tag = "双评均分" if result["dualJudge"] else "单评（建议双评防噪声）"
         lines.append(
-            f"- **最终认证总评**：**{result['totalScore']:.1f} / 100**（等级：**{result['grade']}** — {result['verdict']}）"
+            f"- **评测三元组**：**等级 `{result['grade']}`** ｜ **质量分 `{result['totalScore']:.1f} / 100`**（{judge_tag}） ｜ **卫生门禁 `{result['hygienePct']:.0f}% ({result['gateStatus']})`**"
         )
-        lines.append(
-            f"- **计算公式**：质量分 `{result['qualityScore']:.1f} / 100`（{judge_tag}） － 卫生门禁微扣 `{result['hygienePenalty']:.1f}` ＝ **`{result['totalScore']:.1f}`**"
-        )
+        lines.append(f"- **综合定级**：{result['verdict']}")
+        if result.get("capReason"):
+            lines.append(f"- **封顶/降档条款**：⚠️ {result['capReason']}")
     else:
         lines.append(
-            f"- **当前状态**：**{result['grade']}** — {result['verdict']}"
+            f"- **评测三元组**：**`{result['grade']}`** ｜ **质量分 `_待看图_ / 100`** ｜ **卫生门禁 `{result['hygienePct']:.0f}% ({result['gateStatus']})`**"
         )
+        lines.append(f"- **当前状态**：{result['verdict']}")
 
     lines.append(
-        f"- **卫生门禁（Gate）**：**`{result['gateStatus']}`**（20 项达成 `{result['hygieneScore']:.1f} / 45`，`{result['hygienePct']:.0f}%`，逐页均分 `{result['avgSlideHygiene']:.1f} / 45`，门禁微扣 `-{result['hygienePenalty']:.1f}`）"
+        f"- **卫生门禁（Gate）**：**`{result['gateStatus']}`**（20 项达成 `{result['hygieneScore']:.1f} / 45`，`{result['hygienePct']:.0f}%`，逐页均分 `{result['avgSlideHygiene']:.1f} / 45`，封顶：`{result.get('gateCap') or '无封顶'}`）"
     )
     lines.append(
         f"- **基础体检**：共 `{result['pages']}` 页（`{result['sourceType']}`，体裁 `{result['genre']}`） · `errors={s['errors']}` · 并集留白 `{s['avgWhitespacePct']}%` · 深色页 `{s['darkFocalPages']}` 页"
     )
+    if ga.get("mismatch"):
+        lines.append(
+            f"- **体裁自动校验提示**：⚠️ 声明体裁为 `{ga['declared']}`，但实测遥测（{ga['telemetry']}）更符合 `{ga['inferred']}`，请确认体裁选择是否合理"
+        )
+    elif ga.get("declared") == "auto":
+        lines.append(f"- **体裁自动判定**：已依据实测遥测（{ga['telemetry']}）自动匹配为 `{ga['effective']}`")
+
     lines.append(f"- **P0-1 数据与规则零篡改**：{result['p0_1Status']}")
     lines.append(
         f"- **确定性 P0 红线（P0-2/P0-3）**：{'；'.join(result['blockers']) if result['blockers'] else '无触发 ✅'}"
@@ -910,6 +1053,7 @@ def format_markdown_report(
         lines.append(f"- **渲染图目录**：`{render_dir}`")
 
     # Section 1: 12-item 100-pt Quality Score Table
+    has_evidence = bool(result.get("evidenceCount"))
     if include_rubric or result["qualityScore"] is not None:
         lines.extend(
             [
@@ -919,38 +1063,67 @@ def format_markdown_report(
             ]
         )
         if result["dualJudge"]:
-            lines.extend(
-                [
-                    "| ID | 维度 | 质量检查项 | 满分 | 评委 A | 评委 B | 均分 | 仲裁 |",
-                    "| :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: |",
-                ]
-            )
-            for q in result["qualityChecks"]:
-                arb = "⚠️ 需仲裁" if q["arbitrate"] else "✅"
-                lines.append(f"| `{q['id']}` | {q['dim']} | {q['name']} | {q['max']:.0f} | {q['scoreA']:.1f} | {q['scoreB']:.1f} | **{q['score']:.1f}** | {arb} |")
+            if has_evidence:
+                lines.extend(
+                    [
+                        "| ID | 维度 | 质量检查项 | 满分 | 评委 A | 评委 B | 均分 | 仲裁 | 页码证据 / 评审依据 |",
+                        "| :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :--- |",
+                    ]
+                )
+                for q in result["qualityChecks"]:
+                    arb = "⚠️ 需仲裁" if q["arbitrate"] else "✅"
+                    ev_txt = q.get("evidence") or "—"
+                    lines.append(f"| `{q['id']}` | {q['dim']} | {q['name']} | {q['max']:.0f} | {q['scoreA']:.1f} | {q['scoreB']:.1f} | **{q['score']:.1f}** | {arb} | {ev_txt} |")
+            else:
+                lines.extend(
+                    [
+                        "| ID | 维度 | 质量检查项 | 满分 | 评委 A | 评委 B | 均分 | 仲裁 |",
+                        "| :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: |",
+                    ]
+                )
+                for q in result["qualityChecks"]:
+                    arb = "⚠️ 需仲裁" if q["arbitrate"] else "✅"
+                    lines.append(f"| `{q['id']}` | {q['dim']} | {q['name']} | {q['max']:.0f} | {q['scoreA']:.1f} | {q['scoreB']:.1f} | **{q['score']:.1f}** | {arb} |")
         else:
-            lines.extend(
-                [
-                    "| ID | 维度 | 质量检查项 | 评审锚点（契合体裁） | 满分 | 得分 |",
-                    "| :---: | :---: | :--- | :--- | :---: | :---: |",
-                ]
-            )
-            for q in result["qualityChecks"]:
-                sc_s = f"**{q['score']:.1f}**" if q["score"] is not None else "_待看图_"
-                lines.append(f"| `{q['id']}` | {q['dim']} | {q['name']} | {q['criteria']} | {q['max']:.0f} | {sc_s} |")
+            if has_evidence:
+                lines.extend(
+                    [
+                        "| ID | 维度 | 质量检查项 | 满分 | 得分 | 页码证据 / 评审依据 |",
+                        "| :---: | :---: | :--- | :---: | :---: | :--- |",
+                    ]
+                )
+                for q in result["qualityChecks"]:
+                    sc_s = f"**{q['score']:.1f}**" if q["score"] is not None else "_待看图_"
+                    ev_txt = q.get("evidence") or "—"
+                    lines.append(f"| `{q['id']}` | {q['dim']} | {q['name']} | {q['max']:.0f} | {sc_s} | {ev_txt} |")
+            else:
+                lines.extend(
+                    [
+                        "| ID | 维度 | 质量检查项 | 评审锚点（契合体裁） | 满分 | 得分 |",
+                        "| :---: | :---: | :--- | :--- | :---: | :---: |",
+                    ]
+                )
+                for q in result["qualityChecks"]:
+                    sc_s = f"**{q['score']:.1f}**" if q["score"] is not None else "_待看图_"
+                    lines.append(f"| `{q['id']}` | {q['dim']} | {q['name']} | {q['criteria']} | {q['max']:.0f} | {sc_s} |")
 
         if result["certified"] and result["totalScore"] is not None:
-            lines.append(
-                f"| **总计** | — | **质量分 `{result['qualityScore']:.1f}` － 门禁微扣 `{result['hygienePenalty']:.1f}`** | — | **100** | **{result['totalScore']:.1f}（{result['grade']}）** |"
-                if not result["dualJudge"]
-                else f"| **总计** | — | **质量均分 `{result['qualityScore']:.1f}` － 门禁微扣 `{result['hygienePenalty']:.1f}`** | **100** | — | — | **{result['totalScore']:.1f}** | **{result['grade']}** |"
-            )
+            if result["dualJudge"]:
+                if has_evidence:
+                    lines.append(f"| **总计** | — | **纯质量均分（卫生仅作封顶不扣分）** | **100** | — | — | **{result['totalScore']:.1f}** | **{result['grade']}** | 门禁 `{result['gateStatus']}` ({result['hygienePct']:.0f}%) |")
+                else:
+                    lines.append(f"| **总计** | — | **纯质量均分（卫生仅作封顶不扣分）** | **100** | — | — | **{result['totalScore']:.1f}** | **{result['grade']}** |")
+            else:
+                if has_evidence:
+                    lines.append(f"| **总计** | — | **纯质量总分（卫生仅作封顶不扣分）** | **100** | **{result['totalScore']:.1f}（{result['grade']}）** | 门禁 `{result['gateStatus']}` ({result['hygienePct']:.0f}%) |")
+                else:
+                    lines.append(f"| **总计** | — | **纯质量总分（卫生仅作封顶不扣分）** | — | **100** | **{result['totalScore']:.1f}（{result['grade']}）** |")
 
     # Section 2: 20-item Hygiene Gate Table
     lines.extend(
         [
             "",
-            f"## 二、卫生门禁明细表（20 项 Auto · 仅作 Gate 与扣分清单，当前 `{result['gateStatus']}`）",
+            f"## 二、卫生门禁明细表（20 项 Auto · 零扣分纯封顶，当前 `{result['gateStatus']}` {result['hygienePct']:.0f}%）",
             "",
             "| ID | 维度 | 检查项 | 满分 | 得分 | 状态 | 实测依据与扣分明细 |",
             "| :---: | :---: | :--- | :---: | :---: | :---: | :--- |",
@@ -972,7 +1145,7 @@ def format_markdown_report(
     for sl in result["slides"]:
         lines.append(f"| {sl['page']} | `{sl['rel']}` | {sl['pageType']} | {sl['whitespace']:.1f}% | **{sl['hygieneScore']:.1f}** | {sl['notes']} |")
     lines.append(
-        f"| **均值** | **全稿 {result['pages']} 页平均** | — | {s['avgWhitespacePct']:.1f}% | **{result['avgSlideHygiene']:.1f}** | 门禁状态：`{result['gateStatus']}`（微扣 `-{result['hygienePenalty']:.1f}`） |"
+        f"| **均值** | **全稿 {result['pages']} 页平均** | — | {s['avgWhitespacePct']:.1f}% | **{result['avgSlideHygiene']:.1f}** | 门禁状态：`{result['gateStatus']}`（封顶：`{result.get('gateCap') or '无'}`） |"
     )
 
     lines.extend(["", "## 四、工程附加建议（Advisory · 不计入总分）", ""])

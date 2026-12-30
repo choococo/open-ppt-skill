@@ -202,12 +202,12 @@ def _cmd_score(args: argparse.Namespace) -> int:
             if result["certified"] and result["totalScore"] is not None:
                 print(
                     f"Scored {result['title']} [{result['genre']}]: {result['totalScore']:.1f}/100 ({result['grade']}) "
-                    f"[Quality={result['qualityScore']:.1f} - GatePenalty={result['hygienePenalty']:.1f}, Gate={result['gateStatus']}] -> {out_path}"
+                    f"[Hygiene={result['hygienePct']:.0f}% ({result['gateStatus']}), Cap={result.get('gateCap') or 'none'}] -> {out_path}"
                 )
             else:
                 print(
                     f"Scored {result['title']} [{result['genre']}]: Gate={result['gateStatus']} "
-                    f"({result['hygieneScore']:.1f}/45, {result['grade']}) -> {out_path}"
+                    f"({result['hygienePct']:.0f}%, {result['grade']}) -> {out_path}"
                 )
     else:
         print(output_text)
@@ -405,7 +405,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_score = sub.add_parser("score", help="Score a PPTD deck or .pptx (v2 Hygiene Gate + Genre 100-pt Quality)")
     p_score.add_argument("src", help="PPTD project directory, .pptd manifest, or .pptx file path")
     p_score.add_argument("-o", "--output", help="Write Markdown (or JSON) score report to file")
-    p_score.add_argument("--genre", choices=("keynote", "consulting", "report"), default=None, help="Deck genre (default: consulting)")
+    p_score.add_argument("--genre", choices=("auto", "keynote", "consulting", "report"), default=None, help="Deck genre (auto | keynote | consulting | report; default: consulting)")
     p_score.add_argument("--density", choices=("executive", "presentation"), default=None, help="Legacy alias for --genre")
     p_score.add_argument("--render", action="store_true", help="Auto-render slides to PNGs & overview.jpg via LibreOffice")
     p_score.add_argument("--render-dir", help="Custom output directory for --render images")

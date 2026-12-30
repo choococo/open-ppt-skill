@@ -1,4 +1,4 @@
-"""Unit tests for OpenPPT v2 Scoring Engine (Hygiene Gate + Genre + 100-pt Dual-Judge)."""
+"""Unit tests for OpenPPT Pure Hygiene Gate + Auto-Genre + 100-pt Evidence Dual-Judge Engine."""
 
 from __future__ import annotations
 
@@ -6,19 +6,29 @@ import json
 from pathlib import Path
 
 import pytest
+from PIL import Image
+from pptx import Presentation
+from pptx.util import Inches
 
 from openppt import cli
 from openppt.layout import DeckBuilder
-from openppt.score import format_markdown_report, parse_visual_scores, score_deck
+from openppt.score import (
+    _overall_grade,
+    format_markdown_report,
+    infer_genre,
+    parse_visual_scores,
+    parse_visual_spec,
+    score_deck,
+)
 
 
-def test_v2_gate_genre_and_dual_judge_arbitration(tmp_path: Path) -> None:
+def test_pure_gate_evidence_and_dual_judge_arbitration(tmp_path: Path) -> None:
     deck_dir = tmp_path / "sample-deck"
-    deck = DeckBuilder("v2 评测测试样稿", theme="mckinsey-navy")
+    deck = DeckBuilder("v2.1 评测测试样稿", theme="mckinsey-navy")
 
     s1 = deck.add_slide("01_cover.page", page_type="cover", notes="封面演讲备注。")
-    s1.add_text([48, 120, 520, 72], "OpenPPT v2 门控评分测试", font_size=38, color="$text", bold=True, role="title")
-    s1.add_text([48, 210, 480, 48], "验证卫生门禁、体裁参数与双评仲裁", font_size=14, color="$muted", role="body")
+    s1.add_text([48, 120, 520, 72], "OpenPPT 纯门控评分测试", font_size=38, color="$text", bold=True, role="title")
+    s1.add_text([48, 210, 480, 48], "验证零扣分门禁、体裁反作弊与页码证据双评仲裁", font_size=14, color="$muted", role="body")
 
     s2 = deck.add_slide("02_content.page", notes="第二页展示原生表格。")
     s2.add_chrome(kicker="01 · DATA", title="原生表格对比验证得分逻辑", footer_left="测试", page_num="02 / 02", show_title_bar=True)
@@ -35,9 +45,10 @@ def test_v2_gate_genre_and_dual_judge_arbitration(tmp_path: Path) -> None:
     )
     deck.save(deck_dir, manifest_name="sample.pptd")
 
-    # Auto-only: Gate PASS, provisional B cap, P0-1 explicitly N/A (not fake ✅)
+    # Auto-only: Gate PASS, provisional B cap, P0-1 explicitly N/A
     res = score_deck(deck_dir, genre="consulting")
     assert res["gateStatus"] == "PASS"
+    assert res["gateCap"] is None
     assert res["certified"] is False
     assert res["totalScore"] is None
     assert "B" in res["grade"]
@@ -47,24 +58,69 @@ def test_v2_gate_genre_and_dual_judge_arbitration(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="0.5"):
         parse_visual_scores("V5.1=7.3,V5.2=7,V5.3=7,V5.4=7,V5.5=5,V5.6=6,V6.1=6,V6.2=6,V6.3=7,V6.4=5,V6.5=5,V6.6=7")
 
-    # Dual-judge merge with >15% divergence on V5.1 (9.0 vs 6.0 -> 30% > 15%)
-    va = "V5.1=9,V5.2=7.5,V5.3=7.5,V5.4=8,V5.5=6,V5.6=6.5,V6.1=7,V6.2=6.5,V6.3=7.5,V6.4=6,V6.5=5,V6.6=8"
-    vb = "V5.1=6,V5.2=7.5,V5.3=7.5,V5.4=8,V5.5=6,V5.6=6.5,V6.1=7,V6.2=6.5,V6.3=7.5,V6.4=6,V6.5=5,V6.6=8"
-    merged = score_deck(deck_dir, genre="consulting", visual_scores=va, visual_scores_b=vb, source_checked=True)
+    # Evidence-annotated dual-judge merge with >15% divergence on V5.1 (9.0 vs 6.0)
+    va = "V5.1=9@P01:主焦突出,V5.2=7.5@色板克制,V5.3=7.5,V5.4=8,V5.5=6,V5.6=6.5,V6.1=7,V6.2=6.5,V6.3=7.5,V6.4=6,V6.5=5,V6.6=8"
+    vb_json = tmp_path / "judge_b.json"
+    vb_json.write_text(
+        json.dumps(
+            {
+                "V5.1": {"score": 6.0, "evidence": "P02:表格焦点略平"},
+                "V5.2": 7.5,
+                "V5.3": 7.5,
+                "V5.4": 8.0,
+                "V5.5": 6.0,
+                "V5.6": 6.5,
+                "V6.1": 7.0,
+                "V6.2": 6.5,
+                "V6.3": 7.5,
+                "V6.4": 6.0,
+                "V6.5": 5.0,
+                "V6.6": 8.0,
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    sc_b, ev_b = parse_visual_spec(str(vb_json))
+    assert sc_b is not None and sc_b["V5.1"] == 6.0 and "P02" in ev_b["V5.1"]
+
+    merged = score_deck(deck_dir, genre="auto", visual_scores=va, visual_scores_b=str(vb_json), source_checked=True)
     assert merged["certified"] is True
     assert merged["dualJudge"] is True
+    assert merged["evidenceCount"] >= 2
     assert any("V5.1" in f for f in merged["arbitrationFlags"])
-    assert merged["totalScore"] == round(merged["qualityScore"] - merged["hygienePenalty"], 1)
+    # Pure gate: totalScore equals qualityScore with zero arithmetic deduction
+    assert merged["totalScore"] == merged["qualityScore"]
     assert "已核验" in merged["p0_1Status"]
 
     md = format_markdown_report(merged)
     assert "需仲裁" in md
     assert "评委 A" in md and "评委 B" in md
+    assert "页码证据" in md and "P01:主焦突出" in md and "P02:表格焦点略平" in md
 
 
-def test_v2_cli_and_regression_fit_fake_table_and_multiline(tmp_path: Path) -> None:
-    from PIL import Image
+def test_pure_gate_capping_and_genre_inference() -> None:
+    # Pure gate capping: WARN (70-84%) caps grade at B even if quality is 88
+    g_b, _, reason_b = _overall_grade(88.0, gate_cap="B", hygiene_pct=78.0, min_item_ratio=0.8)
+    assert g_b == "B" and reason_b is not None and "封顶 B" in reason_b
 
+    # S-tier guard: >=90 quality but hygiene < 90% or item < 60% downgrades to A
+    g_s_hyg, _, reason_h = _overall_grade(92.0, gate_cap=None, hygiene_pct=86.0, min_item_ratio=0.8)
+    assert g_s_hyg == "A" and reason_h is not None and "90%" in reason_h
+
+    g_s_item, _, reason_i = _overall_grade(92.0, gate_cap=None, hygiene_pct=95.0, min_item_ratio=0.55)
+    assert g_s_item == "A" and reason_i is not None and "60%" in reason_i
+
+    g_s_ok, _, reason_ok = _overall_grade(92.0, gate_cap=None, hygiene_pct=95.0, min_item_ratio=0.75)
+    assert g_s_ok == "S" and reason_ok is None
+
+    # infer_genre telemetry
+    assert infer_genre(0.50, 14.0, 10) == "keynote"
+    assert infer_genre(0.32, 11.0, 11) == "consulting"
+    assert infer_genre(0.25, 9.5, 24) == "report"
+
+
+def test_cli_and_regression_fit_fake_table_and_multiline(tmp_path: Path) -> None:
     deck_dir = tmp_path / "reg-deck"
     media_dir = deck_dir / "media"
     media_dir.mkdir(parents=True, exist_ok=True)
@@ -94,3 +150,38 @@ def test_v2_cli_and_regression_fit_fake_table_and_multiline(tmp_path: Path) -> N
     assert chk["A4.4"]["score"] < 2.0 and "1 张" in chk["A4.4"]["basis"]
     assert chk["A1.3"]["score"] < 2.5 and "1 页" in chk["A1.3"]["basis"]
     assert chk["A3.3"]["score"] == 1.5 and "1 页" in chk["A3.3"]["basis"]
+
+
+def test_regression_pptx_stretch_contrast_dedup_and_all_dark(tmp_path: Path) -> None:
+    # 1. Real .pptx stretched image (400x100 image placed in 1.5in x 3.0in box -> ratio distortion > 1.38x)
+    img_path = tmp_path / "banner.png"
+    Image.new("RGB", (400, 100), (20, 80, 160)).save(img_path)
+    prs = Presentation()
+    prs.slide_width = Inches(13.333)
+    prs.slide_height = Inches(7.5)
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    slide.shapes.add_picture(str(img_path), Inches(1.0), Inches(1.5), width=Inches(1.5), height=Inches(3.0))
+    pptx_path = tmp_path / "stretched.pptx"
+    prs.save(str(pptx_path))
+
+    res_pptx = score_deck(pptx_path, genre="consulting")
+    chk_pptx = {c["id"]: c for c in res_pptx["autoChecks"]}
+    assert chk_pptx["A4.4"]["score"] < 2.0 and "1 张" in chk_pptx["A4.4"]["basis"]
+
+    # 2. Same-signature LowTextContrast dedup across 3 slides + A4.2 all-dark 6-slide deck
+    dark_dir = tmp_path / "all-dark"
+    deck = DeckBuilder("全深色与对比度去重回归", theme="tokyo-night")
+    for idx in range(1, 7):
+        s = deck.add_slide(f"{idx:02d}_dark.page", notes=f"第 {idx} 页")
+        s.add_text([48, 36, 700, 34], f"第 {idx} 页深色标题测试", font_size=22, color="$text", bold=True, role="title")
+        # Low-contrast text with identical hex on dark bg on slides 1-3 -> should dedup to 1 signature (-0.4)
+        if idx <= 3:
+            s.add_text([48, 120, 520, 32], "同色阶低对比度页脚文字测试样例", font_size=12, color="#3A4252", role="body")
+        else:
+            s.add_text([48, 120, 520, 32], "正常高对比度正文内容用于测试全深色节奏", font_size=12, color="$text", role="body")
+    deck.save(dark_dir, manifest_name="dark.pptd")
+
+    res_dark = score_deck(dark_dir, genre="consulting")
+    chk_dark = {c["id"]: c for c in res_dark["autoChecks"]}
+    assert chk_dark["A4.2"]["score"] == 1.5 and chk_dark["A4.2"]["status"] == "PARTIAL"
+    assert chk_dark["A3.5"]["score"] == 2.1 and "1 组" in chk_dark["A3.5"]["basis"]

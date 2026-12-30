@@ -407,12 +407,15 @@ def _extract_shapes_recursive(shapes, slide, media_dir, media_cache, color_count
             try:
                 img = sh.image
                 rel_src = _save_media_blob(img.blob, img.content_type, media_dir, media_cache)
+                bf = sh._element.find(qn("p:blipFill"))
+                sr = bf.find(qn("a:srcRect")) if bf is not None else None
+                has_crop = sr is not None and any(int(sr.get(k, "0")) != 0 for k in ("l", "t", "r", "b"))
                 el = {
                     "elementId": id_gen("img"),
                     "elementType": "image",
                     "bounds": bounds,
                     "src": rel_src,
-                    "fit": {"mode": "cover"},
+                    "fit": {"mode": "cover" if has_crop else "fill"},
                 }
                 if rot:
                     el["rotation"] = rot
