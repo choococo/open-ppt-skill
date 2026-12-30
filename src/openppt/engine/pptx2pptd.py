@@ -409,13 +409,30 @@ def _extract_shapes_recursive(shapes, slide, media_dir, media_cache, color_count
                 rel_src = _save_media_blob(img.blob, img.content_type, media_dir, media_cache)
                 bf = sh._element.find(qn("p:blipFill"))
                 sr = bf.find(qn("a:srcRect")) if bf is not None else None
-                has_crop = sr is not None and any(int(sr.get(k, "0")) != 0 for k in ("l", "t", "r", "b"))
+                fit_mode = "fill"
+                if sr is not None and any(int(sr.get(k, "0")) != 0 for k in ("l", "t", "r", "b")):
+                    try:
+                        nat_w, nat_h = img.size
+                    except Exception:
+                        nat_w, nat_h = 0, 0
+                    l_frac = int(sr.get("l", "0")) / 100000.0
+                    t_frac = int(sr.get("t", "0")) / 100000.0
+                    r_frac = int(sr.get("r", "0")) / 100000.0
+                    b_frac = int(sr.get("b", "0")) / 100000.0
+                    vis_w = nat_w * (1.0 - l_frac - r_frac)
+                    vis_h = nat_h * (1.0 - t_frac - b_frac)
+                    if vis_w > 0 and vis_h > 0 and bw > 0 and bh > 0:
+                        cropped_r = vis_w / vis_h
+                        box_r = bw / bh
+                        dist = max(cropped_r / box_r, box_r / cropped_r)
+                        if dist <= 1.15:
+                            fit_mode = "cover"
                 el = {
                     "elementId": id_gen("img"),
                     "elementType": "image",
                     "bounds": bounds,
                     "src": rel_src,
-                    "fit": {"mode": "cover" if has_crop else "fill"},
+                    "fit": {"mode": fit_mode},
                 }
                 if rot:
                     el["rotation"] = rot

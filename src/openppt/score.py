@@ -89,7 +89,7 @@ GENRE_PROFILES: dict[str, dict[str, Any]] = {
         "card_cap": 0.40,
         "takeaway_cap": 0.40,
         "max_textboxes": 35,
-        "strictness": 2,
+        "strictness": 2.5,
     },
     "consulting": {
         "label": "商业咨询/产品介绍 (consulting)",
@@ -155,6 +155,7 @@ HYGIENE_FIXABILITY: dict[str, float] = {
 }
 
 PAGE_REF_RE = re.compile(r"(?:P\d+|第\s*\d+\s*页|\d+\s*页|全稿)", re.IGNORECASE)
+PAGE_NUM_EXTRACT_RE = re.compile(r"(?:P(\d+)|第\s*(\d+)\s*页)", re.IGNORECASE)
 
 HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 LATIN_START_RE = re.compile(r"^[A-Za-z0-9$]")
@@ -237,9 +238,18 @@ def _overall_grade(
     return final_grade, GRADE_VERDICTS[final_grade], cap_reason
 
 
-def _provisional_grade(gate_status: str, gate_cap: str | None = None) -> tuple[str, str]:
+def _provisional_grade(
+    gate_status: str,
+    gate_cap: str | None = None,
+    *,
+    pending_arbitration: bool = False,
+) -> tuple[str, str]:
     if gate_status == "BLOCK":
         return "D (暂定阻断)", "未通过卫生门禁或触发确定性 P0 红线"
+    if pending_arbitration:
+        if gate_cap == "C":
+            return "C (暂定封顶·待仲裁)", "双评分歧未仲裁（且卫生门禁封顶 C），补录 `--visual-c` 后出正式认证"
+        return "B (暂定封顶·待仲裁)", "双评分歧未仲裁，补录 `--visual-c` 后出正式认证"
     if gate_status == "PASS":
         return "B (暂定封顶)", "卫生门禁 PASS，待 100 分质量视觉评审解锁 A / S 正式等级"
     if gate_cap == "C":
@@ -458,6 +468,7 @@ def score_deck(
                 evidence_a=ev_a,
                 evidence_b=ev_b,
                 evidence_c=ev_c,
+                strict_evidence=strict_evidence,
                 buzzwords=buzzwords,
                 source_checked=source_checked,
             )
@@ -472,6 +483,7 @@ def score_deck(
         evidence_a=ev_a,
         evidence_b=ev_b,
         evidence_c=ev_c,
+        strict_evidence=strict_evidence,
         buzzwords=buzzwords,
         source_checked=source_checked,
     )
@@ -491,6 +503,7 @@ def _score_pptd_project(
     evidence_a: dict[str, str] | None = None,
     evidence_b: dict[str, str] | None = None,
     evidence_c: dict[str, str] | None = None,
+    strict_evidence: bool = False,
     buzzwords: tuple[str, ...] = AI_BUZZWORDS,
     source_checked: bool = False,
 ) -> dict[str, Any]:
@@ -835,7 +848,8 @@ def _score_pptd_project(
             msg = str(iss.get("message") or "")
             m_hex = re.search(r"#[0-9A-Fa-f]{6}", msg)
             m_rat = re.search(r"\((\d+\.\d+):1\)", msg)
-            contrast_sigs.add(f"{m_hex.group(0) if m_hex else 'unk'}@{m_rat.group(1) if m_rat else '0'}")
+            rat_bucket = f"{float(m_rat.group(1)):.1f}" if m_rat else "0.0"
+            contrast_sigs.add(f"{m_hex.group(0) if m_hex else 'unk'}@{rat_bucket}")
     contrast_unique = len(contrast_sigs)
 
     overlap_cnt = sum(1 for s in suggestions if s.get("code") in ("TextOverlap", "LineTextOverlap"))
@@ -958,6 +972,7 @@ def _score_pptd_project(
 
     # --- Per-Slide Hygiene Deduction Breakdown (0..45) ---
     slide_scores: list[dict[str, Any]] = []
+    seen_content_images: set[str] = set()
     for pinfo in page_infos:
         rel = pinfo["rel"]
         ps = 45.0
@@ -1020,7 +1035,8 @@ def _score_pptd_project(
         if pinfo["pageType"] == "content" and pinfo["textCount"] > max_textboxes:
             ps -= 2.5
             pnotes.append(f"单页过载({pinfo['textCount']}框>{max_textboxes})")
-        p_dups = [im for im in pinfo["contentImages"] if dup_images.get(im, 0) > 1]
+        p_dups = [im for im in pinfo["contentImages"] if im in seen_content_images]
+        seen_content_images.update(pinfo["contentImages"])
         if p_dups:
             ps -= 2.0
             pnotes.append("复用正文图")
@@ -1038,7 +1054,18 @@ def _score_pptd_project(
 
     avg_slide_hygiene = round(sum(s["hygieneScore"] for s in slide_scores) / max(1, len(slide_scores)), 1)
 
-    # --- Layer 2: 100-pt Quality Score (Dual-Track v2/v3 + Dual-Trigger Arbitration + Partial Judge C) ---
+    # --- Evidence Page-Existence Check (P2-1) ---
+    invalid_page_refs: list[str] = []
+    for judge_lbl, ev_map in (("A", ev_a), ("B", ev_b), ("C", ev_c)):
+        for cid, ev_txt in ev_map.items():
+            for m_pg in PAGE_NUM_EXTRACT_RE.finditer(ev_txt):
+                pg_num = int(m_pg.group(1) or m_pg.group(2))
+                if pg_num < 1 or pg_num > n_pages:
+                    invalid_page_refs.append(f"{judge_lbl}:{cid} 引用 {m_pg.group(0)} 超出 1..{n_pages}")
+    if invalid_page_refs and strict_evidence:
+        raise ValueError(f"Invalid page reference in evidence: {'; '.join(invalid_page_refs)}")
+
+    # --- Layer 2: 100-pt Quality Score (Dual-Track v2/v3 + Mandatory Dual-Trigger Arbitration) ---
     quality_items: list[dict[str, Any]] = []
     arbitration_flags: list[str] = []
     quality_total: float | None = None
@@ -1051,8 +1078,9 @@ def _score_pptd_project(
         min_item_ratio = 1.0
         total_a = round(sum(visual_a[m["id"]] for m in active_checks), 1)
         total_b = round(sum(visual_b[m["id"]] for m in active_checks), 1) if visual_b is not None else None
-        if total_b is not None and abs(total_a - total_b) > 6.0:
-            arbitration_flags.append(f"总分差 {abs(total_a - total_b):.1f} 分 > 6.0 (评委A={total_a}, 评委B={total_b})")
+        total_diff_triggered = bool(total_b is not None and abs(total_a - total_b) > 6.0)
+        any_item_resolved_by_c = False
+        per_item_unresolved = False
 
         for meta in active_checks:
             cid = meta["id"]
@@ -1066,13 +1094,15 @@ def _score_pptd_project(
                 needs_arb = (diff_pct > 0.15) and (diff_abs >= 1.5)
                 sc_c = visual_c.get(cid) if visual_c else None
                 evc = ev_c.get(cid, "")
-                if needs_arb and sc_c is not None:
+                if sc_c is not None and (needs_arb or total_diff_triggered):
                     merged_sc = _round_half(float(statistics.median([sa, sb, sc_c])))
                     resolved_by_c = True
+                    any_item_resolved_by_c = True
                 else:
                     merged_sc = _round_half((sa + sb) / 2.0)
                     resolved_by_c = False
                 if needs_arb and not resolved_by_c:
+                    per_item_unresolved = True
                     arbitration_flags.append(f"{cid} 分歧 {diff_pct * 100:.0f}% (评委A={sa}, 评委B={sb})")
                 ev_parts = []
                 if eva:
@@ -1105,15 +1135,23 @@ def _score_pptd_project(
                     {**meta, "scoreA": sa, "scoreB": None, "scoreC": None, "score": sa, "arbitrate": False, "resolvedByC": False, "evidence": eva}
                 )
 
+        if total_diff_triggered and (per_item_unresolved or not any_item_resolved_by_c):
+            arbitration_flags.insert(0, f"总分差 {abs(total_a - total_b):.1f} 分 > 6.0 (评委A={total_a}, 评委B={total_b})")
+
         quality_total = round(sum(item["score"] for item in quality_items), 1)
-        final_total = quality_total
-        grade, verdict, cap_reason = _overall_grade(
-            final_total,
-            gate_cap=gate_cap,
-            hygiene_pct=hygiene_pct,
-            min_item_ratio=min_item_ratio,
-        )
-        is_certified = True
+        if arbitration_flags:
+            final_total = None
+            grade, verdict = _provisional_grade(gate_status, gate_cap, pending_arbitration=True)
+            is_certified = False
+        else:
+            final_total = quality_total
+            grade, verdict, cap_reason = _overall_grade(
+                final_total,
+                gate_cap=gate_cap,
+                hygiene_pct=hygiene_pct,
+                min_item_ratio=min_item_ratio,
+            )
+            is_certified = True
     else:
         for meta in active_checks:
             quality_items.append(
@@ -1139,7 +1177,7 @@ def _score_pptd_project(
                     "detail": c["basis"],
                 }
             )
-    if is_certified:
+    if quality_total is not None:
         for q in quality_items:
             if q["score"] is not None:
                 gap = round(q["max"] - q["score"], 1)
@@ -1165,6 +1203,8 @@ def _score_pptd_project(
     if overloaded_pages:
         ov_pages = "、".join(f"P{p['index']:02d}({p['textCount']}框)" for p in overloaded_pages[:5])
         advisories.append(f"单页文本框过载预警（`{effective_genre}` 建议 ≤{max_textboxes} 框）：{ov_pages}")
+    if invalid_page_refs:
+        advisories.append(f"页码证据越界告警（共 {n_pages} 页）：{'; '.join(invalid_page_refs)}")
     if is_certified and evidence_count == 0:
         advisories.append("本次人工视觉分未附页码依据（建议用 `V5.1=8@P01:理由` 或 JSON `{score, evidence}` 增强可复核性）")
 
@@ -1220,10 +1260,11 @@ def format_markdown_report(
     """Render the Pure Gate + Auto-Verified Genre + 100-pt Evidence Dual-Judge Markdown report."""
     s = result["summary"]
     ga = result.get("genreAudit") or {}
+    n_q_header = len(result["qualityChecks"])
     lines: list[str] = [
         f"# PPT 质量评分报告：{result['title']}",
         "",
-        f"> **OpenPPT 纯门控评测体系**（`skills/open-ppt/reference/scoring-rubric.md`）：20 项机审作**零扣分卫生门禁（≥85% 不封顶 / 70–84% 封顶 B / 50–69% 封顶 C / <50% 阻断 D）**；12 项质量分直接采用 **100 分制（0.5 步进，支持页码证据与双评仲裁）**；按体裁 `{result['genreLabel']}` 独立定标。",
+        f"> **OpenPPT 纯门控评测体系**（`skills/open-ppt/reference/scoring-rubric.md`）：20 项机审作**零扣分卫生门禁（≥85% 不封顶 / 70–84% 封顶 B / 50–69% 封顶 C / <50% 阻断 D）**；{n_q_header} 项质量分直接采用 **100 分制（0.5 步进，支持页码证据与双评仲裁）**；按体裁 `{result['genreLabel']}` 独立定标。",
         "",
     ]
     if result["certified"] and result["totalScore"] is not None:
@@ -1234,6 +1275,11 @@ def format_markdown_report(
         lines.append(f"- **综合定级**：{result['verdict']}")
         if result.get("capReason"):
             lines.append(f"- **封顶/降档条款**：⚠️ {result['capReason']}")
+    elif result.get("arbitrationFlags") and result.get("qualityScore") is not None:
+        lines.append(
+            f"- **评测三元组**：**`{result['grade']}`** ｜ **暂定均分 `{result['qualityScore']:.1f} / 100`（未认证）** ｜ **卫生门禁 `{result['hygienePct']:.0f}% ({result['gateStatus']})`**"
+        )
+        lines.append("- **仲裁阻断**：⚠️ 双评分歧未仲裁，补录 `--visual-c` 后出正式认证")
     else:
         lines.append(
             f"- **评测三元组**：**`{result['grade']}`** ｜ **质量分 `_待看图_ / 100`** ｜ **卫生门禁 `{result['hygienePct']:.0f}% ({result['gateStatus']})`**"

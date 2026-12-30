@@ -87,18 +87,22 @@ def test_pure_gate_evidence_and_dual_judge_arbitration(tmp_path: Path) -> None:
     assert sc_b is not None and sc_b["V5.1"] == 6.0 and "P02" in ev_b["V5.1"]
 
     merged = score_deck(deck_dir, genre="auto", visual_scores=va, visual_scores_b=str(vb_json), source_checked=True)
-    assert merged["certified"] is True
+    # P2-2: unresolved arbitration blocks formal certification until Judge C resolves it
+    assert merged["certified"] is False
     assert merged["dualJudge"] is True
     assert merged["evidenceCount"] >= 2
     assert any("V5.1" in f for f in merged["arbitrationFlags"])
-    # Pure gate: totalScore equals qualityScore with zero arithmetic deduction
-    assert merged["totalScore"] == merged["qualityScore"]
+    assert "待仲裁" in merged["grade"]
     assert "已核验" in merged["p0_1Status"]
 
     md = format_markdown_report(merged)
-    assert "需仲裁" in md
+    assert "需仲裁" in md and "补录 `--visual-c`" in md
     assert "评委 A" in md and "评委 B" in md
     assert "页码证据" in md and "P01:主焦突出" in md and "P02:表格焦点略平" in md
+
+    resolved = score_deck(deck_dir, genre="auto", visual_scores=va, visual_scores_b=str(vb_json), visual_scores_c="V5.1=8", source_checked=True)
+    assert resolved["certified"] is True
+    assert resolved["totalScore"] == resolved["qualityScore"]
 
 
 def test_pure_gate_capping_and_genre_inference() -> None:
@@ -237,4 +241,76 @@ def test_phase2_dual_track_v3_arbitration_anti_gaming_buzzwords_and_top_fixes(tm
 
     md = format_markdown_report(res_v3_c)
     assert "优先修复清单" in md and "C已仲裁" in md and "--rubric v3" in md
+    assert "11 项质量分" in md and "12 项质量分" not in md
+
+
+def test_r2_srcrect_stretch_page_existence_mandatory_arbitration_and_tails(tmp_path: Path) -> None:
+    from openppt.score import GENRE_PROFILES
+
+    # P2-3(2): teaching strictness (2.5) > consulting (2)
+    assert GENRE_PROFILES["teaching"]["strictness"] > GENRE_PROFILES["consulting"]["strictness"]
+
+    # P1-1: .pptx picture with srcRect crop that is still stretched -> fill -> caught by A4.4;
+    # vs srcRect crop matching box ratio (dist ~ 1.0) -> cover -> PASS
+    img_path = tmp_path / "wide400x100.png"
+    Image.new("RGB", (400, 100), (40, 90, 150)).save(img_path)
+
+    prs_bad = Presentation()
+    prs_bad.slide_width, prs_bad.slide_height = Inches(13.333), Inches(7.5)
+    s_bad = prs_bad.slides.add_slide(prs_bad.slide_layouts[6])
+    pic_bad = s_bad.shapes.add_picture(str(img_path), Inches(1.0), Inches(1.0), width=Inches(1.0), height=Inches(2.0))
+    pic_bad.crop_left = 0.25
+    pic_bad.crop_right = 0.25  # visible 200x100 (ratio 2.0) in 1x2 box (ratio 0.5) -> dist 4.0 -> stretched!
+    pptx_bad = tmp_path / "crop_stretched.pptx"
+    prs_bad.save(str(pptx_bad))
+    res_bad = score_deck(pptx_bad, genre="consulting")
+    chk_bad = {c["id"]: c for c in res_bad["autoChecks"]}
+    assert chk_bad["A4.4"]["score"] < 2.0 and "1 张" in chk_bad["A4.4"]["basis"]
+
+    prs_ok = Presentation()
+    prs_ok.slide_width, prs_ok.slide_height = Inches(13.333), Inches(7.5)
+    s_ok = prs_ok.slides.add_slide(prs_ok.slide_layouts[6])
+    pic_ok = s_ok.shapes.add_picture(str(img_path), Inches(1.0), Inches(1.0), width=Inches(2.0), height=Inches(2.0))
+    pic_ok.crop_left = 0.375
+    pic_ok.crop_right = 0.375  # visible 100x100 (ratio 1.0) in 2x2 box (ratio 1.0) -> dist 1.0 -> cover!
+    pptx_ok = tmp_path / "crop_proportional.pptx"
+    prs_ok.save(str(pptx_ok))
+    res_ok = score_deck(pptx_ok, genre="consulting")
+    chk_ok = {c["id"]: c for c in res_ok["autoChecks"]}
+    assert chk_ok["A4.4"]["score"] == 2.0
+
+    # P2-1 + P2-2 + P2-3(4) on a 2-slide deck with duplicated content image
+    deck_dir = tmp_path / "r2-deck"
+    media_dir = deck_dir / "media"
+    media_dir.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (300, 200), (60, 120, 180)).save(media_dir / "dup.png")
+    deck = DeckBuilder("R2 回归验证", theme="mckinsey-navy")
+    s1 = deck.add_slide("01_first.page", notes="第一页")
+    s1.add_text([48, 42, 600, 34], "第一页首用配图不应标复用", font_size=22, color="$text", bold=True, role="title")
+    s1.add_image([48, 120, 300, 200], "media/dup.png", fit="cover")
+    s2 = deck.add_slide("02_second.page", notes="第二页")
+    s2.add_text([48, 42, 600, 34], "第二页二次复用配图应标复用", font_size=22, color="$text", bold=True, role="title")
+    s2.add_image([48, 120, 300, 200], "media/dup.png", fit="cover")
+    deck.save(deck_dir, manifest_name="r2.pptd")
+
+    # P2-3(4): first-use exemption
+    res_dup = score_deck(deck_dir, genre="consulting")
+    assert "复用正文图" not in res_dup["slides"][0]["notes"]
+    assert "复用正文图" in res_dup["slides"][1]["notes"]
+
+    # P2-1: fabricated P99 rejected under --strict-evidence, warned otherwise
+    va_fab = "A1=5@P99:编造页码,A2=8,A3=7,A4=8,A5=8,B1=8,B2=8,B3=8,B4=7,B5=8,B6=5"
+    with pytest.raises(ValueError, match="P99"):
+        score_deck(deck_dir, genre="consulting", rubric="v3", visual_scores=va_fab, strict_evidence=True)
+    res_warn = score_deck(deck_dir, genre="consulting", rubric="v3", visual_scores=va_fab, strict_evidence=False)
+    assert any("P99" in a for a in res_warn["advisories"])
+
+    # P2-2: total diff > 6 (without per-item >15%) -> certified=False; resolved with partial Judge C -> certified=True
+    va_hi = "A1=6@P01:好,A2=8.5,A3=7,A4=8.5,A5=8.5,B1=8,B2=8,B3=8,B4=7.5,B5=8,B6=5.5"  # 83.5
+    vb_lo = "A1=5@第2页:一般,A2=7.5,A3=6,A4=7.5,A5=7.5,B1=7,B2=7,B3=7,B4=6.5,B5=7,B6=4.5"  # 72.5 (diff 11 > 6)
+    res_unres = score_deck(deck_dir, genre="consulting", rubric="v3", visual_scores=va_hi, visual_scores_b=vb_lo, strict_evidence=True)
+    assert res_unres["certified"] is False and "待仲裁" in res_unres["grade"]
+    res_fixed = score_deck(deck_dir, genre="consulting", rubric="v3", visual_scores=va_hi, visual_scores_b=vb_lo, visual_scores_c="B5=7.5@P02:折中", strict_evidence=True)
+    assert res_fixed["certified"] is True and res_fixed["totalScore"] is not None
+
 
