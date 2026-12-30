@@ -164,7 +164,14 @@ def _render_source_for_score(src_path: Path, out_dir: Path, dpi: int = 150) -> P
 def _cmd_score(args: argparse.Namespace) -> int:
     src_path = Path(args.src).expanduser().resolve()
     target = src_path if (src_path.is_file() and src_path.suffix.lower() == ".pptx") else _resolve_manifest(src_path)
-    result = score_deck(target, density=args.density, visual_scores=args.visual)
+    result = score_deck(
+        target,
+        genre=args.genre,
+        density=args.density,
+        visual_scores=args.visual_a or args.visual,
+        visual_scores_b=args.visual_b,
+        source_checked=args.source_checked,
+    )
 
     rendered_dir: str | None = None
     if args.render:
@@ -194,20 +201,20 @@ def _cmd_score(args: argparse.Namespace) -> int:
         if not args.as_json:
             if result["certified"] and result["totalScore"] is not None:
                 print(
-                    f"Scored {result['title']}: {result['totalScore']:.1f}/100 ({result['grade']}) "
-                    f"[Auto={result['autoScore']:.1f}/45 + Visual={result['visualScore']:.1f}/55] -> {out_path}"
+                    f"Scored {result['title']} [{result['genre']}]: {result['totalScore']:.1f}/100 ({result['grade']}) "
+                    f"[Quality={result['qualityScore']:.1f} - GatePenalty={result['hygienePenalty']:.1f}, Gate={result['gateStatus']}] -> {out_path}"
                 )
             else:
                 print(
-                    f"Scored {result['title']}: Auto={result['autoScore']:.1f}/45 ({result['grade']}) "
-                    f"| avgSlide={result['avgSlideAutoScore']:.1f}/45 -> {out_path}"
+                    f"Scored {result['title']} [{result['genre']}]: Gate={result['gateStatus']} "
+                    f"({result['hygieneScore']:.1f}/45, {result['grade']}) -> {out_path}"
                 )
     else:
         print(output_text)
 
     if args.min_score is not None:
-        check_val = result["totalScore"] if result["totalScore"] is not None else result["autoScore"]
-        if check_val < args.min_score or result["blockers"]:
+        check_val = result["totalScore"] if result["totalScore"] is not None else result["hygienePct"]
+        if check_val < args.min_score or result["gateStatus"] == "BLOCK":
             return 1
     return 0
 
@@ -395,15 +402,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_val.add_argument("--json", action="store_true", dest="as_json", help="Output JSON report")
     p_val.set_defaults(func=_cmd_validate)
 
-    p_score = sub.add_parser("score", help="Score a PPTD deck or .pptx (32 atomic items: 45 Auto + 55 Visual)")
+    p_score = sub.add_parser("score", help="Score a PPTD deck or .pptx (v2 Hygiene Gate + Genre 100-pt Quality)")
     p_score.add_argument("src", help="PPTD project directory, .pptd manifest, or .pptx file path")
     p_score.add_argument("-o", "--output", help="Write Markdown (or JSON) score report to file")
-    p_score.add_argument("--density", choices=("executive", "presentation"), default="executive", help="Target layout density")
-    p_score.add_argument("--render", action="store_true", help="Auto-render slides to PNGs & overview.jpg via LibreOffice for visual audit")
+    p_score.add_argument("--genre", choices=("keynote", "consulting", "report"), default=None, help="Deck genre (default: consulting)")
+    p_score.add_argument("--density", choices=("executive", "presentation"), default=None, help="Legacy alias for --genre")
+    p_score.add_argument("--render", action="store_true", help="Auto-render slides to PNGs & overview.jpg via LibreOffice")
     p_score.add_argument("--render-dir", help="Custom output directory for --render images")
-    p_score.add_argument("--visual", help="Merge 12 Visual scores (V5.1=5,V5.2=4.5,... or path to JSON)")
-    p_score.add_argument("--no-rubric", action="store_true", help="Omit empty visual table when --visual is not set")
-    p_score.add_argument("--min-score", type=float, default=None, help="Exit with code 1 if score is below threshold or P0 blocker triggers")
+    p_score.add_argument("--visual", help="Single-judge 100-pt quality scores (V5.1=8.5,..., 0.5 step, or JSON)")
+    p_score.add_argument("--visual-a", dest="visual_a", help="Judge A 100-pt quality scores for dual-judge arbitration")
+    p_score.add_argument("--visual-b", dest="visual_b", help="Judge B 100-pt quality scores for dual-judge arbitration")
+    p_score.add_argument("--source-checked", action="store_true", help="Mark P0-1 data/rule fidelity as verified against source doc")
+    p_score.add_argument("--no-rubric", action="store_true", help="Omit empty quality table when visual scores are not provided")
+    p_score.add_argument("--min-score", type=float, default=None, help="Exit with code 1 if score is below threshold or Gate=BLOCK")
     p_score.add_argument("--json", action="store_true", dest="as_json", help="Output structured JSON")
     p_score.set_defaults(func=_cmd_score)
 
