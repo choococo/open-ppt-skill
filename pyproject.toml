@@ -33,6 +33,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 openppt = [
+    "config/*.yaml",
     "engine/assets/*.json",
     "engine/assets/*.gz",
     "studio/*",

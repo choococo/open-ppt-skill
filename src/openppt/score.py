@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import re
+import statistics
 import tempfile
 from collections import Counter
 from pathlib import Path
@@ -31,7 +32,7 @@ from PIL import Image
 
 from openppt.engine import pptx2pptd, validate_pptd
 
-AI_BUZZWORDS = (
+DEFAULT_AI_BUZZWORDS: tuple[str, ...] = (
     "压舱石",
     "第二曲线",
     "双引擎",
@@ -43,6 +44,30 @@ AI_BUZZWORDS = (
     "携手共创辉煌",
 )
 
+
+def load_buzzwords(custom_path: str | Path | None = None) -> tuple[str, ...]:
+    """Load AI buzzwords from external YAML config (with built-in fallback)."""
+    cfg_path = Path(custom_path).expanduser().resolve() if custom_path else (Path(__file__).parent / "config" / "buzzwords.yaml")
+    if not cfg_path.is_file():
+        return DEFAULT_AI_BUZZWORDS
+    data = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+    words: list[str] = []
+    if isinstance(data, list):
+        words.extend(str(w).strip() for w in data if str(w).strip())
+    elif isinstance(data, dict):
+        if isinstance(data.get("buzzwords"), list):
+            words.extend(str(w).strip() for w in data["buzzwords"] if str(w).strip())
+        cats = data.get("categories")
+        if isinstance(cats, dict):
+            for items in cats.values():
+                if isinstance(items, list):
+                    words.extend(str(w).strip() for w in items if str(w).strip())
+    deduped = tuple(dict.fromkeys(words))
+    return deduped or DEFAULT_AI_BUZZWORDS
+
+
+AI_BUZZWORDS = load_buzzwords()
+
 CODE_FONTS = {"menlo", "consolas", "monaco", "courier new", "courier", "jetbrains mono", "fira code", "sf mono"}
 
 GENRE_PROFILES: dict[str, dict[str, Any]] = {
@@ -53,6 +78,18 @@ GENRE_PROFILES: dict[str, dict[str, Any]] = {
         "font_floor": 12.0,
         "card_cap": 0.25,
         "takeaway_cap": 0.10,
+        "max_textboxes": 18,
+        "strictness": 3,
+    },
+    "teaching": {
+        "label": "教学/培训课件 (teaching)",
+        "ws_lo": 0.28,
+        "ws_hi": 0.58,
+        "font_floor": 11.0,
+        "card_cap": 0.40,
+        "takeaway_cap": 0.40,
+        "max_textboxes": 35,
+        "strictness": 2,
     },
     "consulting": {
         "label": "商业咨询/产品介绍 (consulting)",
@@ -61,6 +98,8 @@ GENRE_PROFILES: dict[str, dict[str, Any]] = {
         "font_floor": 10.5,
         "card_cap": 0.45,
         "takeaway_cap": 0.35,
+        "max_textboxes": 35,
+        "strictness": 2,
     },
     "report": {
         "label": "政企全案/高密方案书 (report)",
@@ -69,24 +108,53 @@ GENRE_PROFILES: dict[str, dict[str, Any]] = {
         "font_floor": 9.0,
         "card_cap": 0.55,
         "takeaway_cap": 0.80,
+        "max_textboxes": 55,
+        "strictness": 1,
     },
 }
 
-# 12 Visual & Content Quality Checks summing to 100.0 (D5 = 52, D6 = 48), strict 0.5 step
-QUALITY_CHECKS: tuple[dict[str, Any], ...] = (
-    {"id": "V5.1", "dim": "D5", "name": "3 秒眯眼唯一主焦点与视觉张力", "max": 10.0, "criteria": "离屏 2 米 3 秒锁定主焦点且具商业视觉冲击力（契合所选体裁）"},
-    {"id": "V5.2", "dim": "D5", "name": "色彩层级与明暗节奏", "max": 9.0, "criteria": "明度对比克制高级、1 主焦+N 退让层次清楚，无彩虹爆色"},
-    {"id": "V5.3", "dim": "D5", "name": "配图业务契合度与素材质感", "max": 9.0, "criteria": "配图与业务强相关、质感统一，零无关图库占位照"},
-    {"id": "V5.4", "dim": "D5", "name": "截图清晰度与零腰斩截字", "max": 9.0, "criteria": "截图锐利可读，无文字/卡片腰斩、无残缺标点、无蚂蚁字"},
-    {"id": "V5.5", "dim": "D5", "name": "图注亲密性与画布融合度", "max": 7.0, "criteria": "图注紧贴所属图片，底图/大屏与画布自然融合无生硬硬边"},
-    {"id": "V5.6", "dim": "D5", "name": "复杂排版与架构/流程有向层次", "max": 8.0, "criteria": "架构与流程具明确流向与层次，非无方向盒子墙"},
-    {"id": "V6.1", "dim": "D6", "name": "Action Title 结论力", "max": 8.0, "criteria": "标题即精准判断句，而非“背景介绍/产品功能”类空洞名词"},
-    {"id": "V6.2", "dim": "D6", "name": "跨页构图多样度", "max": 8.0, "criteria": "随阅读任务动态切换构图，不“同一张模板填 N 次”"},
-    {"id": "V6.3", "dim": "D6", "name": "防追问数据对照与零表图复读", "max": 9.0, "criteria": "数据页给同比/目标/ROI 对照，同页无图表+小表 100% 重复"},
-    {"id": "V6.4", "dim": "D6", "name": "专业表格与克制配色图表", "max": 7.0, "criteria": "去竖线专业表格、克制配色图表、信息清晰可读"},
-    {"id": "V6.5", "dim": "D6", "name": "品牌视觉一致性", "max": 6.0, "criteria": "全套字体、圆角、色板、页眉页脚规范统一，具备品牌辨识度"},
-    {"id": "V6.6", "dim": "D6", "name": "体裁适配度、内容深度与逻辑闭环", "max": 10.0, "criteria": "符合所选体裁定位，SCQA/MECE 自洽、图文一致、论据扎实"},
+# v2 Track: 12 Visual & Content Quality Checks summing to 100.0 (D5 = 52, D6 = 48), strict 0.5 step
+QUALITY_CHECKS_V2: tuple[dict[str, Any], ...] = (
+    {"id": "V5.1", "dim": "D5", "name": "3 秒眯眼唯一主焦点与视觉张力", "max": 10.0, "fix": 0.75, "criteria": "离屏 2 米 3 秒锁定主焦点且具商业视觉冲击力（契合所选体裁）"},
+    {"id": "V5.2", "dim": "D5", "name": "色彩层级与明暗节奏", "max": 9.0, "fix": 0.75, "criteria": "明度对比克制高级、1 主焦+N 退让层次清楚，无彩虹爆色"},
+    {"id": "V5.3", "dim": "D5", "name": "配图业务契合度与素材质感", "max": 9.0, "fix": 0.85, "criteria": "配图与业务强相关、质感统一，零无关图库占位照"},
+    {"id": "V5.4", "dim": "D5", "name": "截图清晰度与零腰斩截字", "max": 9.0, "fix": 0.95, "criteria": "截图锐利可读，无文字/卡片腰斩、无残缺标点、无蚂蚁字"},
+    {"id": "V5.5", "dim": "D5", "name": "图注亲密性与画布融合度", "max": 7.0, "fix": 0.90, "criteria": "图注紧贴所属图片，底图/大屏与画布自然融合无生硬硬边"},
+    {"id": "V5.6", "dim": "D5", "name": "复杂排版与架构/流程有向层次", "max": 8.0, "fix": 0.75, "criteria": "架构与流程具明确流向与层次，非无方向盒子墙"},
+    {"id": "V6.1", "dim": "D6", "name": "Action Title 结论力", "max": 8.0, "fix": 0.95, "criteria": "标题即精准判断句，而非“背景介绍/产品功能”类空洞名词"},
+    {"id": "V6.2", "dim": "D6", "name": "跨页构图多样度", "max": 8.0, "fix": 0.75, "criteria": "随阅读任务动态切换构图，不“同一张模板填 N 次”"},
+    {"id": "V6.3", "dim": "D6", "name": "防追问数据对照与零表图复读", "max": 9.0, "fix": 0.85, "criteria": "数据页给同比/目标/ROI 对照，同页无图表+小表 100% 重复"},
+    {"id": "V6.4", "dim": "D6", "name": "专业表格与克制配色图表", "max": 7.0, "fix": 0.85, "criteria": "去竖线专业表格、克制配色图表、信息清晰可读"},
+    {"id": "V6.5", "dim": "D6", "name": "品牌视觉一致性", "max": 6.0, "fix": 0.70, "criteria": "全套字体、圆角、色板、页眉页脚规范统一，具备品牌辨识度"},
+    {"id": "V6.6", "dim": "D6", "name": "体裁适配度、内容深度与逻辑闭环", "max": 10.0, "fix": 0.65, "criteria": "符合所选体裁定位，SCQA/MECE 自洽、图文一致、论据扎实"},
 )
+
+# v3 Track: Anti-inflation 11-item Quality Rubric (A Narrative 45 + B Visual 55 = 100.0, zero C-layer inflation)
+QUALITY_CHECKS_V3: tuple[dict[str, Any], ...] = (
+    {"id": "A1", "dim": "A·叙事", "name": "问题定义与开场张力", "max": 7.0, "fix": 0.75, "criteria": "前 3 页清晰交代受众为何现在关注该议题，建立开场钩子"},
+    {"id": "A2", "dim": "A·叙事", "name": "跨页逻辑链与结构闭环", "max": 10.0, "fix": 0.65, "criteria": "连续 3 页前页结论自然构成后页前提，SCQA/MECE 自洽"},
+    {"id": "A3", "dim": "A·叙事", "name": "Action Title 结论力", "max": 8.0, "fix": 0.95, "criteria": "只读标题即可复述全篇摘要，杜绝空洞名词标签"},
+    {"id": "A4", "dim": "A·叙事", "name": "证据链与防追问对照", "max": 10.0, "fix": 0.85, "criteria": "观点有同比/基线/ROI 对照、口径可回溯，零表图复读"},
+    {"id": "A5", "dim": "A·叙事", "name": "行动闭环与交付完备", "max": 10.0, "fix": 0.70, "criteria": "结尾明确回答“所以呢”（下一步/决策点/里程碑），契合受众诉求"},
+    {"id": "B1", "dim": "B·视觉", "name": "单页唯一主焦点与视觉张力", "max": 10.0, "fix": 0.75, "criteria": "3 秒眯眼测试锁定唯一主焦点，1 主焦 + N 退让层次清楚"},
+    {"id": "B2", "dim": "B·视觉", "name": "图表选型正确性与数据-像素比", "max": 10.0, "fix": 0.85, "criteria": "图型匹配数据关系、三线表克制、架构/流程有向无盒子墙"},
+    {"id": "B3", "dim": "B·视觉", "name": "构图多样度与配图业务质感", "max": 10.0, "fix": 0.80, "criteria": "按体裁灵活切换构图、配图强相关且零无关图库占位照"},
+    {"id": "B4", "dim": "B·视觉", "name": "色彩克制与明暗呼吸节奏", "max": 9.0, "fix": 0.75, "criteria": "色板克制高级、深浅页具呼吸变化，无刺眼反差或彩虹色"},
+    {"id": "B5", "dim": "B·视觉", "name": "排版工效、截图清晰度与图注融合", "max": 10.0, "fix": 0.95, "criteria": "截图锐利无腰斩/蚂蚁字，图注紧贴且底图与画布自然融合"},
+    {"id": "B6", "dim": "B·视觉", "name": "品牌一致性与视觉辨识度", "max": 6.0, "fix": 0.70, "criteria": "字体、圆角、色板、页眉页脚规范统一且具品牌质感"},
+)
+
+QUALITY_CHECKS = QUALITY_CHECKS_V2
+RUBRIC_MAP: dict[str, tuple[dict[str, Any], ...]] = {"v2": QUALITY_CHECKS_V2, "v3": QUALITY_CHECKS_V3}
+
+HYGIENE_FIXABILITY: dict[str, float] = {
+    "A1.1": 1.0, "A1.2": 0.7, "A1.3": 0.75, "A1.4": 0.95,
+    "A2.1": 0.9, "A2.2": 0.7, "A2.3": 0.8, "A2.4": 0.95, "A2.5": 0.9,
+    "A3.1": 0.85, "A3.2": 0.8, "A3.3": 1.0, "A3.4": 1.0, "A3.5": 0.9,
+    "A4.1": 0.85, "A4.2": 0.75, "A4.3": 0.7, "A4.4": 1.0, "A4.5": 0.9, "A4.6": 1.0,
+}
+
+PAGE_REF_RE = re.compile(r"(?:P\d+|第\s*\d+\s*页|\d+\s*页|全稿)", re.IGNORECASE)
 
 HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 LATIN_START_RE = re.compile(r"^[A-Za-z0-9$]")
@@ -220,19 +288,11 @@ def _char_overlap_ratio(a: str, b: str) -> float:
     return len(sa & sb) / min(len(sa), len(sb))
 
 
-def parse_visual_spec(
-    spec: str | dict[str, Any] | None,
-) -> tuple[dict[str, float] | None, dict[str, str]]:
-    """Parse 12 quality scores (V5.1..V6.6, total 100 pts, 0.5 step) + optional page evidence.
-
-    Supported formats:
-    - CLI string: `V5.1=8.5,V5.2=7.5,...` or with evidence `V5.1=8.5@P01:主焦明确;P06:深色强,V5.2=7.5@...`
-    - Dict / JSON file: `{"V5.1": 8.5}` or `{"V5.1": {"score": 8.5, "evidence": "P01: 主焦明确"}}`
-    """
-    if not spec:
-        return None, {}
+def _ingest_visual_raw(spec: str | dict[str, Any] | None) -> tuple[dict[str, float], dict[str, str]]:
     raw_scores: dict[str, float] = {}
     evidences: dict[str, str] = {}
+    if not spec:
+        return raw_scores, evidences
 
     def _ingest_kv(k_raw: str, v_raw: Any) -> None:
         key = str(k_raw).strip().upper()
@@ -261,31 +321,67 @@ def parse_visual_spec(
             for k, v in data.items():
                 _ingest_kv(k, v)
         else:
-            for part in re.split(r",(?=\s*V\d\.\d\s*=)", s, flags=re.IGNORECASE):
+            for part in re.split(r",(?=\s*(?:V\d\.\d|[AB]\d)\s*=)", s, flags=re.IGNORECASE):
                 part = part.strip()
                 if not part or "=" not in part:
                     continue
                 k, v = part.split("=", 1)
                 _ingest_kv(k, v)
+    return raw_scores, evidences
+
+
+def detect_rubric_version(raw_keys: set[str], requested: str | None = None) -> str:
+    if requested and requested.strip().lower() in RUBRIC_MAP:
+        return requested.strip().lower()
+    if any(k.startswith(("A", "B")) and len(k) == 2 for k in raw_keys):
+        return "v3"
+    return "v2"
+
+
+def parse_visual_spec(
+    spec: str | dict[str, Any] | None,
+    *,
+    rubric: str = "v2",
+    partial: bool = False,
+    strict_evidence: bool = False,
+) -> tuple[dict[str, float] | None, dict[str, str]]:
+    """Parse 100-pt quality scores (v2: V5.1..V6.6; v3: A1..A5, B1..B6) + optional page evidence."""
+    if not spec:
+        return None, {}
+    raw_scores, evidences = _ingest_visual_raw(spec)
     if not raw_scores:
         return None, {}
+    checks = RUBRIC_MAP.get(rubric, QUALITY_CHECKS_V2)
+    meta_by_id = {m["id"]: m for m in checks}
     validated: dict[str, float] = {}
-    for meta in QUALITY_CHECKS:
+
+    iter_metas = [meta_by_id[k] for k in raw_scores if k in meta_by_id] if partial else list(checks)
+    if partial and not iter_metas:
+        raise ValueError(f"No valid {rubric} check IDs found in partial spec")
+
+    for meta in iter_metas:
         cid = meta["id"]
         if cid not in raw_scores:
-            raise ValueError(f"Missing visual check '{cid}' (expected all 12 items V5.1..V6.6)")
+            raise ValueError(f"Missing visual check '{cid}' (expected {rubric} items: {', '.join(m['id'] for m in checks)})")
         val = raw_scores[cid]
         if val < 0 or val > meta["max"]:
             raise ValueError(f"Score for {cid} must be within 0..{meta['max']} (got {val})")
         if abs(val * 2.0 - round(val * 2.0)) > 1e-6:
             raise ValueError(f"Score for {cid} must use 0.5-point steps (got {val})")
+        if strict_evidence and (val / meta["max"] < 0.70):
+            ev = evidences.get(cid, "")
+            if not ev or not PAGE_REF_RE.search(ev):
+                raise ValueError(
+                    f"Strict evidence required for low-scoring item {cid} ({val}/{meta['max']}): "
+                    "attach page citation like `@P03:reason` or `@全稿:reason`"
+                )
         validated[cid] = _round_half(val)
     return validated, evidences
 
 
-def parse_visual_scores(spec: str | dict[str, Any] | None) -> dict[str, float] | None:
-    """Backwards-compatible wrapper returning validated 12 quality scores (0.5 step)."""
-    scores, _ = parse_visual_spec(spec)
+def parse_visual_scores(spec: str | dict[str, Any] | None, *, rubric: str = "v2") -> dict[str, float] | None:
+    """Backwards-compatible wrapper returning validated quality scores (0.5 step)."""
+    scores, _ = parse_visual_spec(spec, rubric=rubric)
     return scores
 
 
@@ -298,13 +394,16 @@ def infer_genre(avg_ws: float, median_body_font: float, n_pages: int) -> str:
     return "consulting"
 
 
+infer_density = infer_genre
+
+
 def resolve_genre(genre: str | None = None, density: str | None = None) -> str:
     if genre:
         g = genre.strip().lower()
         if g == "auto":
             return "auto"
         if g not in GENRE_PROFILES:
-            raise ValueError(f"Unknown genre '{genre}' (expected auto | keynote | consulting | report)")
+            raise ValueError(f"Unknown genre '{genre}' (expected auto | keynote | teaching | consulting | report)")
         return g
     if density == "presentation":
         return "keynote"
@@ -318,17 +417,28 @@ def score_deck(
     *,
     genre: str | None = None,
     density: str | None = None,
+    rubric: str | None = None,
     visual_scores: str | dict[str, Any] | None = None,
     visual_scores_b: str | dict[str, Any] | None = None,
+    visual_scores_c: str | dict[str, Any] | None = None,
+    strict_evidence: bool = False,
+    buzzwords_path: str | Path | None = None,
     source_checked: bool = False,
 ) -> dict[str, Any]:
-    """Score a PPTD v2 project OR an external `.pptx` file under Pure Gate + Genre + 100-pt Quality."""
+    """Score a PPTD v2 project OR an external `.pptx` file under Pure Gate + Genre + Dual-Track 100-pt Quality."""
     resolved_genre = resolve_genre(genre, density)
-    va, ev_a = parse_visual_spec(visual_scores)
-    vb, ev_b = parse_visual_spec(visual_scores_b)
+    raw_a, _ = _ingest_visual_raw(visual_scores)
+    raw_b, _ = _ingest_visual_raw(visual_scores_b)
+    resolved_rubric = detect_rubric_version(set(raw_a.keys()) | set(raw_b.keys()), rubric)
+
+    va, ev_a = parse_visual_spec(visual_scores, rubric=resolved_rubric, strict_evidence=strict_evidence)
+    vb, ev_b = parse_visual_spec(visual_scores_b, rubric=resolved_rubric, strict_evidence=strict_evidence)
+    vc, ev_c = parse_visual_spec(visual_scores_c, rubric=resolved_rubric, partial=True, strict_evidence=False)
     if vb is not None and va is None:
         va, vb = vb, None
         ev_a, ev_b = ev_b, {}
+
+    buzzwords = load_buzzwords(buzzwords_path) if buzzwords_path else AI_BUZZWORDS
 
     p = Path(src).expanduser().resolve()
     if p.is_file() and p.suffix.lower() == ".pptx":
@@ -338,23 +448,31 @@ def score_deck(
             return _score_pptd_project(
                 pptd_dir,
                 genre=resolved_genre,
+                rubric=resolved_rubric,
                 is_imported_pptx=True,
                 display_title=p.stem,
                 display_source=str(p),
                 visual_a=va,
                 visual_b=vb,
+                visual_c=vc,
                 evidence_a=ev_a,
                 evidence_b=ev_b,
+                evidence_c=ev_c,
+                buzzwords=buzzwords,
                 source_checked=source_checked,
             )
     return _score_pptd_project(
         p,
         genre=resolved_genre,
+        rubric=resolved_rubric,
         is_imported_pptx=False,
         visual_a=va,
         visual_b=vb,
+        visual_c=vc,
         evidence_a=ev_a,
         evidence_b=ev_b,
+        evidence_c=ev_c,
+        buzzwords=buzzwords,
         source_checked=source_checked,
     )
 
@@ -363,13 +481,17 @@ def _score_pptd_project(
     src_path: Path,
     *,
     genre: str = "consulting",
+    rubric: str = "v2",
     is_imported_pptx: bool = False,
     display_title: str | None = None,
     display_source: str | None = None,
     visual_a: dict[str, float] | None = None,
     visual_b: dict[str, float] | None = None,
+    visual_c: dict[str, float] | None = None,
     evidence_a: dict[str, str] | None = None,
     evidence_b: dict[str, str] | None = None,
+    evidence_c: dict[str, str] | None = None,
+    buzzwords: tuple[str, ...] = AI_BUZZWORDS,
     source_checked: bool = False,
 ) -> dict[str, Any]:
     if src_path.is_file() and src_path.suffix.lower() == ".pptd":
@@ -385,6 +507,8 @@ def _score_pptd_project(
     declared_genre = genre
     ev_a = evidence_a or {}
     ev_b = evidence_b or {}
+    ev_c = evidence_c or {}
+    active_checks = RUBRIC_MAP.get(rubric, QUALITY_CHECKS_V2)
     root = manifest_path.parent
     manifest = _load_structured(manifest_path) or {}
     title = display_title or str(manifest.get("title") or manifest_path.stem)
@@ -566,7 +690,7 @@ def _score_pptd_project(
                         centered_body = True
                 if _has_mixed_bullet_risk(txt):
                     bullet_risk = True
-                for bw in AI_BUZZWORDS:
+                for bw in buzzwords:
                     if bw in txt:
                         buzz_hits.append(bw)
                 est_h = _estimate_text_height(txt, w, fs, lh)
@@ -671,6 +795,7 @@ def _score_pptd_project(
                 "emptySky": empty_sky,
                 "minBodyFont": min_body,
                 "medianBodyFont": median_body,
+                "textCount": len(texts),
                 "hierRatio": hier_ratio,
                 "centeredBody": centered_body,
                 "stretchedImgs": stretched_imgs,
@@ -721,7 +846,15 @@ def _score_pptd_project(
     all_medians = sorted(p["medianBodyFont"] for p in page_infos)
     deck_median_font = all_medians[len(all_medians) // 2] if all_medians else 12.0
     inferred_genre = infer_genre(avg_ws, deck_median_font, n_pages)
-    effective_genre = inferred_genre if declared_genre == "auto" else declared_genre
+    anti_gaming_triggered = False
+    if declared_genre == "auto":
+        effective_genre = inferred_genre
+    elif GENRE_PROFILES[declared_genre]["strictness"] < GENRE_PROFILES[inferred_genre]["strictness"]:
+        # One-way anti-gaming guard: prevent claiming a looser genre (e.g. report) on a sparse/short deck
+        effective_genre = inferred_genre
+        anti_gaming_triggered = True
+    else:
+        effective_genre = declared_genre
     profile = GENRE_PROFILES[effective_genre]
     genre_mismatch = (declared_genre != "auto") and (declared_genre != inferred_genre)
     genre_audit = {
@@ -729,6 +862,7 @@ def _score_pptd_project(
         "inferred": inferred_genre,
         "effective": effective_genre,
         "mismatch": genre_mismatch,
+        "antiGamingTriggered": anti_gaming_triggered,
         "telemetry": f"留白 {avg_ws * 100:.1f}% · 正文中位字号 {deck_median_font:.1f}pt · {n_pages} 页",
     }
 
@@ -753,6 +887,8 @@ def _score_pptd_project(
     font_floor = float(profile["font_floor"])
     card_cap = float(profile["card_cap"])
     takeaway_cap = float(profile["takeaway_cap"])
+    max_textboxes = int(profile["max_textboxes"])
+    overloaded_pages = [p for p in page_infos if p["pageType"] == "content" and p["textCount"] > max_textboxes]
 
     auto_checks: list[dict[str, Any]] = []
     auto_checks.append(_chk("A1.1", "D1", "Schema / 路径 / 图标合规", 3.0, min(3.0, err_cnt * 1.5), f"errors={err_cnt}" if err_cnt else "0 错误"))
@@ -881,6 +1017,9 @@ def _score_pptd_project(
         if pinfo["titleTakeawayDup"]:
             ps -= 2.0
             pnotes.append("标题底栏复读")
+        if pinfo["pageType"] == "content" and pinfo["textCount"] > max_textboxes:
+            ps -= 2.5
+            pnotes.append(f"单页过载({pinfo['textCount']}框>{max_textboxes})")
         p_dups = [im for im in pinfo["contentImages"] if dup_images.get(im, 0) > 1]
         if p_dups:
             ps -= 2.0
@@ -899,7 +1038,7 @@ def _score_pptd_project(
 
     avg_slide_hygiene = round(sum(s["hygieneScore"] for s in slide_scores) / max(1, len(slide_scores)), 1)
 
-    # --- Layer 2: 100-pt Quality Score (Single or Dual-Judge Arbitration + Evidence) ---
+    # --- Layer 2: 100-pt Quality Score (Dual-Track v2/v3 + Dual-Trigger Arbitration + Partial Judge C) ---
     quality_items: list[dict[str, Any]] = []
     arbitration_flags: list[str] = []
     quality_total: float | None = None
@@ -910,33 +1049,61 @@ def _score_pptd_project(
 
     if visual_a is not None:
         min_item_ratio = 1.0
-        for meta in QUALITY_CHECKS:
+        total_a = round(sum(visual_a[m["id"]] for m in active_checks), 1)
+        total_b = round(sum(visual_b[m["id"]] for m in active_checks), 1) if visual_b is not None else None
+        if total_b is not None and abs(total_a - total_b) > 6.0:
+            arbitration_flags.append(f"总分差 {abs(total_a - total_b):.1f} 分 > 6.0 (评委A={total_a}, 评委B={total_b})")
+
+        for meta in active_checks:
             cid = meta["id"]
             sa = visual_a[cid]
             eva = ev_a.get(cid, "")
             if visual_b is not None:
                 sb = visual_b[cid]
                 evb = ev_b.get(cid, "")
-                merged_sc = _round_half((sa + sb) / 2.0)
-                diff_pct = abs(sa - sb) / meta["max"]
-                needs_arb = diff_pct > 0.15
-                if needs_arb:
+                diff_abs = abs(sa - sb)
+                diff_pct = diff_abs / meta["max"]
+                needs_arb = (diff_pct > 0.15) and (diff_abs >= 1.5)
+                sc_c = visual_c.get(cid) if visual_c else None
+                evc = ev_c.get(cid, "")
+                if needs_arb and sc_c is not None:
+                    merged_sc = _round_half(float(statistics.median([sa, sb, sc_c])))
+                    resolved_by_c = True
+                else:
+                    merged_sc = _round_half((sa + sb) / 2.0)
+                    resolved_by_c = False
+                if needs_arb and not resolved_by_c:
                     arbitration_flags.append(f"{cid} 分歧 {diff_pct * 100:.0f}% (评委A={sa}, 评委B={sb})")
                 ev_parts = []
                 if eva:
                     ev_parts.append(f"A: {eva}")
                 if evb:
                     ev_parts.append(f"B: {evb}")
+                if resolved_by_c:
+                    ev_parts.append(f"C仲裁={sc_c}" + (f"({evc})" if evc else ""))
                 ev_joined = " ｜ ".join(ev_parts)
                 if ev_joined:
                     evidence_count += 1
                 min_item_ratio = min(min_item_ratio, merged_sc / meta["max"])
-                quality_items.append({**meta, "scoreA": sa, "scoreB": sb, "score": merged_sc, "arbitrate": needs_arb, "evidence": ev_joined})
+                quality_items.append(
+                    {
+                        **meta,
+                        "scoreA": sa,
+                        "scoreB": sb,
+                        "scoreC": sc_c if resolved_by_c else None,
+                        "score": merged_sc,
+                        "arbitrate": needs_arb and not resolved_by_c,
+                        "resolvedByC": resolved_by_c,
+                        "evidence": ev_joined,
+                    }
+                )
             else:
                 if eva:
                     evidence_count += 1
                 min_item_ratio = min(min_item_ratio, sa / meta["max"])
-                quality_items.append({**meta, "scoreA": sa, "scoreB": None, "score": sa, "arbitrate": False, "evidence": eva})
+                quality_items.append(
+                    {**meta, "scoreA": sa, "scoreB": None, "scoreC": None, "score": sa, "arbitrate": False, "resolvedByC": False, "evidence": eva}
+                )
 
         quality_total = round(sum(item["score"] for item in quality_items), 1)
         final_total = quality_total
@@ -948,14 +1115,56 @@ def _score_pptd_project(
         )
         is_certified = True
     else:
-        for meta in QUALITY_CHECKS:
-            quality_items.append({**meta, "scoreA": None, "scoreB": None, "score": None, "arbitrate": False, "evidence": ""})
+        for meta in active_checks:
+            quality_items.append(
+                {**meta, "scoreA": None, "scoreB": None, "scoreC": None, "score": None, "arbitrate": False, "resolvedByC": False, "evidence": ""}
+            )
         grade, verdict = _provisional_grade(gate_status, gate_cap)
         is_certified = False
+
+    # --- Top 5 Priority Fix List (ranked by gap * fixability) ---
+    fix_candidates: list[dict[str, Any]] = []
+    for c in auto_checks:
+        gap = round(c["max"] - c["score"], 1)
+        if gap > 0.0:
+            fx = HYGIENE_FIXABILITY.get(c["id"], 0.8)
+            fix_candidates.append(
+                {
+                    "source": "卫生门禁",
+                    "id": c["id"],
+                    "name": c["name"],
+                    "gap": gap,
+                    "fixability": fx,
+                    "priority": round(gap * fx * 2.2, 2),
+                    "detail": c["basis"],
+                }
+            )
+    if is_certified:
+        for q in quality_items:
+            if q["score"] is not None:
+                gap = round(q["max"] - q["score"], 1)
+                if gap >= 1.0:
+                    fx = float(q.get("fix") or 0.8)
+                    fix_candidates.append(
+                        {
+                            "source": f"质量分({rubric})",
+                            "id": q["id"],
+                            "name": q["name"],
+                            "gap": gap,
+                            "fixability": fx,
+                            "priority": round(gap * fx, 2),
+                            "detail": q.get("evidence") or q["criteria"],
+                        }
+                    )
+    fix_candidates.sort(key=lambda x: (-x["priority"], -x["gap"], x["id"]))
+    top_fixes = fix_candidates[:5]
 
     advisories: list[str] = [f"演讲备注（notes）覆盖度：`{notes_present}/{n_pages}` 页"]
     if not is_imported_pptx:
         advisories.append(f"PPTD `$token` 主题纯度：检测到 `{total_hardcoded_colors}` 处硬编码色值")
+    if overloaded_pages:
+        ov_pages = "、".join(f"P{p['index']:02d}({p['textCount']}框)" for p in overloaded_pages[:5])
+        advisories.append(f"单页文本框过载预警（`{effective_genre}` 建议 ≤{max_textboxes} 框）：{ov_pages}")
     if is_certified and evidence_count == 0:
         advisories.append("本次人工视觉分未附页码依据（建议用 `V5.1=8@P01:理由` 或 JSON `{score, evidence}` 增强可复核性）")
 
@@ -963,6 +1172,7 @@ def _score_pptd_project(
         "title": title,
         "manifest": display_source or str(manifest_path),
         "sourceType": "pptx" if is_imported_pptx else "pptd",
+        "rubric": rubric,
         "genre": effective_genre,
         "genreLabel": profile["label"],
         "genreAudit": genre_audit,
@@ -985,6 +1195,7 @@ def _score_pptd_project(
         "reviewGates": review_gates,
         "p0_1Status": p0_1_status,
         "arbitrationFlags": arbitration_flags,
+        "topFixes": top_fixes,
         "autoChecks": auto_checks,
         "qualityChecks": quality_items,
         "slides": slide_scores,
@@ -994,6 +1205,7 @@ def _score_pptd_project(
             "warnings": warn_cnt,
             "avgWhitespacePct": round(avg_ws * 100.0, 1),
             "darkFocalPages": dark_pages,
+            "overloadedPages": len(overloaded_pages),
             "notesCoverage": f"{notes_present}/{n_pages}",
         },
     }
@@ -1034,13 +1246,18 @@ def format_markdown_report(
     lines.append(
         f"- **基础体检**：共 `{result['pages']}` 页（`{result['sourceType']}`，体裁 `{result['genre']}`） · `errors={s['errors']}` · 并集留白 `{s['avgWhitespacePct']}%` · 深色页 `{s['darkFocalPages']}` 页"
     )
-    if ga.get("mismatch"):
+    if ga.get("antiGamingTriggered"):
+        lines.append(
+            f"- **防宽松作弊锁已触发**：🔒 声明体裁 `{ga['declared']}` 比实测遥测（{ga['telemetry']}）更宽松，已自动收紧至 `{ga['effective']}` 定标"
+        )
+    elif ga.get("mismatch"):
         lines.append(
             f"- **体裁自动校验提示**：⚠️ 声明体裁为 `{ga['declared']}`，但实测遥测（{ga['telemetry']}）更符合 `{ga['inferred']}`，请确认体裁选择是否合理"
         )
     elif ga.get("declared") == "auto":
         lines.append(f"- **体裁自动判定**：已依据实测遥测（{ga['telemetry']}）自动匹配为 `{ga['effective']}`")
 
+    lines.append(f"- **评分轨道**：`--rubric {result.get('rubric', 'v2')}`")
     lines.append(f"- **P0-1 数据与规则零篡改**：{result['p0_1Status']}")
     lines.append(
         f"- **确定性 P0 红线（P0-2/P0-3）**：{'；'.join(result['blockers']) if result['blockers'] else '无触发 ✅'}"
@@ -1048,17 +1265,36 @@ def format_markdown_report(
     if result["reviewGates"]:
         lines.append(f"- **强制人工复核项（非自动判 D）**：{'；'.join(result['reviewGates'])}")
     if result["arbitrationFlags"]:
-        lines.append(f"- **双评分歧 >15%（需仲裁 ⚠️）**：{'；'.join(result['arbitrationFlags'])}")
+        lines.append(f"- **双评仲裁告警（总分差 >6 或单项 >15% 且 ≥1.5 分 ⚠️）**：{'；'.join(result['arbitrationFlags'])}")
     if render_dir:
         lines.append(f"- **渲染图目录**：`{render_dir}`")
 
-    # Section 1: 12-item 100-pt Quality Score Table
+    # Priority Top 5 Fix List
+    top_fixes = result.get("topFixes") or []
+    if top_fixes:
+        lines.extend(
+            [
+                "",
+                "## 优先修复清单（Top 5 · 按「分差 × 可修复性」排序）",
+                "",
+                "| 排序 | 来源 | 检查项 | 失分 | 可修复性 | 优先级 | 建议抓手与依据 |",
+                "| :---: | :---: | :--- | :---: | :---: | :---: | :--- |",
+            ]
+        )
+        for rank, fx in enumerate(top_fixes, start=1):
+            lines.append(
+                f"| **#{rank}** | {fx['source']} | `{fx['id']}` {fx['name']} | -{fx['gap']:.1f} | {fx['fixability']:.2f} | **{fx['priority']:.1f}** | {fx['detail']} |"
+            )
+
+    # Section 1: 100-pt Quality Score Table
     has_evidence = bool(result.get("evidenceCount"))
+    rubric_tag = result.get("rubric", "v2")
+    n_q = len(result["qualityChecks"])
     if include_rubric or result["qualityScore"] is not None:
         lines.extend(
             [
                 "",
-                "## 一、质量评分表（12 项 · 满分 100 分 · 0.5 步进）",
+                f"## 一、质量评分表（`{rubric_tag}` 轨道 · {n_q} 项 · 满分 100 分 · 0.5 步进）",
                 "",
             ]
         )
@@ -1066,23 +1302,23 @@ def format_markdown_report(
             if has_evidence:
                 lines.extend(
                     [
-                        "| ID | 维度 | 质量检查项 | 满分 | 评委 A | 评委 B | 均分 | 仲裁 | 页码证据 / 评审依据 |",
+                        "| ID | 维度 | 质量检查项 | 满分 | 评委 A | 评委 B | 均分/仲裁 | 状态 | 页码证据 / 评审依据 |",
                         "| :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :--- |",
                     ]
                 )
                 for q in result["qualityChecks"]:
-                    arb = "⚠️ 需仲裁" if q["arbitrate"] else "✅"
+                    arb = "⚖️ C已仲裁" if q.get("resolvedByC") else ("⚠️ 需仲裁" if q["arbitrate"] else "✅")
                     ev_txt = q.get("evidence") or "—"
                     lines.append(f"| `{q['id']}` | {q['dim']} | {q['name']} | {q['max']:.0f} | {q['scoreA']:.1f} | {q['scoreB']:.1f} | **{q['score']:.1f}** | {arb} | {ev_txt} |")
             else:
                 lines.extend(
                     [
-                        "| ID | 维度 | 质量检查项 | 满分 | 评委 A | 评委 B | 均分 | 仲裁 |",
+                        "| ID | 维度 | 质量检查项 | 满分 | 评委 A | 评委 B | 均分/仲裁 | 状态 |",
                         "| :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: |",
                     ]
                 )
                 for q in result["qualityChecks"]:
-                    arb = "⚠️ 需仲裁" if q["arbitrate"] else "✅"
+                    arb = "⚖️ C已仲裁" if q.get("resolvedByC") else ("⚠️ 需仲裁" if q["arbitrate"] else "✅")
                     lines.append(f"| `{q['id']}` | {q['dim']} | {q['name']} | {q['max']:.0f} | {q['scoreA']:.1f} | {q['scoreB']:.1f} | **{q['score']:.1f}** | {arb} |")
         else:
             if has_evidence:

@@ -1,0 +1,20 @@
+# OpenPPT AI Buzzwords & Slop Phrases Configuration
+# Externalized from score.py so teams can extend or override via `--buzzwords <path>`.
+
+categories:
+  cliche_strategy:
+    - 压舱石
+    - 第二曲线
+    - 双引擎
+    - 生态闭环
+    - 核心抓手
+  empty_empowerment:
+    - 全面赋能
+    - 深度赋能
+    - 全链路赋能
+    - 多维赋能
+    - 强势赋能
+  generic_closing:
+    - 携手共创辉煌
+    - 共绘美好蓝图
+    - 未来可期

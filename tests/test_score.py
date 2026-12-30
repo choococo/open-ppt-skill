@@ -15,7 +15,9 @@ from openppt.layout import DeckBuilder
 from openppt.score import (
     _overall_grade,
     format_markdown_report,
+    infer_density,
     infer_genre,
+    load_buzzwords,
     parse_visual_scores,
     parse_visual_spec,
     score_deck,
@@ -185,3 +187,54 @@ def test_regression_pptx_stretch_contrast_dedup_and_all_dark(tmp_path: Path) -> 
     chk_dark = {c["id"]: c for c in res_dark["autoChecks"]}
     assert chk_dark["A4.2"]["score"] == 1.5 and chk_dark["A4.2"]["status"] == "PARTIAL"
     assert chk_dark["A3.5"]["score"] == 2.1 and "1 组" in chk_dark["A3.5"]["basis"]
+
+
+def test_phase2_dual_track_v3_arbitration_anti_gaming_buzzwords_and_top_fixes(tmp_path: Path) -> None:
+    # 1. Externalized buzzwords.yaml + custom override
+    default_bw = load_buzzwords()
+    assert "压舱石" in default_bw and "全面赋能" in default_bw
+    custom_bw = tmp_path / "custom_bw.yaml"
+    custom_bw.write_text("buzzwords:\n  - 宇宙级颠覆\n", encoding="utf-8")
+    assert load_buzzwords(custom_bw) == ("宇宙级颠覆",)
+
+    # 2. Sparse short deck claiming looser `report` genre triggers one-way anti-gaming guard
+    deck_dir = tmp_path / "phase2-deck"
+    deck = DeckBuilder("Phase2 双轨验证", theme="mckinsey-navy")
+    s1 = deck.add_slide("01_cover.page", page_type="cover", notes="封面")
+    s1.add_text([48, 120, 500, 60], "简洁发布会封面", font_size=36, color="$text", bold=True, role="title")
+    s2 = deck.add_slide("02_body.page", notes="正文")
+    s2.add_text([48, 42, 600, 34], "宇宙级颠覆式增长结论", font_size=22, color="$text", bold=True, role="title")
+    s2.add_text([48, 120, 500, 36], "大字号高留白正文内容，验证单向防宽松作弊锁与自定义套话词表。", font_size=14, color="$text", role="body")
+    deck.save(deck_dir, manifest_name="p2.pptd")
+
+    assert infer_density(0.50, 14.0, 2) == "keynote"
+    res_ag = score_deck(deck_dir, genre="report", buzzwords_path=custom_bw)
+    assert res_ag["genreAudit"]["antiGamingTriggered"] is True
+    assert res_ag["genre"] == "keynote"
+    chk_ag = {c["id"]: c for c in res_ag["autoChecks"]}
+    assert chk_ag["A4.6"]["score"] < 2.0 and "套话 1 处" in chk_ag["A4.6"]["basis"]
+
+    # 3. Dual-track v3 (A1..A5 + B1..B6 = 100) + strict-evidence + dual-trigger arbitration + Judge C partial median
+    va_v3 = "A1=6,A2=8,A3=7,A4=6@P02:缺同比对照,A5=8,B1=8.5,B2=8,B3=7.5,B4=8,B5=7.5,B6=5.5"
+    vb_v3 = "A1=6,A2=8,A3=7,A4=9@P02:口径严谨,A5=8,B1=8.5,B2=8,B3=7.5,B4=8,B5=7.5,B6=5.5"
+    # Strict evidence rejects low-scoring A4 (6/10 < 70%) when page citation is missing
+    with pytest.raises(ValueError, match="Strict evidence"):
+        parse_visual_spec(va_v3.replace("@P02:缺同比对照", ""), rubric="v3", strict_evidence=True)
+
+    # Without Judge C, A4 (6 vs 9 -> 30% > 15% and diff 3 >= 1.5) triggers arbitration
+    res_v3_arb = score_deck(deck_dir, genre="teaching", rubric="v3", visual_scores=va_v3, visual_scores_b=vb_v3, strict_evidence=True)
+    assert res_v3_arb["rubric"] == "v3"
+    assert len(res_v3_arb["qualityChecks"]) == 11
+    assert any("A4" in f for f in res_v3_arb["arbitrationFlags"])
+    assert len(res_v3_arb["topFixes"]) >= 1
+
+    # With partial Judge C (A4=8.0), median([6.0, 9.0, 8.0]) = 8.0 resolves A4 arbitration!
+    res_v3_c = score_deck(deck_dir, genre="teaching", visual_scores=va_v3, visual_scores_b=vb_v3, visual_scores_c="A4=8@P02:折中认可")
+    assert res_v3_c["rubric"] == "v3"  # auto-detected from A1..B6 keys
+    a4_item = next(q for q in res_v3_c["qualityChecks"] if q["id"] == "A4")
+    assert a4_item["score"] == 8.0 and a4_item["resolvedByC"] is True and a4_item["arbitrate"] is False
+    assert not any("A4" in f for f in res_v3_c["arbitrationFlags"])
+
+    md = format_markdown_report(res_v3_c)
+    assert "优先修复清单" in md and "C已仲裁" in md and "--rubric v3" in md
+

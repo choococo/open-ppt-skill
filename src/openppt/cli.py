@@ -168,8 +168,12 @@ def _cmd_score(args: argparse.Namespace) -> int:
         target,
         genre=args.genre,
         density=args.density,
+        rubric=args.rubric,
         visual_scores=args.visual_a or args.visual,
         visual_scores_b=args.visual_b,
+        visual_scores_c=args.visual_c,
+        strict_evidence=args.strict_evidence,
+        buzzwords_path=args.buzzwords,
         source_checked=args.source_checked,
     )
 
@@ -402,16 +406,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_val.add_argument("--json", action="store_true", dest="as_json", help="Output JSON report")
     p_val.set_defaults(func=_cmd_validate)
 
-    p_score = sub.add_parser("score", help="Score a PPTD deck or .pptx (v2 Hygiene Gate + Genre 100-pt Quality)")
+    p_score = sub.add_parser("score", help="Score a PPTD deck or .pptx (Pure Gate + Auto-Genre + Dual-Track 100-pt Quality)")
     p_score.add_argument("src", help="PPTD project directory, .pptd manifest, or .pptx file path")
     p_score.add_argument("-o", "--output", help="Write Markdown (or JSON) score report to file")
-    p_score.add_argument("--genre", choices=("auto", "keynote", "consulting", "report"), default=None, help="Deck genre (auto | keynote | consulting | report; default: consulting)")
+    p_score.add_argument("--genre", choices=("auto", "keynote", "teaching", "consulting", "report"), default=None, help="Deck genre (auto | keynote | teaching | consulting | report; default: consulting)")
     p_score.add_argument("--density", choices=("executive", "presentation"), default=None, help="Legacy alias for --genre")
+    p_score.add_argument("--rubric", choices=("v2", "v3"), default=None, help="Quality rubric track (v2: V5.1..V6.6 | v3: A1..A5 + B1..B6; auto-detected from keys)")
     p_score.add_argument("--render", action="store_true", help="Auto-render slides to PNGs & overview.jpg via LibreOffice")
     p_score.add_argument("--render-dir", help="Custom output directory for --render images")
-    p_score.add_argument("--visual", help="Single-judge 100-pt quality scores (V5.1=8.5,..., 0.5 step, or JSON)")
+    p_score.add_argument("--visual", help="Single-judge 100-pt quality scores (V5.1=8.5@P01:note,... or A1=6@..., or JSON)")
     p_score.add_argument("--visual-a", dest="visual_a", help="Judge A 100-pt quality scores for dual-judge arbitration")
     p_score.add_argument("--visual-b", dest="visual_b", help="Judge B 100-pt quality scores for dual-judge arbitration")
+    p_score.add_argument("--visual-c", dest="visual_c", help="Judge C partial/full tie-breaker scores for flagged arbitration items")
+    p_score.add_argument("--strict-evidence", action="store_true", help="Require page citations (P01/全稿) for any visual item scoring <70%%")
+    p_score.add_argument("--buzzwords", help="Custom YAML file overriding built-in config/buzzwords.yaml")
     p_score.add_argument("--source-checked", action="store_true", help="Mark P0-1 data/rule fidelity as verified against source doc")
     p_score.add_argument("--no-rubric", action="store_true", help="Omit empty quality table when visual scores are not provided")
     p_score.add_argument("--min-score", type=float, default=None, help="Exit with code 1 if score is below threshold or Gate=BLOCK")
