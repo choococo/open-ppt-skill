@@ -517,10 +517,55 @@ function collectIconNamesFromElements(elements, out) {
   }
 }
 
+let staticIconDbPromise = null;
+async function loadStaticIconDb() {
+  if (!staticIconDbPromise) {
+    staticIconDbPromise = fetch("./static-data/icons.json")
+      .then((res) => (res.ok ? res.json() : null))
+      .catch(() => null);
+  }
+  return staticIconDbPromise;
+}
+
+function resolveStaticIcon(db, rawName) {
+  if (!db || !db.icons) return null;
+  const raw = String(rawName || "").trim();
+  if (!raw) return null;
+  const aliases = db.aliases || {};
+  const candidates = [raw];
+  if (!raw.includes(":")) {
+    candidates.push(`fas:${raw}`, `far:${raw}`, `fab:${raw}`);
+  } else {
+    candidates.push(raw.split(":", 2)[1]);
+  }
+  for (const cand of candidates) {
+    const target = aliases[cand] || cand;
+    const entry = db.icons[target];
+    if (Array.isArray(entry) && entry.length >= 3) {
+      return { name: raw, viewBox: [Number(entry[0]) || 512, Number(entry[1]) || 512], path: String(entry[2]) };
+    }
+  }
+  return null;
+}
+
 async function fetchAndRegisterIcons(names) {
-  if (!state.serverConnected) return;
   const missing = [...names].filter((n) => n && getRegisteredIcon(n) === undefined);
   if (!missing.length) return;
+  if (!state.serverConnected) {
+    const db = await loadStaticIconDb();
+    if (!db) return;
+    const resolved = {};
+    for (const name of missing) {
+      const item = resolveStaticIcon(db, name);
+      if (item) resolved[name] = item;
+    }
+    if (Object.keys(resolved).length > 0) {
+      registerIcons(resolved);
+      renderAll();
+      if (state.presenting) renderPresentationSlide();
+    }
+    return;
+  }
   try {
     const res = await fetch(`/api/icons/resolve?names=${encodeURIComponent(missing.join(","))}`);
     if (!res.ok) return;
@@ -1792,15 +1837,40 @@ async function loadIconPicker(query = iconQueryState.q, { append = false, style 
   if (loadMoreBtn && append) loadMoreBtn.disabled = true;
 
   try {
-    const params = new URLSearchParams({
-      q,
-      limit: String(ICON_PAGE_SIZE),
-      offset: String(nextOffset),
-    });
-    if (st) params.set("style", st);
-    const res = await fetch(`/api/icons/search?${params.toString()}`);
-    if (!res.ok || reqSeq !== iconQueryState.seq) return;
-    const data = await res.json();
+    let data;
+    if (!state.serverConnected) {
+      const db = await loadStaticIconDb();
+      if (!db || !db.icons || reqSeq !== iconQueryState.seq) return;
+      const qLower = q.trim().toLowerCase();
+      const normStyle = st.trim().toLowerCase();
+      const matched = [];
+      for (const [key, entry] of Object.entries(db.icons)) {
+        if (!Array.isArray(entry) || entry.length < 3) continue;
+        if (normStyle && !key.startsWith(`${normStyle}:`)) continue;
+        if (qLower && !key.toLowerCase().includes(qLower)) continue;
+        matched.push({
+          name: key,
+          viewBox: [Number(entry[0]) || 512, Number(entry[1]) || 512],
+          path: String(entry[2]),
+        });
+      }
+      const slice = matched.slice(nextOffset, nextOffset + ICON_PAGE_SIZE);
+      data = {
+        results: slice,
+        total: matched.length,
+        hasMore: nextOffset + slice.length < matched.length,
+      };
+    } else {
+      const params = new URLSearchParams({
+        q,
+        limit: String(ICON_PAGE_SIZE),
+        offset: String(nextOffset),
+      });
+      if (st) params.set("style", st);
+      const res = await fetch(`/api/icons/search?${params.toString()}`);
+      if (!res.ok || reqSeq !== iconQueryState.seq) return;
+      data = await res.json();
+    }
     const list = data.results || [];
     const total = Number.isFinite(data.total) ? data.total : list.length;
 

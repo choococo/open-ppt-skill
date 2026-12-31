@@ -110,6 +110,7 @@ size: [960, 540]
 theme:
   colors:
     bg: "#FFFFFF"
+    card: "#F8FAFC"
     surface: "#F8FAFC"
     border: "#E2E8F0"
     text: "#0F172A"
@@ -132,13 +133,12 @@ notes: "欢迎体验 OpenPPT Studio 在线版！支持实时切换 31 套主题�
 elements:
   - elementId: bar-top
     elementType: shape
+    shapeName: rect
     bounds: [0, 0, 960, 8]
-    content:
-      shape: rect
-      fill: $primary
+    fill: {type: solid, color: "$primary"}
   - elementId: eyebrow
     elementType: text
-    bounds: [64, 86, 520, 26]
+    bounds: [64, 84, 520, 26]
     content:
       text: "OPENPPT STUDIO  ·  LIVE INTERACTIVE PREVIEW"
       fontSize: 11
@@ -146,71 +146,92 @@ elements:
       color: $primary
   - elementId: title
     elementType: text
-    bounds: [64, 126, 760, 126]
+    bounds: [64, 124, 780, 120]
     content:
       text: "100% 本地化的原生可编辑 PPTX 引擎"
       fontSize: 40
       bold: true
       color: $text
+      lineHeight: 1.2
   - elementId: subtitle
     elementType: text
-    bounds: [64, 258, 720, 64]
+    bounds: [64, 252, 720, 64]
     content:
-      text: "纯 Python 单仓 · 零 Node.js 运行时 · 零外部云 API 依赖。现在即可在右侧切换 31 套主题，或双击画布文字直接体验编辑。"
+      text: "纯 Python 单仓 · 零 Node.js 运行时 · 零外部云 API 依赖。现在即可点击下方「换肤」切换 31 套主题，或双击画布文字直接体验编辑。"
       fontSize: 15
       color: $muted
       lineHeight: 1.55
   - elementId: rule
     elementType: shape
-    bounds: [64, 356, 832, 1.5]
-    content:
-      shape: rect
-      fill: $border
-  - elementId: badge1
+    shapeName: rect
+    bounds: [64, 348, 832, 1.5]
+    fill: {type: solid, color: "$border"}
+  - elementId: badge1-bg
     elementType: shape
-    bounds: [64, 384, 188, 38]
+    shapeName: roundRect
+    adjustments: [18000]
+    bounds: [64, 376, 194, 40]
+    fill: {type: solid, color: "$surface"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: badge1-ic
+    elementType: icon
+    iconName: "fas:palette"
+    bounds: [78, 388, 16, 16]
+    fill: {type: solid, color: "$primary"}
+  - elementId: badge1-tx
+    elementType: text
+    bounds: [102, 386, 146, 22]
     content:
-      shape: roundRect
-      radius: 8
-      fill: $surface
-      stroke: $border
-      strokeWidth: 1
       text: "31 套 $token 主题"
       fontSize: 12
       bold: true
       color: $text
-  - elementId: badge2
+  - elementId: badge2-bg
     elementType: shape
-    bounds: [268, 384, 196, 38]
+    shapeName: roundRect
+    adjustments: [18000]
+    bounds: [274, 376, 210, 40]
+    fill: {type: solid, color: "$surface"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: badge2-ic
+    elementType: icon
+    iconName: "fas:icons"
+    bounds: [288, 388, 16, 16]
+    fill: {type: solid, color: "$primary"}
+  - elementId: badge2-tx
+    elementType: text
+    bounds: [312, 386, 162, 22]
     content:
-      shape: roundRect
-      radius: 8
-      fill: $surface
-      stroke: $border
-      strokeWidth: 1
       text: "2,163 离线矢量图标"
       fontSize: 12
       bold: true
       color: $text
-  - elementId: badge3
+  - elementId: badge3-bg
     elementType: shape
-    bounds: [480, 384, 206, 38]
+    shapeName: roundRect
+    adjustments: [18000]
+    bounds: [500, 376, 220, 40]
+    fill: {type: solid, color: "$surface"}
+    border: {style: solid, width: 1, color: "$border"}
+  - elementId: badge3-ic
+    elementType: icon
+    iconName: "fas:file-powerpoint"
+    bounds: [514, 388, 16, 16]
+    fill: {type: solid, color: "$primary"}
+  - elementId: badge3-tx
+    elementType: text
+    bounds: [538, 386, 174, 22]
     content:
-      shape: roundRect
-      radius: 8
-      fill: $surface
-      stroke: $border
-      strokeWidth: 1
       text: "100% 原生 OOXML 导出"
       fontSize: 12
       bold: true
       color: $text
   - elementId: hint
     elementType: text
-    bounds: [64, 466, 832, 24]
+    bounds: [64, 462, 832, 24]
     content:
       text: "提示：点击左上角「打开 PPTD 文件夹」可试玩 8 套官方 MIT 模板，或用浏览器直接打开你本地的 .pptd 项目目录"
-      fontSize: 11
+      fontSize: 11.5
       color: $muted
 """
     p2 = """pageType: content
@@ -237,16 +258,14 @@ elements:
       color: $text
   - elementId: divider
     elementType: shape
+    shapeName: rect
     bounds: [56, 114, 848, 1]
-    content:
-      shape: rect
-      fill: $border
+    fill: {type: solid, color: "$border"}
   - elementId: m1-line
     elementType: shape
+    shapeName: rect
     bounds: [56, 148, 192, 3]
-    content:
-      shape: rect
-      fill: $primary
+    fill: {type: solid, color: "$primary"}
   - elementId: m1-num
     elementType: text
     bounds: [56, 166, 192, 56]
@@ -273,10 +292,9 @@ elements:
       lineHeight: 1.5
   - elementId: m2-line
     elementType: shape
+    shapeName: rect
     bounds: [274, 148, 192, 3]
-    content:
-      shape: rect
-      fill: $accent
+    fill: {type: solid, color: "$accent"}
   - elementId: m2-num
     elementType: text
     bounds: [274, 166, 192, 56]
@@ -303,10 +321,9 @@ elements:
       lineHeight: 1.5
   - elementId: m3-line
     elementType: shape
+    shapeName: rect
     bounds: [492, 148, 192, 3]
-    content:
-      shape: rect
-      fill: $text
+    fill: {type: solid, color: "$text"}
   - elementId: m3-num
     elementType: text
     bounds: [492, 166, 192, 56]
@@ -333,10 +350,9 @@ elements:
       lineHeight: 1.5
   - elementId: m4-line
     elementType: shape
+    shapeName: rect
     bounds: [710, 148, 194, 3]
-    content:
-      shape: rect
-      fill: $primary
+    fill: {type: solid, color: "$primary"}
   - elementId: m4-num
     elementType: text
     bounds: [710, 166, 194, 56]
@@ -363,13 +379,11 @@ elements:
       lineHeight: 1.5
   - elementId: footer-box
     elementType: shape
+    shapeName: roundRect
+    adjustments: [10000]
     bounds: [56, 384, 848, 86]
-    content:
-      shape: roundRect
-      radius: 10
-      fill: $surface
-      stroke: $border
-      strokeWidth: 1
+    fill: {type: solid, color: "$surface"}
+    border: {style: solid, width: 1, color: "$border"}
   - elementId: footer-title
     elementType: text
     bounds: [78, 400, 800, 22]
@@ -403,25 +417,23 @@ elements:
   - elementId: h1
     elementType: text
     bounds: [56, 62, 848, 42]
-    content: "从 AI 生成到客户交付：三步确定性工程闭环"
+    content:
+      text: "从 AI 生成到客户交付：三步确定性工程闭环"
       fontSize: 24
       bold: true
       color: $text
   - elementId: s1-box
     elementType: shape
+    shapeName: roundRect
+    adjustments: [10000]
     bounds: [56, 136, 256, 316]
-    content:
-      shape: roundRect
-      radius: 12
-      fill: $surface
-      stroke: $border
-      strokeWidth: 1
+    fill: {type: solid, color: "$surface"}
+    border: {style: solid, width: 1, color: "$border"}
   - elementId: s1-icon
     elementType: icon
+    iconName: "fas:layer-group"
     bounds: [80, 162, 28, 28]
-    content:
-      iconName: "fas:layer-group"
-      color: $primary
+    fill: {type: solid, color: "$primary"}
   - elementId: s1-title
     elementType: text
     bounds: [80, 204, 208, 28]
@@ -440,25 +452,21 @@ elements:
       lineHeight: 1.6
   - elementId: arr1
     elementType: icon
+    iconName: "fas:arrow-right"
     bounds: [326, 280, 24, 24]
-    content:
-      iconName: "fas:arrow-right"
-      color: $primary
+    fill: {type: solid, color: "$primary"}
   - elementId: s2-box
     elementType: shape
+    shapeName: roundRect
+    adjustments: [10000]
     bounds: [364, 136, 256, 316]
-    content:
-      shape: roundRect
-      radius: 12
-      fill: $surface
-      stroke: $border
-      strokeWidth: 1
+    fill: {type: solid, color: "$surface"}
+    border: {style: solid, width: 1, color: "$border"}
   - elementId: s2-icon
     elementType: icon
+    iconName: "fas:shield-halved"
     bounds: [388, 162, 28, 28]
-    content:
-      iconName: "fas:shield-halved"
-      color: $primary
+    fill: {type: solid, color: "$primary"}
   - elementId: s2-title
     elementType: text
     bounds: [388, 204, 208, 28]
@@ -477,25 +485,21 @@ elements:
       lineHeight: 1.6
   - elementId: arr2
     elementType: icon
+    iconName: "fas:arrow-right"
     bounds: [634, 280, 24, 24]
-    content:
-      iconName: "fas:arrow-right"
-      color: $primary
+    fill: {type: solid, color: "$primary"}
   - elementId: s3-box
     elementType: shape
+    shapeName: roundRect
+    adjustments: [10000]
     bounds: [672, 136, 232, 316]
-    content:
-      shape: roundRect
-      radius: 12
-      fill: $surface
-      stroke: $border
-      strokeWidth: 1
+    fill: {type: solid, color: "$surface"}
+    border: {style: solid, width: 1, color: "$border"}
   - elementId: s3-icon
     elementType: icon
+    iconName: "fas:file-powerpoint"
     bounds: [696, 162, 28, 28]
-    content:
-      iconName: "fas:file-powerpoint"
-      color: $primary
+    fill: {type: solid, color: "$primary"}
   - elementId: s3-title
     elementType: text
     bounds: [696, 204, 184, 28]
@@ -530,7 +534,8 @@ elements:
   - elementId: h1
     elementType: text
     bounds: [56, 62, 848, 42]
-    content: "OpenPPT Studio：所见即所得的本地演示文稿工作台"
+    content:
+      text: "OpenPPT Studio：所见即所得的本地演示文稿工作台"
       fontSize: 24
       bold: true
       color: $text
@@ -584,20 +589,16 @@ elements:
       lineHeight: 1.55
   - elementId: preview-frame
     elementType: shape
+    shapeName: roundRect
+    adjustments: [8000]
     bounds: [372, 126, 532, 344]
-    content:
-      shape: roundRect
-      radius: 10
-      fill: $surface
-      stroke: $border
-      strokeWidth: 1.5
+    fill: {type: solid, color: "$surface"}
+    border: {style: solid, width: 1.5, color: "$border"}
   - elementId: preview-img
     elementType: image
     bounds: [382, 136, 512, 324]
-    content:
-      src: "studio-light.png"
-      fit:
-        mode: contain
+    src: "studio-light.png"
+    fit: {mode: contain}
 """
     p5 = """pageType: closing
 background:
@@ -623,18 +624,18 @@ elements:
       color: $accentOn
   - elementId: cmd-box
     elementType: shape
+    shapeName: roundRect
+    adjustments: [10000]
     bounds: [64, 246, 832, 118]
-    content:
-      shape: roundRect
-      radius: 10
-      fill: "#0F172A"
-      stroke: "#334155"
-      strokeWidth: 1
+    fill: {type: solid, color: "#0F172A"}
+    border: {style: solid, width: 1, color: "#334155"}
   - elementId: cmd-text
     elementType: text
     bounds: [88, 266, 784, 80]
     content:
-      text: "$ npx github:choococo/open-ppt-skill setup\\n$ npx github:choococo/open-ppt-skill serve --daemon"
+      text: |
+        <p>$ npx github:choococo/open-ppt-skill setup</p>
+        <p>$ npx github:choococo/open-ppt-skill serve --daemon</p>
       fontSize: 15
       bold: true
       color: "#F8FAFC"
@@ -751,12 +752,25 @@ def build_site(out_dir: Path) -> None:
         encoding="utf-8",
     )
 
+    # 3b. Export full 2,163-icon catalog as lazy-loaded static JSON (gzipped by GitHub Pages)
+    glyphs_path = ASSETS_DIR / "fa_icons.json.gz"
+    total_catalog_icons = 0
+    if glyphs_path.is_file():
+        with gzip.open(glyphs_path, "rt", encoding="utf-8") as fh:
+            full_db = json.load(fh)
+        total_catalog_icons = len(full_db.get("icons") or {})
+        (static_data_dir / "icons.json").write_text(
+            json.dumps(full_db, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8",
+        )
+
     # 4. Disable Jekyll processing on GitHub Pages
     (out_dir / ".nojekyll").write_text("", encoding="utf-8")
 
     print(
         f"Built OpenPPT Studio static site at {out_dir} "
-        f"({len(themes)} themes, {len(templates)} templates, {len(icons)} icons)"
+        f"({len(themes)} themes, {len(templates)} templates, "
+        f"{len(icons)} preloaded icons, {total_catalog_icons} catalog icons)"
     )
 
 
