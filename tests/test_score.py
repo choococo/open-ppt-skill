@@ -396,7 +396,7 @@ def test_solution_quality_s1_to_s7_and_business_layouts(tmp_path: Path) -> None:
     g2.add_chrome(kicker="02 · EVIDENCE", title="4A 代填核验通过视觉与程序双重比对拦截错配", footer_left="方案", page_num="02 / 05")
     g2.add_evidence_verdict_split(
         left_title="客户提交材料（脱敏模拟）",
-        evidence_items=[("系统标识", "客户服务平台 / 10.128.36.25"), ("截图提取", "单点协议=CAS协议，地址=10.128.36.99")],
+        evidence_items=[("系统标识", "客户服务平台 / 198.51.100.25"), ("截图提取", "单点协议=CAS协议，地址=198.51.100.99")],
         right_title="智能体审核结论",
         verdict_badge="FAIL",
         findings=[("核验点 1", "单点协议非网管协议"), ("核验点 2", "系统名与地址均不匹配")],
@@ -425,8 +425,8 @@ def test_solution_quality_s1_to_s7_and_business_layouts(tmp_path: Path) -> None:
     g5.add_audit_result_sample(
         header_meta=[("检查项编码", "8.9.3 漏洞扫描"), ("接口状态", "status: fail"), ("复测取优", "2/3 主机达标")],
         status_label="需补扫复测",
-        findings=["10.224.128.1 复测后高中危清零", "10.224.128.2 扫描无高中危漏洞"],
-        missing_items=["缺扫资产：10.224.128.3"],
+        findings=["203.0.113.1 复测后高中危清零", "203.0.113.2 扫描无高中危漏洞"],
+        missing_items=["缺扫资产：203.0.113.3"],
         next_actions=["仅对缺失主机补扫并上传补充 ZIP"],
     )
     good.save(good_dir, manifest_name="good.pptd")
@@ -743,6 +743,23 @@ def test_rich_composable_builders_wireframes_and_semantic_badges(tmp_path: Path)
     manifest = deck.save(deck_dir, manifest_name="rich.pptd")
     val = validate_pptd.validate(manifest)
     assert val["errors"] == 0
+
+
+def test_ssrf_guard_blocks_private_and_loopback_urls() -> None:
+    """Verify ppd2pptx SSRF guard blocks file://, localhost, loopback, and cloud metadata IPs."""
+    from openppt.engine.ppd2pptx import BuildContext
+
+    ctx = BuildContext.__new__(BuildContext)
+    for bad_url in (
+        "file:///etc/passwd",
+        "http://127.0.0.1:55173/api/health",
+        "http://localhost/admin",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://10.0.0.1/internal.png",
+        "http://192.168.1.1/router.png",
+    ):
+        assert ctx._is_safe_public_url(bad_url) is False
+
 
 
 

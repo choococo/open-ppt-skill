@@ -101,7 +101,7 @@ def _try_reuse_running_studio(host: str, port: int, workspace_dir: str | None) -
     except (urllib.error.URLError, OSError, TimeoutError):
         return None
     if workspace_dir:
-        payload = json.dumps({"path": str(Path(workspace_dir).expanduser().resolve())}).encode("utf-8")
+        payload = json.dumps({"dir": str(Path(workspace_dir).expanduser().resolve())}).encode("utf-8")
         req = urllib.request.Request(
             f"{base}/api/workspace/open",
             data=payload,

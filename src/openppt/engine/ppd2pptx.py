@@ -633,12 +633,48 @@ class BuildContext:
                 fh.write(base64.b64decode(m.group(2)))
         return out
 
+    def _is_safe_public_url(self, url):
+        import ipaddress
+        import socket
+        from urllib.parse import urlparse
+
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            return False
+        host = parsed.hostname.strip().lower()
+        if host in ("localhost", "localhost.localdomain"):
+            return False
+        try:
+            infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
+        except OSError:
+            return False
+        for _, _, _, _, sockaddr in infos:
+            ip_str = sockaddr[0].split("%")[0]
+            try:
+                ip_obj = ipaddress.ip_address(ip_str)
+            except ValueError:
+                return False
+            if (
+                ip_obj.is_private
+                or ip_obj.is_loopback
+                or ip_obj.is_link_local
+                or ip_obj.is_multicast
+                or ip_obj.is_reserved
+                or ip_obj.is_unspecified
+            ):
+                return False
+        return True
+
     def _download_remote(self, url):
         if self.offline:
             self.warn(f"offline mode: skipped remote image {url}")
             return None
         if url in self._remote_cache:
             return self._remote_cache[url]
+        if not self._is_safe_public_url(url):
+            self.warn(f"blocked non-public or unsafe remote image URL (SSRF guard): {url}")
+            self._remote_cache[url] = None
+            return None
         digest = hashlib.sha1(url.encode("utf-8")).hexdigest()[:12]
         ext = os.path.splitext(url.split("?")[0])[1].lower()
         if ext not in (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"):

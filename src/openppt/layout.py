@@ -407,11 +407,11 @@ class SlideBuilder:
             self.add_shape([dx, dy, half, dh], shape_name="roundRect", adjustments=[4000], fill="$surface", border_color="$border", border_width=1.0)
             self.add_text([dx + 14, dy + 10, half - 28, 20], "- 变更前 / 问题配置（BEFORE）", font_size=11, color="#DC2626", bold=True, role="label")
             self.add_line([dx + 14, dy + 36, half - 28, 0], color="$border", width=0.75)
-            self.add_text([dx + 14, dy + 46, half - 28, dh - 60], "- protocol: CAS_LEGACY\n- target_url: https://10.128.36.99/old\n- missing_ips: ['10.224.128.3']\n- status: fail", font_size=10.5, color="$text", line_height=1.55, role="body")
+            self.add_text([dx + 14, dy + 46, half - 28, dh - 60], "- protocol: CAS_LEGACY\n- target_url: https://198.51.100.99/old\n- missing_ips: ['203.0.113.3']\n- status: fail", font_size=10.5, color="$text", line_height=1.55, role="body")
             self.add_shape([dx + half + 16, dy, half, dh], shape_name="roundRect", adjustments=[4000], fill="$primarySoft", border_color="$primary", border_width=1.2)
             self.add_text([dx + half + 30, dy + 10, half - 28, 20], "+ 整改后 / 合规配置（AFTER）", font_size=11, color="#15803D", bold=True, role="label")
             self.add_line([dx + half + 30, dy + 36, half - 28, 0], color="$border", width=0.75)
-            self.add_text([dx + half + 30, dy + 46, half - 28, dh - 60], "+ protocol: 网管协议 (4A_PROXY)\n+ target_url: https://10.128.36.25:8443/csmp\n+ missing_ips: []\n+ status: success", font_size=10.5, color="$text", line_height=1.55, role="body")
+            self.add_text([dx + half + 30, dy + 46, half - 28, dh - 60], "+ protocol: 网管协议 (4A_PROXY)\n+ target_url: https://198.51.100.25:8443/csmp\n+ missing_ips: []\n+ status: success", font_size=10.5, color="$text", line_height=1.55, role="body")
             return self
         wx, wy, ww, wh = bounds or [430, 114, 482, 322]
         bar_h = 26

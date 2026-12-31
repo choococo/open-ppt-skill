@@ -56,11 +56,12 @@ def _pick_local_directory(initial_dir: Path | None = None) -> tuple[str | None, 
             return None, (proc.stderr.strip() or "无法打开系统文件夹选择器")
 
         if sys.platform == "win32":
+            ps_escaped = init_str.replace("'", "''")
             ps_script = (
                 "Add-Type -AssemblyName System.Windows.Forms; "
                 "$d = New-Object System.Windows.Forms.FolderBrowserDialog; "
                 "$d.Description = '选择本地 PPTD 项目文件夹'; "
-                + (f"$d.SelectedPath = '{init_str}'; " if init_str else "")
+                + (f"$d.SelectedPath = '{ps_escaped}'; " if init_str else "")
                 + "if ($d.ShowDialog() -eq 'OK') { Write-Output $d.SelectedPath }"
             )
             proc = subprocess.run(["powershell", "-NoProfile", "-Command", ps_script], capture_output=True, text=True, timeout=180, check=False)
