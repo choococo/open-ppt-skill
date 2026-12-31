@@ -20,7 +20,8 @@ metadata:
 
 **默认交付物（除非用户明确只要 PPTD）：**
 1. 自包含的 PPTD v2 工程目录（`<deck>.pptd` + `pages/*.page` + `media/*`）；
-2. 本地通过 `openppt export` 导出的原生可编辑 `.pptx` 文件。
+2. 本地通过 `openppt export` 导出的原生可编辑 `.pptx` 文件；
+3. 全页缩略图总览图 `overview.jpg`（本机有 LibreOffice 时由 `openppt images` 或 `openppt score --render` 自动生成并放到工程目录顶层，便于一眼审阅全稿排版与视觉节奏）。
 
 ## 调用方式
 若已安装到 `PATH`，直接运行 `openppt ...`；否则调用内置免安装入口：
@@ -87,12 +88,14 @@ openppt score /abs/path/my-deck --genre report --render --output /abs/path/my-de
   openppt images /abs/path/my-deck --output /abs/path/my-deck/.qa-images --force
   ```
 
-### Step 5：导出原生 PPTX 并默认后台拉起纯本地 Studio 网页预览
+### Step 5：导出原生 PPTX、生成全页总览图并后台拉起 Studio 网页预览
 ```bash
 openppt export /abs/path/my-deck --output /abs/path/my-deck/deck.pptx --transition fade --force
+# 生成逐页 PNG 与全页缩略图总览 overview.jpg（本机有 LibreOffice 时执行；若 Step 4 已 --render 则直接复用/复制到工程顶层）：
+openppt images /abs/path/my-deck --output /abs/path/my-deck/.preview --force && cp /abs/path/my-deck/.preview/overview.jpg /abs/path/my-deck/overview.jpg
 # 默认在后台启动（或自动切换复用已运行的）OpenPPT Studio 网页预览并打开浏览器：
 openppt serve --dir /abs/path/my-deck --port 55173 --daemon --open
 ```
 （如需 PowerPoint 平滑切换，可传 `--transition morph`，引擎会自动附带 `<p:fade/>` 降级兼容。）
 
-**交付默认动作**：生成或更新 PPTD 工程并完成导出后，**自动执行 `openppt serve --dir <工程目录> --port 55173 --daemon --open`**（若 55173 已运行，CLI 会自动热切换挂载到当前新工程而不会报端口冲突），并在交付回复中同时给出 PPTD 目录、`.pptx` 绝对路径链接与可点击的 `http://127.0.0.1:55173/` 实时预览链接。
+**交付默认动作**：生成或更新 PPTD 工程并完成导出后，**必须产出全页总览图 `<工程目录>/overview.jpg`**（若环境未安装 LibreOffice 则在回复中说明并提示通过 Studio 缩略图栏总览），同时**自动执行 `openppt serve --dir <工程目录> --port 55173 --daemon --open`**（若 55173 已运行，CLI 会自动热切换挂载到当前新工程而不会报端口冲突）。最终交付回复中必须同时给出 **PPTD 目录、`.pptx`、`overview.jpg` 全页总览图绝对路径链接** 以及可点击的 `http://127.0.0.1:55173/` 实时预览链接。
