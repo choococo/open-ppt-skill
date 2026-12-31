@@ -77,7 +77,8 @@ openppt validate /abs/path/my-deck --design
 openppt score /abs/path/my-deck --genre report --render --output /abs/path/my-deck/score-report.md
 ```
 - **B2B 阅读稿体裁绑定、内容质量校验与加密回环**：B2B 产品介绍、方案与独立阅读稿执行 `openppt score` 时**默认使用 `--genre report`**，引擎会自动输出与视觉卫生并列展示的 **「客户方案内容质量检查（`S0–S10`）」**（覆盖登记版式必填槽位 `S0`、检查项深度 `S1`、反重复半页照 `S2`、大图业务相关性 `S3`、模拟标注 `S4`、独立阅读 `S5`、稀疏大表 `S6`、孤字换行与溢出 `S7`、计划覆盖闭环 `S8`、**按实际画面识别的全稿阅读节奏轮换 `S9`** 以及 **案例页原始证据与「证据→结论」视觉关联 `S10`**），并明确区分确定性规则与需人工/模型复核的语义项；卫生门禁中 **`A2.2` 与 `A2.3` 必须 `PASS`**，平均留白 `> 36%` 按 Top 3 失分页定向加密后复跑。
-- **Agent 默认全自动闭环**：先执行 `openppt score <deck或.pptx> --genre report|consulting|keynote --render` 跑完 20 项卫生门禁（`PASS/WARN/BLOCK`）并渲染高清图，再按 `reference/scoring-rubric.md` 看图打完质量分（100 分制、`0.5` 步进，支持 `--rubric v3` 与 `--visual-a` / `--visual-b` / `--visual-c` 双评仲裁）合算正式总评。随后针对失分最多的 Top 3 短板定向修复并重跑验证（以评促改）。
+- **硬性交付门禁（`validate 100/100` ≠ 可交付）**：交付前必须核对 `score-report.md` 顶部的 **`交付判定`**：只有同时满足 `卫生门禁 PASS` + `客户方案内容检查 S0–S10 无 FAIL` + `已完成看图视觉打分（非待看图）`，才可作为正式成稿交付（可用 `openppt score ... --strict-delivery` 强制拦截）；若仍存在未解决的 `S9`/`S10`/`A2.3` 或未完成视觉评分，**必须在交付回复顶部显式标为 `⚠️【待复核稿】`** 并逐项列出未解决页码，严禁跳过视觉评审直接交付。
+- **Agent 默认全自动闭环**：先执行 `openppt score <deck或.pptx> --genre report|consulting|keynote --render` 跑完 20 项卫生门禁（`PASS/WARN/BLOCK`）与 `S0–S10` 内容检查并渲染高清图，再按 `reference/scoring-rubric.md` 看图打完质量分（100 分制、`0.5` 步进，支持 `--rubric v3` 与 `--visual-a` / `--visual-b` / `--visual-c` 双评仲裁）合算正式总评，并输出「逐页可核对评审表（主视觉 / 第一眼结论 / 投屏可读性 / 图文关系）」。随后针对 `Top 5 优先修复清单` 定向修复并重跑验证（以评促改）。
 - 修复所有 `error`，并逐条复核 `LowTextContrast`、`LowWhitespace`、`TextOverlap`、`LineTextOverlap`、`EdgeJitter` 警告。
 - 新稿或大改版时，按 `reference/visual-composition.md` 挑 1 页普通内容页做双方案试排对照；图片叠字必须核对实际裁切区域的亮部对比度。
 - 本机有 LibreOffice（`soffice`）时，渲染缩略图做真实视觉检查：

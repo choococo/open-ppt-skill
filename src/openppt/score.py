@@ -1780,8 +1780,38 @@ def _score_pptd_project(
         grade, verdict = _provisional_grade(gate_status, gate_cap)
         is_certified = False
 
-    # --- Top 5 Priority Fix List (ranked by gap * fixability) ---
+    plan_data: dict[str, Any] | None = None
+    resolved_plan = Path(plan_path).expanduser().resolve() if plan_path else (root / "solution-plan.yaml")
+    if resolved_plan.is_file():
+        loaded_plan = _load_structured(resolved_plan)
+        if isinstance(loaded_plan, dict):
+            plan_data = loaded_plan
+
+    solution_quality = _evaluate_solution_quality(
+        page_infos,
+        effective_genre,
+        declared_genre=declared_genre,
+        plan_data=plan_data,
+    )
+
+    # --- Top 5 Priority Fix List (ranked by impact * fixability; surfaces S0-S10 FAIL/WARN first!) ---
     fix_candidates: list[dict[str, Any]] = []
+    if solution_quality.get("enabled"):
+        for sc in solution_quality.get("checks") or []:
+            if sc["status"] in ("FAIL", "WARN"):
+                gap_val = 5.0 if sc["status"] == "FAIL" else 2.0
+                fx = 0.90
+                fix_candidates.append(
+                    {
+                        "source": "内容质量(S)",
+                        "id": sc["id"],
+                        "name": sc["name"],
+                        "gap": gap_val,
+                        "fixability": fx,
+                        "priority": round(gap_val * fx * 2.5, 2),
+                        "detail": f"{sc['reason']} -> {sc['suggestion']}",
+                    }
+                )
     for c in auto_checks:
         gap = round(c["max"] - c["score"], 1)
         if gap > 0.0:
@@ -1828,30 +1858,37 @@ def _score_pptd_project(
     if is_certified and evidence_count == 0:
         advisories.append("本次人工视觉分未附页码依据（建议用 `V5.1=8@P01:理由` 或 JSON `{score, evidence}` 增强可复核性）")
 
-    plan_data: dict[str, Any] | None = None
-    resolved_plan = Path(plan_path).expanduser().resolve() if plan_path else (root / "solution-plan.yaml")
-    if resolved_plan.is_file():
-        loaded_plan = _load_structured(resolved_plan)
-        if isinstance(loaded_plan, dict):
-            plan_data = loaded_plan
-
-    solution_quality = _evaluate_solution_quality(
-        page_infos,
-        effective_genre,
-        declared_genre=declared_genre,
-        plan_data=plan_data,
-    )
+    # Unified delivery gate: prevent "validate 100 + content FAIL + 待看图" from appearing shippable
+    sq_status = str(solution_quality.get("summaryStatus") or "EXEMPT")
+    delivery_blockers: list[str] = []
+    if gate_status == "BLOCK" or err_cnt > 0:
+        delivery_blockers.append(f"卫生门禁阻断或存在 {err_cnt} 个错误")
+    if sq_status == "FAIL":
+        failed_s = [c["id"] for c in (solution_quality.get("checks") or []) if c["status"] == "FAIL"]
+        delivery_blockers.append(f"客户方案内容检查 FAIL（{', '.join(failed_s)}）")
+    if not is_certified:
+        delivery_blockers.append("视觉质量分尚未完成（待看图或待仲裁）")
+    if gate_status == "BLOCK" or err_cnt > 0:
+        delivery_status = "BLOCKED"
+    elif delivery_blockers:
+        delivery_status = "PENDING_REVIEW"
+    else:
+        delivery_status = "DELIVERABLE"
+    scene_mode = str((plan_data or {}).get("scene") or "standalone-report")
 
     return {
         "title": title,
         "manifest": display_source or str(manifest_path),
         "sourceType": "pptx" if is_imported_pptx else "pptd",
+        "sceneMode": scene_mode,
         "rubric": rubric,
         "genre": effective_genre,
         "genreLabel": profile["label"],
         "genreAudit": genre_audit,
         "pages": len(slide_scores),
         "certified": is_certified,
+        "deliveryStatus": delivery_status,
+        "deliveryBlockers": delivery_blockers,
         "dualJudge": dual_judge,
         "evidenceCount": evidence_count,
         "gateStatus": gate_status,
@@ -1896,11 +1933,18 @@ def format_markdown_report(
     s = result["summary"]
     ga = result.get("genreAudit") or {}
     n_q_header = len(result["qualityChecks"])
+    d_status = result.get("deliveryStatus") or "PENDING_REVIEW"
+    d_blockers = result.get("deliveryBlockers") or []
+    d_badge = "✅ DELIVERABLE（可正式交付）" if d_status == "DELIVERABLE" else (
+        "⛔ BLOCKED（阻断交付）" if d_status == "BLOCKED" else "⚠️ PENDING_REVIEW（待复核稿 · 不可直接作终稿）"
+    )
     lines: list[str] = [
         f"# PPT 质量评分报告：{result['title']}",
         "",
         f"> **OpenPPT 纯门控评测体系**（`skills/open-ppt/reference/scoring-rubric.md`）：20 项机审作**零扣分卫生门禁（≥85% 不封顶 / 70–84% 封顶 B / 50–69% 封顶 C / <50% 阻断 D）**；{n_q_header} 项质量分直接采用 **100 分制（0.5 步进，支持页码证据与双评仲裁）**；按体裁 `{result['genreLabel']}` 独立定标。",
         "",
+        f"- **交付判定**：**{d_badge}**" + (f"（未解决项：{'；'.join(d_blockers)}）" if d_blockers else ""),
+        f"- **使用场景**：`{result.get('sceneMode', 'standalone-report')}`",
     ]
     if result["certified"] and result["totalScore"] is not None:
         judge_tag = "双评均分" if result["dualJudge"] else "单评（建议双评防噪声）"

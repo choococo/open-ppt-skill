@@ -222,6 +222,12 @@ def _cmd_score(args: argparse.Namespace) -> int:
         check_val = result["totalScore"] if result["totalScore"] is not None else result["hygienePct"]
         if check_val < args.min_score or result["gateStatus"] == "BLOCK":
             return 1
+    if getattr(args, "strict_delivery", False) and result.get("deliveryStatus") != "DELIVERABLE":
+        print(
+            f"[DELIVERY GATE] {result.get('deliveryStatus')}: {'; '.join(result.get('deliveryBlockers') or [])}",
+            file=sys.stderr,
+        )
+        return 1
     return 0
 
 
@@ -444,6 +450,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_score.add_argument("--plan", help="Optional solution-plan.yaml checklist for check-item coverage audit")
     p_score.add_argument("--source-checked", action="store_true", help="Mark P0-1 data/rule fidelity as verified against source doc")
     p_score.add_argument("--no-rubric", action="store_true", help="Omit empty quality table when visual scores are not provided")
+    p_score.add_argument("--strict-delivery", action="store_true", help="Exit with code 1 if deliveryStatus != DELIVERABLE (blocks content FAIL or uncompleted visual score)")
     p_score.add_argument("--min-score", type=float, default=None, help="Exit with code 1 if score is below threshold or Gate=BLOCK")
     p_score.add_argument("--json", action="store_true", dest="as_json", help="Output structured JSON")
     p_score.set_defaults(func=_cmd_score)

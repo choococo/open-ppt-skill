@@ -649,6 +649,35 @@ def test_swiss_editorial_themes_hairline_layouts_and_framer(tmp_path: Path) -> N
     assert val["designAudit"]["boxedCardPageRatio"] == 0.0
 
 
+def test_delivery_gate_blocks_content_fail_and_uncompleted_visual(tmp_path: Path) -> None:
+    """Reproduce 'validate 100 + hygiene PASS + content FAIL + 待看图' and verify deliveryStatus=PENDING_REVIEW."""
+    deck_dir = tmp_path / "gate-repro"
+    deck = DeckBuilder("交付门禁复现测试", theme="mckinsey-navy")
+    for idx in (1, 2, 3):
+        s = deck.add_slide(f"0{idx}_t.page", notes=f"连续表 {idx}")
+        s.add_chrome(kicker=f"0{idx}", title=f"第{idx}页检查项明细", footer_left="测试", page_num=f"0{idx} / 03")
+        s.add_table(
+            [48, 110, 864, 240],
+            rows=[
+                ["检查项", "材料", "核验点", "结果"],
+                ["8.1.1", "截图", "IP 差集比对", "missing_ips 为空即过"],
+                ["8.4.4", "4A截图", "网管协议+地址匹配", "双校验通过即过"],
+                ["8.6.3", "日志截图", "时间/账号/IP三要素", "齐全即过"],
+            ],
+        )
+    deck.save(deck_dir, manifest_name="repro.pptd")
+    res = score_deck(deck_dir, genre="report")
+    assert res["gateStatus"] == "PASS"
+    assert res["solutionQuality"]["summaryStatus"] == "FAIL"
+    assert res["deliveryStatus"] == "PENDING_REVIEW"
+    assert any("内容检查 FAIL" in b for b in res["deliveryBlockers"])
+    assert any("视觉质量分" in b for b in res["deliveryBlockers"])
+    assert any(pf["id"] == "S9" for pf in res["topFixes"])
+    md = format_markdown_report(res)
+    assert "PENDING_REVIEW" in md
+
+
+
 
 
 
