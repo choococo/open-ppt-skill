@@ -23,6 +23,22 @@
 | **本地可视化工作台（`openppt serve`）** | 纯 Python 本地编辑器，支持系统原生文件夹选择框、磁吸对齐、多选对齐、内联改字改表、快照回滚、AI 改写队列；`--daemon` 后台运行并在端口已占用时自动热切换挂载到新生成工程。 |
 | **2,163 枚离线矢量图标与原生 PPTX** | 内置 Font Awesome 7 矢量路径库（原生 OOXML `a:custGeom` 导出），原生 PowerPoint 表格、可编辑数据图表以及 `fade` / `morph` 切换效果。 |
 
+## 核心架构与工作流
+
+![OpenPPT 系统架构图](docs/images/architecture.png)
+
+```text
+PPTD 工程
+├── deck.pptd           页面顺序、画布尺寸与语义 $token 主题
+├── pages/*.page        逐页文字、图片、图表、表格、线框与矢量图标
+├── media/              本地素材（实拍图、装裱截图、标注示意图）
+└── solution-plan.yaml  可选 B2B 检查项台账、使用场景与逐页配图计划
+```
+
+`openppt init` 创建工程或 `openppt import-pptx` 导入旧稿；用 `openppt frame` 无损装裱截图、`openppt validate --design` 静态体检、`openppt score --genre report --rubric v3 --strict-delivery` 门控质检、`openppt export` 导出原生 PPTX，最后用 `openppt serve --dir ./my-deck --daemon --open` 后台拉起（或热切换）Studio 实时预览。
+
+需要嵌入其他应用时，可通过 [Studio 适配器](src/openppt/studio/adapter.js) 使用 `?embed=1` 模式，并显式指定宿主页面的 `allowedOrigin`。
+
 ## 效果演示
 
 ### 瑞士国际主义无框排版样张（`swiss-ikb`，`boxedCardPages = 0%`，Lv.1 `100/100`）
@@ -39,7 +55,8 @@
 | Studio 核心能力 | 具体功能说明 | 在线版 (GitHub Pages) | 本地版 (`openppt serve`) |
 | :--- | :--- | :---: | :---: |
 | **31 套主题配色与 4 种风格配方** | 一键全局无损换肤（按 **蓝色商务 10 / 深色发布 7 / 极简暖调 14** 分类，覆盖瑞士国际主义、杂志墨水、咨询蓝、深色发布会等），支持切换 **锐利紧凑 / 柔和平衡 / 大圆角 / 胶囊通透** 4 种视觉风格配方。 | ✅ | ✅ |
-| **2,163 枚矢量图标与素材面板** | 右侧「素材」抽屉内置 **2,163 枚 Font Awesome 7 离线矢量图标**（支持检索与实心/线框/品牌筛选）、可编辑原生 OOXML 数据图表、形状、表格、图片与文本框一键插入。 | ✅ | ✅ |
+| **2,163 枚矢量图标与素材面板** | 右侧「素材」抽屉内置 **2,163 枚 Font Awesome 7 离线矢量图标**（支持中英文同义词检索与实心/线框/品牌筛选）、可编辑原生 OOXML 数据图表、形状、表格、图片与文本框一键插入。 | ✅ | ✅ |
+| **16 套一键插入复合组件与多图线框** | 右侧「素材」面板预置 **8 套复合业务组件**（双栏对比、Q1–Q4 时间轴、4 列方案卡、5 层架构图含右侧治理柱、5 步闭环流程链、4 格指标带、阶梯路线图、底部结论条）+ **8 套多图排版与线框骨架**（1 大 2 小 Hero 拼图、2×2 画廊、3 列杂志画廊、错落拼贴、清单+拼贴、1 主 4 缩、SaaS 仪表盘窗口线框、移动端 App 线框），全部绑定 `$token` 语义色，随 31 套主题实时自动换肤。 | ✅ | ✅ |
 | **所见即所得画布与全屏放映** | 磁吸对齐拖拽缩放、`Shift` 多选批量对齐、双击正文与表格单元格内联改字、撤销/重做以及一键全屏幻灯片放映。 | ✅ | ✅ |
 | **8 套内置模板 & 直开本地目录** | 一键切换 **8 套官方 MIT 精品模板**；支持通过浏览器 File System Access API 直接打开并读写本地 `.pptd` 文件夹。 | ✅ | ✅ |
 | **属性 / 素材 / 质检 / 源码四维抽屉** | 右侧四标签面板，支持坐标/字号/配色精准调节、素材库、设计质检及底层 PPTD YAML 源码查看。 | ✅（属性 / 素材 / 源码） | ✅（全量含设计质检） |
@@ -66,22 +83,6 @@
 | ![现金流瀑布图和右侧解读](docs/images/consulting-clean.png) | ![深色背景的柱线组合图](docs/images/dark-keynote.png) |
 
 **图表编辑方式**　支持 13 类图表。柱状、折线、面积、饼图（含环形）、雷达、散点、气泡这 7 类在常规单轴配置下导出为原生图表，数据可在 PowerPoint 中编辑。瀑布图、双轴组合图等复杂图表导出为高清图片，源数据保留在 PPTD 中。
-
-## 核心架构与工作流
-
-![OpenPPT 系统架构图](docs/images/architecture.png)
-
-```text
-PPTD 工程
-├── deck.pptd           页面顺序、画布尺寸与语义 $token 主题
-├── pages/*.page        逐页文字、图片、图表、表格、线框与矢量图标
-├── media/              本地素材（实拍图、装裱截图、标注示意图）
-└── solution-plan.yaml  可选 B2B 检查项台账、使用场景与逐页配图计划
-```
-
-`openppt init` 创建工程或 `openppt import-pptx` 导入旧稿；用 `openppt frame` 无损装裱截图、`openppt validate --design` 静态体检、`openppt score --genre report --rubric v3 --strict-delivery` 门控质检、`openppt export` 导出原生 PPTX，最后用 `openppt serve --dir ./my-deck --daemon --open` 后台拉起（或热切换）Studio 实时预览。
-
-需要嵌入其他应用时，可通过 [Studio 适配器](src/openppt/studio/adapter.js) 使用 `?embed=1` 模式，并显式指定宿主页面的 `allowedOrigin`。
 
 ---
 

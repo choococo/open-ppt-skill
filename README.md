@@ -23,6 +23,22 @@ Everything runs on **Python 3.9+ with only 4 lightweight core dependencies** (`p
 | **Local Visual Studio (`openppt serve`)** | Pure-Python local workbench with native OS folder picker, snap-to-grid dragging, `Shift` multi-select alignment, inline text/table editing, snapshot rollback, AI revision queue, and `--daemon` background auto-reuse (seamlessly hot-switches to newly generated decks on port `55173`). |
 | **2,163 Offline Vector Icons & Native PPTX** | Bundled Font Awesome 7 vector icons exported as native OOXML `a:custGeom`, real PowerPoint tables, editable native charts, and `fade` / `morph` slide transitions. |
 
+## Architecture & Workflow
+
+![OpenPPT Architecture Diagram](docs/images/architecture.png)
+
+```text
+PPTD project
+├── deck.pptd           Slide order, canvas size and semantic $token theme
+├── pages/*.page        Text, images, charts, tables, wireframes and vector icons
+├── media/              Local assets (photos, framed screenshots, mock schematics)
+└── solution-plan.yaml  Optional B2B checklist, scene mode & per-slide image plan
+```
+
+Create a project with `openppt init` or import a deck with `openppt import-pptx`. Frame screenshots with `openppt frame`, validate with `openppt validate --design`, audit with `openppt score --genre report --rubric v3 --strict-delivery`, export with `openppt export`, and preview live with `openppt serve --dir ./my-deck --daemon --open`.
+
+To embed Studio in another app, use the [Studio adapter](src/openppt/studio/adapter.js) with `?embed=1` and an explicit host `allowedOrigin`.
+
 ## Visual Showcase
 
 ### Swiss International Frameless Showcase (`swiss-ikb`, 0% Card-Wall, 100/100 Lv.1 Score)
@@ -39,7 +55,8 @@ Everything runs on **Python 3.9+ with only 4 lightweight core dependencies** (`p
 | Studio Feature | What You Can Do | Online (GitHub Pages) | Local (`openppt serve`) |
 | --- | --- | :---: | :---: |
 | **Live Theme & Style Recoloring** | One-click global recoloring across **31 semantic `$token` palettes** (10 Business Blue, 7 Dark Keynote, 14 Minimal/Swiss/Editorial) + **4 surface style presets** (Sharp Compact, Soft Balanced, Large Radius, Glass Pill). | ✅ | ✅ |
-| **2,163 Vector Icons & Asset Drawer** | Search and insert **2,163 Font Awesome 7 vector icons** (filter by Solid / Regular / Brands), native editable OOXML charts, shapes, tables, images, and text blocks. | ✅ | ✅ |
+| **2,163 Vector Icons & Asset Drawer** | Search and insert **2,163 Font Awesome 7 vector icons** (Chinese/English synonyms + Solid / Regular / Brands filters), native editable OOXML charts, shapes, tables, images, and text blocks. | ✅ | ✅ |
+| **16 One-Click Composable Blocks & Multi-Image Wireframes** | Right-side **Assets** drawer ships with **8 composite business blocks** (Frameless Dual Compare, Q1–Q4 Timeline, 4-Col Solution Cards, 5-Layer Architecture with Governance Column, 5-Step Flow Loop, 4-KPI Hairline Strip, Stepped Roadmap, Bottom Takeaway Bar) + **8 multi-image & wireframe grids** (1 Large + 2 Small Hero Collage, 2×2 Gallery, 3-Col Magazine Gallery, Staggered Collage, List + Collage, 1 Hero + 4 Thumbs, SaaS Dashboard Wireframe, Mobile App Frame) — all `$token`-bound for instant recoloring. | ✅ | ✅ |
 | **WYSIWYG Canvas & Presentation** | Snap-to-grid dragging & resizing, `Shift` multi-select alignment, double-click inline text & table editing, undo/redo, and full-screen slideshow presentation mode. | ✅ | ✅ |
 | **Open Local `.pptd` & 8 Templates** | Switch between **8 built-in MIT templates** or open a local `.pptd` project folder directly in Chromium-based browsers (read & write back via File System Access API). | ✅ | ✅ |
 | **Inspector, QA & YAML Source** | 4-tab right drawer (**Properties / Assets / QA / Source**) for fine-grained coordinates, color tokens, and direct PPTD YAML inspection. | ✅ (Props / Assets / Source) | ✅ (Full + Design QA) |
@@ -66,22 +83,6 @@ These slides were exported to PPTX with OpenPPT and rendered in LibreOffice. The
 | ![Cash flow waterfall chart with commentary](docs/images/consulting-clean.png) | ![Dark bar and line combination chart](docs/images/dark-keynote.png) |
 
 **Chart editing.** OpenPPT supports 13 chart types. Standard single-axis bar, line, area, pie (including doughnut), radar, scatter and bubble charts export as native PowerPoint charts with editable data. Waterfall charts, dual-axis combinations and other complex charts export as high-resolution images while keeping their source data in PPTD.
-
-## Architecture & Workflow
-
-![OpenPPT Architecture Diagram](docs/images/architecture.png)
-
-```text
-PPTD project
-├── deck.pptd           Slide order, canvas size and semantic $token theme
-├── pages/*.page        Text, images, charts, tables, wireframes and vector icons
-├── media/              Local assets (photos, framed screenshots, mock schematics)
-└── solution-plan.yaml  Optional B2B checklist, scene mode & per-slide image plan
-```
-
-Create a project with `openppt init` or import a deck with `openppt import-pptx`. Frame screenshots with `openppt frame`, validate with `openppt validate --design`, audit with `openppt score --genre report --rubric v3 --strict-delivery`, export with `openppt export`, and preview live with `openppt serve --dir ./my-deck --daemon --open`.
-
-To embed Studio in another app, use the [Studio adapter](src/openppt/studio/adapter.js) with `?embed=1` and an explicit host `allowedOrigin`.
 
 ---
 
