@@ -86,3 +86,20 @@
 运行 `openppt validate <project> --design`，检查语法、对比度和布局警告。用 Studio 或 `openppt images` 查看实际页面。图片裁切、图注归属和阅读顺序需要结合画面判断。
 
 **分镜记录示例**：观察两种材料的纹理差异 → 等尺度并排，统一取样范围 → 图下注明材料与拍摄条件 → 选择并排版，因为两处纹理可以直接对照 → 在另一页检查不同长度图注的对齐。
+
+## 预制复合组件、多图排版与线框选用路由（反卡片墙 & 反重复构图）
+
+写生成脚本时，**不要反复手画等宽卡片墙或"半页图 + 两段字"**；按每页信息结构直接从 `openppt.layout.SlideBuilder` 选用对应预制组件（精确参数与代码片段见 `reference/pptd-quickref.md`）：
+
+| 本页表达任务 | 推荐直接调用的 `SlideBuilder` 方法 | 适用素材与注意事项 |
+| :--- | :--- | :--- |
+| 痛点旧态 vs 方案新态改造对比 | `add_before_after_split(...)` | 中间用 2–3 枚跃迁胶囊连接（如 `耗时 -85% →`），禁止等宽死板双栏 |
+| 单一核心能力/架构主张 + 3–4 条展开 | `add_feature_detail_split(...)` | 左 34% 深色锚点柱 + 右 66% 无框发丝线，天然压低卡片占比 |
+| 3–4 层平台/技术架构分层 | `add_architecture_layers(...)` | 自动带层间向下箭头，避免退化成无箭头盒子墙 |
+| 1 张主界面截图 + 2 张局部细节放大 | `add_hero_plus_side_thumbs(...)` | 适合产品演示、证据主图+局部核验放大 |
+| 3 个平行场景 / 案例 / 硬件实景 | `add_gallery_3col(...)` | 3 列 16:10 顶图画廊，底部配 `meta` 指标收口 |
+| 4 个产品线 / 模块 + 关键参数对照 | `add_portfolio_4col(...)` | 配合 `highlight_index` 突出主推项 |
+| 左侧能力清单 + 右侧多图实证拼贴 | `add_list_plus_collage(...)` | 左胶囊状态标签 + 右 1 大 2 小证据图 |
+| 1 个主屏总览 + 4 个子视图缩略 | `add_showcase_1plus4(...)` | 适合多端/多场景总览页 |
+| 缺少真实软件截图，但需展示系统形态 | `add_wireframe(kind, bounds)` | 按场景选 `saas-window` / `mobile-frame` / `terminal-cli` / `audit-report` / `split-diff`，禁止画空白灰框 |
+| 打破连续内容页疲劳（宣言/核心 KPI/无框双栏） | `add_swiss_statement` / `add_swiss_kpi_tower` / `add_swiss_duo_hairline` | 零圆角边框、高留白对比，快速拉升 `S9` 阅读节奏 |

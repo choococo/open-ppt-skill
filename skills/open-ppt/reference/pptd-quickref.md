@@ -83,7 +83,7 @@ elements: []
   src: "media/diagrams/architecture.svg"            # .svg supports live $token theme substitution in Studio & ppd2pptx!
   fit: { mode: contain }                            # cover (photos) | contain (UI screenshots / SVG panoramas)
 ```
-- **Theme-aware diagrams**: Author an `.svg` in `media/diagrams/` using `$bg`, `$surface`, `$border`, `$text`, `$muted`, `$primary`, `$accent` colors. OpenPPT Studio recolors it live across 23 palettes. For PPTX export, install `rsvg-convert` to rasterize SVGs at 2× resolution.
+- **Theme-aware diagrams**: Author an `.svg` in `media/diagrams/` using `$bg`, `$surface`, `$border`, `$text`, `$muted`, `$primary`, `$accent` colors. OpenPPT Studio recolors it live across 31 palettes. For PPTX export, install `rsvg-convert` to rasterize SVGs at 2× resolution.
 - **Transitions**: `export_pptx.py` supports `--transition fade` (default), `--transition morph` (smooth OOXML PowerPoint Morph with fade fallback), or `--transition none`.
 - **Lv.1 Design Linter**: `validate_pptd.py --design` computes whitespace ratio, area-weighted visual balance, 2–5px edge alignment jitter, boxed-card page ratio, and a 0–100 Lv.1 Design Score.
 
@@ -128,3 +128,56 @@ elements: []
       fill: "$primary"
       dataLabels: { show: true }
 ```
+
+---
+
+### `openppt.layout` 预制复合组件、多图排版与 5 类纯 `$token` 线框速查（优先直接调用，禁止手画重复卡片墙）
+
+```python
+from openppt.layout import DeckBuilder
+deck = DeckBuilder(title="示例演示", palette="swiss-ikb")  # 支持全部 31 套主题
+s = deck.add_slide("02_demo.page")
+```
+
+#### 1. 复合业务组件（取代单调等宽双栏与盒子墙）
+- **痛点旧态 → 跃迁胶囊 → 方案新态**：`s.add_before_after_split(before_title, before_points, after_title, after_points, transitions=None, top=108, h=352)`
+  ```python
+  s.add_before_after_split(
+      before_title="传统人工核验", before_points=["逐页翻找 PDF", "口径依赖个人经验"],
+      after_title="智能体自动核验", after_points=["结构化抽取字段", "证据直连审核结论"],
+      transitions=["耗时 -85%", "漏检归零", "全链路可溯"],
+  )
+  ```
+- **左 34% 深色锚点柱 + 右 66% 无框发丝线要点**：`s.add_feature_detail_split(anchor_kicker, anchor_headline, anchor_body, details=[(title, desc), ...], anchor_icon="fas:shield-halved", top=108, h=356)`
+  ```python
+  s.add_feature_detail_split(
+      anchor_kicker="CORE ENGINE", anchor_headline="零依赖确定性导出",
+      anchor_body="纯 Python 内核直接写出原生 OOXML，无需 Node.js 与无头浏览器。",
+      details=[("原生表格与图表", "数据在 PowerPoint 内直接可改"), ("像素级对比度体检", "导出前拦截低对比度文字")],
+      anchor_icon="fas:layer-group",
+  )
+  ```
+- **3–4 层横向架构分层（含向下箭头）**：`s.add_architecture_layers(layers=[{"name", "desc", "modules": [(title, sub), ...]}, ...], top=108, h=356)`
+  ```python
+  s.add_architecture_layers([
+      {"name": "交互层", "desc": "人机协同", "modules": [("OpenPPT Studio", "31 套主题实时换肤"), ("CLI 工作流", "init / score / export")]},
+      {"name": "引擎层", "desc": "确定性内核", "modules": [("DeckBuilder", "高阶版式积木"), ("v3 评分门禁", "卫生 + S0-S10 检查")]},
+      {"name": "资产层", "desc": "离线本地", "modules": [("2,163 矢量图标", "原生 custGeom"), ("8 套 MIT 模板", "语义 $token 绑定")]},
+  ])
+  ```
+
+#### 2. 多图排版与画廊（有真实截图/实拍图时优先按图数选用）
+- **1 大 2 小 Hero 拼图**（左 60% 主图 + 右 40% 两张细节图）：`s.add_hero_plus_side_thumbs(hero_src, hero_title, hero_caption, thumbs=[(src, title, caption), ...], top=104, h=368)`
+- **3 列杂志画廊**（顶图 + kicker + 标题 + 说明 + 底部指标）：`s.add_gallery_3col(items=[{"src", "kicker", "title", "body", "meta"}, ...], top=104, h=368)`
+- **4 列顶图方案卡**（含底部键值对）：`s.add_portfolio_4col(items=[{"src", "icon", "kicker", "title", "desc", "kv"}, ...], highlight_index=0, top=114, h=316)`
+- **左编号清单 + 右 1 大 2 小拼贴**：`s.add_list_plus_collage(rows=[{"icon", "title", "status", "active", "desc"}, ...], hero={"src", "title"}, details=[{"src", "title"}, ...], top=116, h=312)`
+- **1 主屏 + 4 缩略图**：`s.add_showcase_1plus4(main_item={"src", "title", "subtitle"}, thumbs=[{"src", "title"}, ...], top=112, h=318)`
+
+#### 3. 5 类纯 `$token` 原型线框（缺真实软件截图时替代空框占位）
+- `s.add_wireframe(kind="saas-window", bounds=[48, 114, 420, 316])`
+- 可选 `kind`：`saas-window`（SaaS 仪表盘窗口）、`mobile-frame`（移动端 App 框）、`terminal-cli`（CLI 终端输出框）、`audit-report`（审核报告局部框）、`split-diff`（左右对比 Diff 框）。
+- 全部线框自动绑定 `$bg / $surface / $primary / $text / $border`，切换 31 套主题实时变色。
+
+#### 4. 瑞士国际主义无框发丝线版式（0% 卡片墙，高节奏切换必备）
+- `add_swiss_cover(...)` · `add_swiss_statement(...)` · `add_swiss_kpi_tower(...)` · `add_swiss_duo_hairline(...)` · `add_swiss_wide_hero(..., image_fit="contain")` · `add_swiss_split_closing(...)`
+- 语义红/绿/琥珀状态胶囊：`s.add_badge(bounds, "PASS · 已通过", filled=True, tone="auto")`（支持 `auto | primary | success | danger | warning | neutral`）。
