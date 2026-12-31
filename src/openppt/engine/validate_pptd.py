@@ -684,8 +684,8 @@ def validate(src_path):
         )
 
     base_real = base_dir.resolve()
-    # Reuse the last decoded image across labels, scoped to this validation run.
-    read_photo = lru_cache(maxsize=1)(lambda src: _read_photo(base_real, src))
+    # Reuse decoded images across labels on multi-image slides, scoped to this validation run.
+    read_photo = lru_cache(maxsize=32)(lambda src: _read_photo(base_real, src))
     checked = 0
     page_records = []
     for rel in pages:

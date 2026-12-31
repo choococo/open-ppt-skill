@@ -110,24 +110,21 @@ pip install -e .
 openppt init --list-templates
 openppt init -t consulting-clean -o ./my-deck --title "Q4 Product Strategy"
 
-# 2. Losslessly frame raw screenshots (21:9 | 16:10 | 16:9 | 4:3 | 1:1)
+# 2. Fetch open-licensed stock/public images in parallel (zero-config Openverse/Wikimedia; optional Pexels)
+openppt fetch-image "modern data center corridor blue light" -o ./my-deck/media/cover.jpg
+
+# 3. Losslessly frame raw screenshots (21:9 | 16:10 | 16:9 | 4:3 | 1:1)
 openppt frame ./raw-ui.png -o ./my-deck/media/ui.png --ratio 21:9 --style swiss-ikb
 
-# 3. Validate syntax, pixel text contrast, and Lv.1 design score
+# 4. Single-pass build: validate + score + export .pptx + incremental overview.jpg + launch Studio
+openppt build ./my-deck --genre report --rubric v3 --transition fade --serve
+
+# 5. Individual commands (when running steps separately)
 openppt validate ./my-deck --design
-
-# 4. Run 20-item Hygiene Gate + S0-S10 Content Audit + v3 Scoring
 openppt score ./my-deck --genre report --rubric v3 --render -o ./my-deck/score-report.md
-
-# 5. Export native editable PPTX (fade | morph | none)
 openppt export ./my-deck -o ./my-deck/strategy.pptx --transition fade --force
-
-# 6. Auto-launch (or hot-switch running) local OpenPPT Studio preview
 openppt serve --dir ./my-deck --port 55173 --daemon --open
-
-# 7. Optional: reverse-import an existing .pptx or render QA thumbnails via LibreOffice
 openppt import-pptx ./existing.pptx -o ./imported-deck
-openppt images ./my-deck -o ./my-deck/.qa-images --force
 ```
 
 ---

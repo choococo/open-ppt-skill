@@ -53,6 +53,22 @@ The single biggest visual differentiator between an average AI slide deck and a 
      - **8 套本地 MIT 模板预设与纯 `$token` 矢量构图积木**（`add_wireframe` 原型线框、`add_chart` 原生图表、`add_flow_5step` / `add_cross_material_flow` 有向流程图、`add_layered_arch` 分层架构、`SOL-01`–`SOL-06` 业务组件）。
 4. **④ 纯 `$token` 原生矢量焦点硬底线**：无论在线还是离线，图形/视觉锚点区域须占主内容区 ≥ 25% —— **纯文字 + 大片留白按设计缺陷处理，不算极简风格**。
 
+### 零配置批量搜图 CLI（`openppt fetch-image`）与统一画风生图模板
+- **纪实 / 场景 / 地标 / 人物（严禁 AI 伪造）→ 用内置 CLI 批量并发检索免版权图**：
+  ```bash
+  # 单张检索（零配置默认走 Openverse / Wikimedia Commons；配置 PEXELS_API_KEY 自动优先 Pexels）
+  openppt fetch-image "modern data center corridor blue light" -o /abs/path/my-deck/media/cover.jpg
+  # 批量并发检索（1 次命令并行抓取封面+章节图，自动记录协议与来源到 media/image_sources.json）
+  openppt fetch-image --batch /abs/path/my-deck/queries.json -o /abs/path/my-deck/media/
+  ```
+  - 协议护栏：仅接受 `CC0 / Public Domain / Pexels / CC BY / CC BY-SA`，自动拦截 `NC / ND / All Rights Reserved` 及非公网 SSRF URL。
+- **概念插画 / 艺术封面 / 3D 等轴测 → 宿主生图统一画风公式（借鉴 `ppt-master` `Image_Generator`）**：
+  - 整套 PPT 锁死 **1 种画风媒介**（`deck_rendering`，如 `3D isometric matte clay`、`architectural gouache on warm paper`、`minimalist frosted glass geometry`），每张图的提示词必须写一段连贯自然语言（禁止标签堆砌）：
+    1. **媒介与色锚**：用具体材质描述（拉丝金属/暖白宣纸/哑光磨砂），把本稿 `$bg / $primary / $accent` HEX 作为材质色指导；
+    2. **主体与视角**：交代单一明确主焦点与光影方向；
+    3. **画幅与安静区**：明确 `composed as 1280x720 wide hero, leave left 42% clean quiet space for native title typography`；
+    4. **硬约束**：`NO text, letters, numbers, labels, or watermarks anywhere. HEX codes are color guidance only.`
+
 ### 联网搜图提示词公式与「搜不到就不用」底线
 为封面、章节过渡或概念页联网检索免版权实拍/插图时，使用以下 **4 段式检索词公式**，**最多尝试 2 次精准检索**：
 ```text

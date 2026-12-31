@@ -1,10 +1,12 @@
-"""Unified pure-Python CLI for OpenPPT (init | serve | validate | score | export | import-pptx | images)."""
+"""Unified pure-Python CLI for OpenPPT (init | build | serve | validate | score | export | import-pptx | images | frame | fetch-image)."""
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -14,7 +16,10 @@ import webbrowser
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from openppt.engine import ppd2pptx, pptx2pptd, validate_pptd
+from openppt.fetcher import fetch_batch, fetch_image
 from openppt.framer import frame_screenshot
 from openppt.score import format_markdown_report, score_deck
 from openppt.server import create_studio_server
@@ -196,27 +201,167 @@ def _cmd_validate(args: argparse.Namespace) -> int:
     return 0 if report["ok"] else 1
 
 
-def _render_source_for_score(src_path: Path, out_dir: Path, dpi: int = 150) -> Path | None:
+_MEDIA_REF_RE = re.compile(r"""(?:src|image)\s*:\s*["']?([^"'\n#]+)["']?""")
+
+
+def _compute_page_hashes(manifest: Path) -> tuple[str, list[tuple[str, str]]]:
+    """Compute (global_hash, [(rel_page_path, page_hash), ...]) for incremental rendering."""
+    raw_manifest = manifest.read_text(encoding="utf-8")
+    data = yaml.safe_load(raw_manifest) or {}
+    global_payload = json.dumps(
+        {"size": data.get("size"), "theme": data.get("theme"), "version": data.get("version")},
+        sort_keys=True,
+        ensure_ascii=False,
+    )
+    global_hash = hashlib.sha1(global_payload.encode("utf-8")).hexdigest()[:16]
+    root = manifest.parent
+    page_hashes: list[tuple[str, str]] = []
+    for rel in data.get("pages") or []:
+        rel_str = str(rel)
+        pfile = (root / rel_str).resolve()
+        h = hashlib.sha1()
+        h.update(global_hash.encode("utf-8"))
+        if pfile.is_file():
+            content = pfile.read_text(encoding="utf-8")
+            h.update(content.encode("utf-8"))
+            for m in _MEDIA_REF_RE.finditer(content):
+                ref = m.group(1).strip()
+                if not ref or ref.startswith(("http://", "https://", "data:")):
+                    continue
+                for cand in (root / ref, root / "media" / ref):
+                    if cand.is_file():
+                        st = cand.stat()
+                        h.update(f"{ref}:{st.st_size}:{st.st_mtime_ns}".encode())
+                        break
+        page_hashes.append((rel_str, h.hexdigest()[:16]))
+    return global_hash, page_hashes
+
+
+def _render_pptd_incremental(
+    manifest: Path,
+    out_dir: Path,
+    *,
+    dpi: int = 100,
+    existing_pptx: Path | None = None,
+    force: bool = False,
+) -> tuple[list[Path], Path, int]:
+    """Render PPTD slides incrementally via per-page SHA-1 cache. Returns (pngs, overview_path, rendered_count)."""
+    soffice = _find_soffice()
+    if not soffice:
+        raise RuntimeError("LibreOffice (soffice) is required to render slides.")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pages_dir = out_dir / "pages"
+    pages_dir.mkdir(parents=True, exist_ok=True)
+    cache_file = out_dir / ".render-cache.json"
+    overview_path = out_dir / "overview.jpg"
+
+    global_hash, page_hashes = _compute_page_hashes(manifest)
+    total = len(page_hashes)
+    width_digits = max(2, len(str(total)))
+    target_pngs = [pages_dir / f"slide-{idx + 1:0{width_digits}d}.png" for idx in range(total)]
+
+    prev_cache: dict[str, Any] = {}
+    if not force and cache_file.is_file():
+        try:
+            prev_cache = json.loads(cache_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            prev_cache = {}
+
+    prev_pages = prev_cache.get("pages") if isinstance(prev_cache.get("pages"), dict) else {}
+    cache_compatible = (
+        not force
+        and prev_cache.get("dpi") == dpi
+        and prev_cache.get("count") == total
+        and prev_cache.get("globalHash") == global_hash
+    )
+
+    changed_indices: list[int] = []
+    for idx, (rel, phash) in enumerate(page_hashes):
+        if not (cache_compatible and prev_pages.get(f"{idx}:{rel}") == phash and target_pngs[idx].is_file()):
+            changed_indices.append(idx)
+
+    # Clean stale extra slide PNGs if total page count shrunk
+    for old_png in pages_dir.glob("slide-*.png"):
+        if old_png not in target_pngs:
+            old_png.unlink(missing_ok=True)
+
+    rendered_count = len(changed_indices)
+    if rendered_count == 0 and overview_path.is_file():
+        return target_pngs, overview_path, 0
+
+    with tempfile.TemporaryDirectory(prefix="openppt_inc_") as tmp:
+        tmp_path = Path(tmp)
+        if rendered_count == total:
+            # Full render: reuse existing_pptx directly if provided
+            if existing_pptx and existing_pptx.is_file():
+                pptx_file = existing_pptx
+            else:
+                pptx_file = tmp_path / f"{manifest.stem}.pptx"
+                ppd2pptx.build(str(manifest), str(pptx_file), transition="none")
+            subprocess.run(
+                [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(tmp_path), str(pptx_file)],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+            )
+            pdf_path = tmp_path / f"{pptx_file.stem}.pdf"
+            raw_pngs = _render_pdf_to_pngs(pdf_path, tmp_path / "raw_pages", dpi)
+            for idx, src_png in enumerate(raw_pngs[:total]):
+                shutil.copy2(src_png, target_pngs[idx])
+        elif rendered_count > 0:
+            # Partial incremental render: build a minimal subset manifest with only changed pages
+            manifest_data = yaml.safe_load(manifest.read_text(encoding="utf-8")) or {}
+            subset_manifest = dict(manifest_data)
+            subset_manifest["pages"] = [page_hashes[i][0] for i in changed_indices]
+            subset_file = manifest.parent / f".openppt_inc_{os.getpid()}.pptd"
+            try:
+                subset_file.write_text(yaml.safe_dump(subset_manifest, allow_unicode=True, sort_keys=False), encoding="utf-8")
+                pptx_file = tmp_path / "subset.pptx"
+                ppd2pptx.build(str(subset_file), str(pptx_file), transition="none")
+            finally:
+                subset_file.unlink(missing_ok=True)
+            subprocess.run(
+                [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(tmp_path), str(pptx_file)],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+            )
+            pdf_path = tmp_path / "subset.pdf"
+            sub_pngs = _render_pdf_to_pngs(pdf_path, tmp_path / "sub_pages", dpi)
+            for idx_pos, page_idx in enumerate(changed_indices):
+                if idx_pos < len(sub_pngs):
+                    shutil.copy2(sub_pngs[idx_pos], target_pngs[page_idx])
+
+    _stitch_overview(target_pngs, overview_path)
+    cache_payload = {
+        "dpi": dpi,
+        "count": total,
+        "globalHash": global_hash,
+        "pages": {f"{idx}:{rel}": phash for idx, (rel, phash) in enumerate(page_hashes)},
+    }
+    cache_file.write_text(json.dumps(cache_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return target_pngs, overview_path, rendered_count
+
+
+def _render_source_for_score(src_path: Path, out_dir: Path, dpi: int = 100) -> Path | None:
     soffice = _find_soffice()
     if not soffice:
         return None
+    if not (src_path.is_file() and src_path.suffix.lower() == ".pptx"):
+        manifest = _resolve_manifest(src_path)
+        _render_pptd_incremental(manifest, out_dir, dpi=dpi)
+        return out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     pages_dir = out_dir / "pages"
     with tempfile.TemporaryDirectory(prefix="openppt_score_img_") as tmp:
         tmp_path = Path(tmp)
-        if src_path.is_file() and src_path.suffix.lower() == ".pptx":
-            pptx_file = src_path
-        else:
-            manifest = _resolve_manifest(src_path)
-            pptx_file = tmp_path / f"{manifest.stem}.pptx"
-            ppd2pptx.build(str(manifest), str(pptx_file), transition="none")
         subprocess.run(
-            [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(tmp_path), str(pptx_file)],
+            [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(tmp_path), str(src_path)],
             check=True,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
         )
-        pdf_path = tmp_path / f"{pptx_file.stem}.pdf"
+        pdf_path = tmp_path / f"{src_path.stem}.pdf"
         pngs = _render_pdf_to_pngs(pdf_path, pages_dir, dpi)
         _stitch_overview(pngs, out_dir / "overview.jpg")
     return out_dir
@@ -409,40 +554,160 @@ def _cmd_images(args: argparse.Namespace) -> int:
         return 2
     manifest = _resolve_manifest(args.src)
     out_dir = Path(args.output).expanduser().resolve()
-    if out_dir.exists() and any(out_dir.iterdir()):
-        if not args.force:
-            print(f"Error: output directory not empty (use --force): {out_dir}", file=sys.stderr)
-            return 2
-        shutil.rmtree(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    pages_dir = out_dir / "pages"
-
-    with tempfile.TemporaryDirectory(prefix="openppt_img_") as tmp:
-        tmp_path = Path(tmp)
-        tmp_pptx = tmp_path / f"{manifest.stem}.pptx"
-        ppd2pptx.build(str(manifest), str(tmp_pptx), transition="none")
-        subprocess.run(
-            [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(tmp_path), str(tmp_pptx)],
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-        )
-        pdf_path = tmp_path / f"{manifest.stem}.pdf"
-        pngs = _render_pdf_to_pngs(pdf_path, pages_dir, args.dpi)
-        overview_path = out_dir / "overview.jpg"
-        _stitch_overview(pngs, overview_path)
+    if out_dir.exists() and any(out_dir.iterdir()) and not args.force and not (out_dir / ".render-cache.json").is_file():
+        print(f"Error: output directory not empty (use --force): {out_dir}", file=sys.stderr)
+        return 2
+    dpi = 150 if getattr(args, "hq", False) else args.dpi
+    pngs, overview_path, rendered_count = _render_pptd_incremental(
+        manifest,
+        out_dir,
+        dpi=dpi,
+        force=bool(args.no_cache),
+    )
 
     payload = {
         "ok": True,
         "pages": [str(p) for p in pngs],
         "overview": str(overview_path),
         "count": len(pngs),
+        "rendered": rendered_count,
+        "cached": len(pngs) - rendered_count,
+        "dpi": dpi,
     }
     if args.as_json:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
-        print(f"Rendered {len(pngs)} slide(s) -> {overview_path}")
+        print(f"Rendered {rendered_count}/{len(pngs)} slide(s) ({len(pngs) - rendered_count} cached, {dpi} DPI) -> {overview_path}")
     return 0
+
+
+def _cmd_build(args: argparse.Namespace) -> int:
+    """Single-pass pipeline: validate + score -> export .pptx -> incremental render & top-level overview.jpg."""
+    manifest = _resolve_manifest(args.src)
+    deck_dir = manifest.parent
+    out_pptx = Path(args.output).expanduser().resolve() if args.output else (deck_dir / f"{manifest.stem}.pptx")
+    report_path = Path(args.report).expanduser().resolve() if args.report else (deck_dir / "score-report.md")
+    render_dir = deck_dir / ".score-images"
+    top_overview = deck_dir / "overview.jpg"
+
+    # 1. Single-pass score (runs validate_pptd internally once)
+    result = score_deck(
+        manifest,
+        genre=args.genre,
+        rubric=args.rubric,
+        visual_scores=args.visual,
+        plan_path=args.plan,
+        source_checked=args.source_checked,
+    )
+    report_path.write_text(format_markdown_report(result), encoding="utf-8")
+
+    # 2. Export native editable .pptx once
+    export_res = ppd2pptx.build(
+        str(manifest),
+        str(out_pptx),
+        transition=args.transition,
+        offline=bool(args.offline),
+    )
+    slides_count = (
+        len(export_res[0])
+        if isinstance(export_res, tuple) and isinstance(export_res[0], list)
+        else (export_res[0] if isinstance(export_res, tuple) and isinstance(export_res[0], int) else 0)
+    )
+
+    # 3. Incremental render (reusing exported .pptx on full render) + top-level overview.jpg
+    rendered_info: dict[str, Any] = {"available": False, "overview": None, "rendered": 0, "cached": 0}
+    if not args.no_render and _find_soffice():
+        dpi = 150 if args.hq else args.dpi
+        pngs, ov_path, rendered_count = _render_pptd_incremental(
+            manifest,
+            render_dir,
+            dpi=dpi,
+            existing_pptx=out_pptx,
+            force=bool(args.no_cache),
+        )
+        shutil.copy2(ov_path, top_overview)
+        rendered_info = {
+            "available": True,
+            "overview": str(top_overview),
+            "renderDir": str(render_dir),
+            "count": len(pngs),
+            "rendered": rendered_count,
+            "cached": len(pngs) - rendered_count,
+            "dpi": dpi,
+        }
+
+    # 4. Optional daemon Studio auto-launch / hot-switch
+    if args.serve:
+        serve_ns = argparse.Namespace(dir=str(deck_dir), host="127.0.0.1", port=args.port, daemon=True, open=True)
+        _cmd_serve(serve_ns)
+
+    summary = {
+        "ok": True,
+        "manifest": str(manifest),
+        "pptx": str(out_pptx),
+        "slides": slides_count,
+        "report": str(report_path),
+        "hygieneGate": result.get("hygieneGate"),
+        "hygienePct": result.get("hygienePct"),
+        "deliveryStatus": result.get("deliveryStatus"),
+        "deliveryBlockers": result.get("deliveryBlockers") or [],
+        "render": rendered_info,
+    }
+    if args.as_json:
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"Built {out_pptx.name} ({summary['slides']} slides) | "
+            f"Gate={summary['hygieneGate']} ({summary['hygienePct']}%) | "
+            f"Delivery={summary['deliveryStatus']}"
+        )
+        print(f"  PPTX:     {out_pptx}")
+        print(f"  Report:   {report_path}")
+        if rendered_info["available"]:
+            print(
+                f"  Overview: {top_overview} "
+                f"({rendered_info['rendered']} rendered, {rendered_info['cached']} cached @ {rendered_info['dpi']} DPI)"
+            )
+        if summary["deliveryBlockers"]:
+            print("  Blockers: " + "; ".join(summary["deliveryBlockers"]))
+
+    if args.strict_delivery and result.get("deliveryStatus") != "DELIVERABLE":
+        return 1
+    return 0
+
+
+def _cmd_fetch_image(args: argparse.Namespace) -> int:
+    providers = [p.strip().lower() for p in args.providers.split(",") if p.strip()] if args.providers else None
+    if args.batch:
+        batch_path = Path(args.batch).expanduser().resolve()
+        items = json.loads(batch_path.read_text(encoding="utf-8"))
+        if isinstance(items, dict):
+            items = items.get("items") or []
+        out_dir = Path(args.output).expanduser().resolve()
+        results = fetch_batch(items, out_dir, providers=providers, max_workers=args.workers)
+        ok_count = sum(1 for r in results if r.get("ok"))
+        payload = {"ok": ok_count == len(results), "downloaded": ok_count, "total": len(results), "results": results}
+        if args.as_json:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"Fetched {ok_count}/{len(results)} image(s) -> {out_dir}")
+            for r in results:
+                status = "OK" if r.get("ok") else "FAIL"
+                detail = f"{r.get('provider')} ({r.get('license')})" if r.get("ok") else r.get("error")
+                print(f"  [{status}] {r.get('query')} -> {r.get('file') or r.get('path')} | {detail}")
+        return 0 if ok_count > 0 or not results else 1
+
+    if not args.query or not args.output:
+        print("Error: provide both <query> and -o <output_path>, or use --batch <queries.json> -o <media_dir>.", file=sys.stderr)
+        return 2
+    res = fetch_image(args.query, args.output, providers=providers, orientation=args.orientation)
+    if args.as_json:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+    elif res.get("ok"):
+        print(f"Saved {res['path']} ({res['width']}x{res['height']}) via {res['provider']} [{res['license']}]")
+    else:
+        print(f"No image fetched for {args.query!r}: {res.get('error')}", file=sys.stderr)
+    return 0 if res.get("ok") else 1
 
 
 def _cmd_frame(args: argparse.Namespace) -> int:
@@ -531,13 +796,46 @@ def build_parser() -> argparse.ArgumentParser:
     p_imp.add_argument("-o", "--output", required=True, help="Output PPTD project directory")
     p_imp.set_defaults(func=_cmd_import_pptx)
 
-    p_img = sub.add_parser("images", help="Render PPTD slides to PNGs and stitched overview.jpg via LibreOffice")
+    p_img = sub.add_parser("images", help="Render PPTD slides to PNGs and stitched overview.jpg via LibreOffice (incremental cache)")
     p_img.add_argument("src", help="PPTD project directory or .pptd manifest path")
     p_img.add_argument("-o", "--output", required=True, help="Output image directory")
-    p_img.add_argument("--dpi", type=int, default=150, help="Raster DPI (default: 150)")
+    p_img.add_argument("--dpi", type=int, default=110, help="Raster DPI (default: 110; use --hq for 150)")
+    p_img.add_argument("--hq", action="store_true", help="High-quality 150 DPI rendering")
+    p_img.add_argument("--no-cache", action="store_true", help="Bypass per-page SHA-1 incremental render cache")
     p_img.add_argument("--force", action="store_true", help="Overwrite non-empty output directory")
     p_img.add_argument("--json", action="store_true", dest="as_json", help="Output JSON summary")
     p_img.set_defaults(func=_cmd_images)
+
+    p_bld = sub.add_parser("build", help="Single-pass pipeline: validate + score + export .pptx + incremental overview.jpg")
+    p_bld.add_argument("src", help="PPTD project directory or .pptd manifest path")
+    p_bld.add_argument("-o", "--output", help="Output .pptx path (default: <dir>/<stem>.pptx)")
+    p_bld.add_argument("--report", help="Score report markdown path (default: <dir>/score-report.md)")
+    p_bld.add_argument("--genre", choices=("auto", "keynote", "teaching", "consulting", "report"), default="report")
+    p_bld.add_argument("--rubric", choices=("v2", "v3"), default="v3")
+    p_bld.add_argument("--visual", help="Optional 100-pt quality scores")
+    p_bld.add_argument("--plan", help="Optional solution-plan.yaml path")
+    p_bld.add_argument("--source-checked", action="store_true")
+    p_bld.add_argument("--transition", choices=("fade", "morph", "none"), default="fade")
+    p_bld.add_argument("--offline", action="store_true", help="Disable remote image downloads during export")
+    p_bld.add_argument("--dpi", type=int, default=100, help="Render DPI (default: 100; use --hq for 150)")
+    p_bld.add_argument("--hq", action="store_true", help="High-quality 150 DPI rendering")
+    p_bld.add_argument("--no-render", action="store_true", help="Skip LibreOffice slide rendering")
+    p_bld.add_argument("--no-cache", action="store_true", help="Force full re-render without incremental cache")
+    p_bld.add_argument("--strict-delivery", action="store_true", help="Exit 1 unless deliveryStatus == DELIVERABLE")
+    p_bld.add_argument("--serve", action="store_true", help="Launch/hot-switch Studio daemon after build")
+    p_bld.add_argument("--port", type=int, default=55173, help="Studio port when --serve is set")
+    p_bld.add_argument("--json", action="store_true", dest="as_json", help="Output JSON summary")
+    p_bld.set_defaults(func=_cmd_build)
+
+    p_fimg = sub.add_parser("fetch-image", help="Zero-config license-checked stock/public image fetcher (Pexels/Openverse/Wikimedia)")
+    p_fimg.add_argument("query", nargs="?", help="Search query (omit when using --batch)")
+    p_fimg.add_argument("-o", "--output", required=True, help="Output image file path (or media/ dir with --batch)")
+    p_fimg.add_argument("--batch", help="JSON file of [{query, file, orientation}] to download in parallel")
+    p_fimg.add_argument("--providers", help="Comma-separated provider order (default: pexels,openverse,wikimedia)")
+    p_fimg.add_argument("--orientation", choices=("landscape", "portrait", "square"), default="landscape")
+    p_fimg.add_argument("--workers", type=int, default=4, help="Parallel download workers for --batch (default: 4)")
+    p_fimg.add_argument("--json", action="store_true", dest="as_json", help="Output JSON")
+    p_fimg.set_defaults(func=_cmd_fetch_image)
 
     p_frm = sub.add_parser("frame", help="Frame a raw screenshot onto a ratio-locked Swiss/Editorial canvas (pure Python)")
     p_frm.add_argument("src", help="Input raw screenshot path (.png/.jpg)")

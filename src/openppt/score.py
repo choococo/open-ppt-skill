@@ -1096,6 +1096,11 @@ def _score_pptd_project(
         loc = str(sug.get("location") or "")
         sugs_by_page.setdefault(loc, []).append(sug)
 
+    ws_by_page: dict[str, float] = {}
+    for dp in design_audit.get("pages") or []:
+        if isinstance(dp, dict) and dp.get("page") and dp.get("whitespace") is not None:
+            ws_by_page[str(dp["page"])] = float(dp["whitespace"])
+
     content_image_usage: Counter[str] = Counter()
     primary_fonts: set[str] = set()
     page_infos: list[dict[str, Any]] = []
@@ -1338,15 +1343,18 @@ def _score_pptd_project(
                     hollow_cards += 1
                     break
 
-        gw, gh = 48, 27
-        covered = 0
-        for gy_i in range(gh):
-            cy = (gy_i + 0.5) / gh * H
-            for gx_i in range(gw):
-                cx = (gx_i + 0.5) / gw * W
-                if any(bx0 <= cx <= bx1 and by0 <= cy <= by1 for bx0, by0, bx1, by1 in occ_boxes):
-                    covered += 1
-        ws_ratio = max(0.0, min(1.0, 1.0 - covered / (gw * gh)))
+        if rel in ws_by_page:
+            ws_ratio = max(0.0, min(1.0, ws_by_page[rel]))
+        else:
+            gw, gh = 48, 27
+            covered = 0
+            for gy_i in range(gh):
+                cy = (gy_i + 0.5) / gh * H
+                for gx_i in range(gw):
+                    cx = (gx_i + 0.5) / gw * W
+                    if any(bx0 <= cx <= bx1 and by0 <= cy <= by1 for bx0, by0, bx1, by1 in occ_boxes):
+                        covered += 1
+            ws_ratio = max(0.0, min(1.0, 1.0 - covered / (gw * gh)))
 
         p_issues = issues_by_page.get(rel) or []
         p_contrast_severe = 0

@@ -635,6 +635,9 @@ def _render_native_chart(slide, el, series, cols, rows, col_idx, theme, ctx, tok
 # ---------------------------------------------------------------- Matplotlib 现代极简高清渲染
 
 
+_MPL_LOADED_FONTS: set[str] = set()
+
+
 def _setup_mpl_fonts(helpers):
     import matplotlib
 
@@ -643,9 +646,10 @@ def _setup_mpl_fonts(helpers):
     from matplotlib import font_manager
 
     rm_path, rm_name, _, _ = helpers["detect_fonts"]()
-    if rm_path:
+    if rm_path and rm_path not in _MPL_LOADED_FONTS:
         with contextlib.suppress(Exception):
             font_manager.fontManager.addfont(rm_path)
+            _MPL_LOADED_FONTS.add(rm_path)
     if rm_name:
         plt.rcParams["font.sans-serif"] = [rm_name, "DejaVu Sans"]
     plt.rcParams["axes.unicode_minus"] = False
@@ -709,7 +713,7 @@ def _render_matplotlib_chart(slide, el, series, cols, rows, col_idx, theme, ctx,
     parse_color = helpers["parse_color"]
     palette = _theme_palette(theme, parse_color)
     x, y, w, h = el["bounds"]
-    dpi = 300
+    dpi = 200
     fig, ax = plt.subplots(figsize=(max(2.2, w / 72.0), max(1.6, h / 72.0)), dpi=dpi)
     fig.patch.set_alpha(0.0)
     ax.patch.set_alpha(0.0)

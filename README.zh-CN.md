@@ -110,24 +110,21 @@ pip install -e .
 openppt init --list-templates
 openppt init -t consulting-clean -o ./my-deck --title "产品架构与规划汇报"
 
-# 2. 纯 Python 无损装裱原始截图（支持 21:9 / 16:10 / 16:9 / 4:3 / 1:1）
+# 2. 零配置免版权搜图（默认 Openverse/Wikimedia，配 PEXELS_API_KEY 自动优先 Pexels，支持 --batch 并发）
+openppt fetch-image "modern data center corridor blue light" -o ./my-deck/media/cover.jpg
+
+# 3. 纯 Python 无损装裱原始截图（支持 21:9 / 16:10 / 16:9 / 4:3 / 1:1）
 openppt frame ./raw-ui.png -o ./my-deck/media/ui.png --ratio 21:9 --style swiss-ikb
 
-# 3. 静态校验 + 像素级底图文字对比度 + Lv.1 设计规范体检
+# 4. 一键单次流水线：校验 + 评分 + 导出 .pptx + 页级增量渲染 overview.jpg + 后台拉起 Studio
+openppt build ./my-deck --genre report --rubric v3 --transition fade --serve
+
+# 5. 也可按需拆步运行
 openppt validate ./my-deck --design
-
-# 4. 20 项卫生门禁 + S0-S10 内容质量检查 + v3 评分（支持 --strict-delivery 严格交付门禁）
 openppt score ./my-deck --genre report --rubric v3 --render -o ./my-deck/score-report.md
-
-# 5. 导出原生可编辑 PPTX（支持 fade / morph / none）
 openppt export ./my-deck -o ./my-deck/deck.pptx --transition fade --force
-
-# 6. 后台拉起（或自动热切换复用）本地 OpenPPT Studio 网页预览
 openppt serve --dir ./my-deck --port 55173 --daemon --open
-
-# 7. 可选：反向解析现有 .pptx 模板，或用 LibreOffice 渲染全页质检图
 openppt import-pptx ./existing.pptx -o ./imported-deck
-openppt images ./my-deck -o ./my-deck/.qa-images --force
 ```
 
 ---
