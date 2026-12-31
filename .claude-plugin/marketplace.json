@@ -1,7 +1,8 @@
 {
   "name": "open-ppt-skill",
   "owner": {
-    "name": "OpenPPT Contributors"
+    "name": "choococo",
+    "url": "https://github.com/choococo/open-ppt-skill"
   },
   "metadata": {
     "description": "100% pure-local, zero-Node.js AI presentation skill, pure-Python visual Studio, Lv.1 Design Linter, and deterministic PPTX engine.",

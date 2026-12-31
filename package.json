@@ -1,0 +1,47 @@
+{
+  "name": "open-ppt-skill",
+  "version": "0.1.0",
+  "description": "Pure-Python, zero-Node.js Agent Skill, CLI & local Studio for generating, auditing, and exporting 100% native editable PowerPoint (.pptx) decks",
+  "license": "MIT",
+  "author": "choococo",
+  "homepage": "https://github.com/choococo/open-ppt-skill#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/choococo/open-ppt-skill.git"
+  },
+  "bugs": {
+    "url": "https://github.com/choococo/open-ppt-skill/issues"
+  },
+  "keywords": [
+    "ppt",
+    "pptx",
+    "powerpoint",
+    "presentation",
+    "agent-skill",
+    "claude-code",
+    "codex",
+    "openppt",
+    "swiss-design",
+    "local-first"
+  ],
+  "bin": {
+    "openppt": "bin/openppt.js",
+    "open-ppt-skill": "bin/openppt.js"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "skills/",
+    "templates/",
+    "pyproject.toml",
+    "requirements.txt",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE",
+    "NOTICE",
+    ".claude-plugin/"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}

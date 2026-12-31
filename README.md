@@ -79,15 +79,12 @@ To embed Studio in another app, use the [Studio adapter](src/openppt/studio/adap
 ### 1. Use as an Agent Skill
 
 ```bash
-git clone https://github.com/choococo/open-ppt-skill.git
-pip install -e ./open-ppt-skill
+# Fastest: Install the Agent Skill directly from GitHub
+npx skills add choococo/open-ppt-skill --skill open-ppt
+pip install git+https://github.com/choococo/open-ppt-skill.git
 
-# Option A: Install via the skills CLI
-npx skills add ./open-ppt-skill
-
-# Option B: Symlink into your agent's skills directory
-mkdir -p ~/.agents/skills
-ln -s "$(pwd)/open-ppt-skill/skills/open-ppt" ~/.agents/skills/open-ppt
+# Or one-command Node wrapper setup (bootstraps isolated Python venv + links Agent Skill)
+npx github:choococo/open-ppt-skill setup
 ```
 
 Claude Code Marketplace manifest is also included at `.claude-plugin/marketplace.json`.

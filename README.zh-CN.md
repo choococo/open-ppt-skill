@@ -79,15 +79,12 @@ PPTD 工程
 ### 1. 作为智能体 Skill 安装使用
 
 ```bash
-git clone https://github.com/choococo/open-ppt-skill.git
-pip install -e ./open-ppt-skill
+# 最快方式：一行安装 Agent Skill + Python 引擎
+npx skills add choococo/open-ppt-skill --skill open-ppt
+pip install git+https://github.com/choococo/open-ppt-skill.git
 
-# 方式 A：通过 skills CLI 安装
-npx skills add ./open-ppt-skill
-
-# 方式 B：软链到智能体 skills 目录（与方式 A 二选一）
-mkdir -p ~/.agents/skills
-ln -s "$(pwd)/open-ppt-skill/skills/open-ppt" ~/.agents/skills/open-ppt
+# 或通过 npx 一键初始化（自动创建独立 Python 虚拟环境并软链 Agent Skill）
+npx github:choococo/open-ppt-skill setup
 ```
 
 同时根目录已内置 `.claude-plugin/marketplace.json`，支持 Claude Code Plugin Marketplace 直接接入。
