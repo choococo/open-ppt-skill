@@ -621,6 +621,216 @@
         "#64748B",
         "#94A3B8"
       ]
+    },
+    "swiss-ikb": {
+      "category": "blue",
+      "name": "瑞士克莱因蓝",
+      "mode": "light",
+      "scenario": "瑞士国际主义 / 产品发布 / 事实分析",
+      "colors": {
+        "bg": "#FAFAF8",
+        "surface": "#F0F0EE",
+        "border": "#D4D4D2",
+        "text": "#0A0A0A",
+        "muted": "#525250",
+        "primary": "#002FA7",
+        "accent": "#002FA7",
+        "accentInk": "#002FA7",
+        "accentOn": "#FFFFFF",
+        "surface2": "#E6E6E3",
+        "primarySoft": "#EDF1FA"
+      },
+      "chart": [
+        "#002FA7",
+        "#0A0A0A",
+        "#525250",
+        "#2563EB",
+        "#0F766E",
+        "#94A3B8"
+      ]
+    },
+    "swiss-safety-orange": {
+      "category": "editorial",
+      "name": "瑞士安全橙",
+      "mode": "light",
+      "scenario": "瑞士国际主义 / 观点宣言 / 架构演进",
+      "colors": {
+        "bg": "#FAFAF8",
+        "surface": "#F0F0EE",
+        "border": "#D4D4D2",
+        "text": "#0A0A0A",
+        "muted": "#525250",
+        "primary": "#D93800",
+        "accent": "#FF4D00",
+        "accentInk": "#C2410C",
+        "accentOn": "#FFFFFF",
+        "surface2": "#E6E6E3",
+        "primarySoft": "#FFF0EA"
+      },
+      "chart": [
+        "#FF4D00",
+        "#0A0A0A",
+        "#C2410C",
+        "#525250",
+        "#002FA7",
+        "#9CA3AF"
+      ]
+    },
+    "swiss-lemon": {
+      "category": "editorial",
+      "name": "瑞士柠檬黄",
+      "mode": "light",
+      "scenario": "瑞士国际主义 / 活力品牌 / 创意发布",
+      "colors": {
+        "bg": "#FAFAF8",
+        "surface": "#F0F0EE",
+        "border": "#D4D4D2",
+        "text": "#0A0A0A",
+        "muted": "#525250",
+        "primary": "#0A0A0A",
+        "accent": "#FFD500",
+        "accentInk": "#7A5F00",
+        "accentOn": "#0A0A0A",
+        "surface2": "#E6E6E3",
+        "primarySoft": "#FFF9D6"
+      },
+      "chart": [
+        "#FFD500",
+        "#0A0A0A",
+        "#7A5F00",
+        "#525250",
+        "#0F766E",
+        "#94A3B8"
+      ]
+    },
+    "swiss-lime-ink": {
+      "category": "editorial",
+      "name": "瑞士青柠墨",
+      "mode": "light",
+      "scenario": "瑞士国际主义 / 绿色科技 / 效率工具",
+      "colors": {
+        "bg": "#FAFAF8",
+        "surface": "#F0F0EE",
+        "border": "#D4D4D2",
+        "text": "#0A0A0A",
+        "muted": "#525250",
+        "primary": "#0A0A0A",
+        "accent": "#C5E803",
+        "accentInk": "#4A6400",
+        "accentOn": "#0A0A0A",
+        "surface2": "#E6E6E3",
+        "primarySoft": "#F3FBD0"
+      },
+      "chart": [
+        "#C5E803",
+        "#0A0A0A",
+        "#4A6400",
+        "#525250",
+        "#0284C7",
+        "#94A3B8"
+      ]
+    },
+    "editorial-ink": {
+      "category": "editorial",
+      "name": "杂志墨水经典",
+      "mode": "light",
+      "scenario": "电子杂志 / 观点分享 / Monocle 叙事",
+      "colors": {
+        "bg": "#F1EFEA",
+        "surface": "#E8E4DC",
+        "border": "#CFC9BD",
+        "text": "#0A0A0B",
+        "muted": "#5C5852",
+        "primary": "#111111",
+        "accent": "#111111",
+        "accentInk": "#111111",
+        "accentOn": "#F1EFEA",
+        "surface2": "#DFDAD0",
+        "primarySoft": "#E5E2DA"
+      },
+      "chart": [
+        "#111111",
+        "#5C5852",
+        "#8A857D",
+        "#223A70",
+        "#1E4D3B",
+        "#A8A29E"
+      ]
+    },
+    "editorial-indigo": {
+      "category": "blue",
+      "name": "杂志靛蓝瓷",
+      "mode": "light",
+      "scenario": "电子杂志 / 技术研究 / 深度分享",
+      "colors": {
+        "bg": "#F5F6F9",
+        "surface": "#EAECEF",
+        "border": "#CFD4DF",
+        "text": "#111827",
+        "muted": "#4B5563",
+        "primary": "#223A70",
+        "accent": "#3B66A8",
+        "surface2": "#E0E4EC",
+        "primarySoft": "#E6ECF7"
+      },
+      "chart": [
+        "#223A70",
+        "#3B66A8",
+        "#111827",
+        "#64748B",
+        "#0F766E",
+        "#94A3B8"
+      ]
+    },
+    "editorial-forest": {
+      "category": "editorial",
+      "name": "杂志森墨",
+      "mode": "light",
+      "scenario": "电子杂志 / 行业研究 / 长期主义叙事",
+      "colors": {
+        "bg": "#F2F3EE",
+        "surface": "#E7EAE0",
+        "border": "#CBD1C0",
+        "text": "#14211B",
+        "muted": "#4B5B53",
+        "primary": "#1E4D3B",
+        "accent": "#8A6A3E",
+        "surface2": "#DCE1D3",
+        "primarySoft": "#E2EEE8"
+      },
+      "chart": [
+        "#1E4D3B",
+        "#8A6A3E",
+        "#14211B",
+        "#4B5B53",
+        "#2563EB",
+        "#94A3B8"
+      ]
+    },
+    "editorial-kraft": {
+      "category": "editorial",
+      "name": "杂志牛皮纸",
+      "mode": "light",
+      "scenario": "电子杂志 / 品牌故事 / 复盘手记",
+      "colors": {
+        "bg": "#EFE7DA",
+        "surface": "#E6DBCA",
+        "border": "#CFC0AA",
+        "text": "#1F1915",
+        "muted": "#61544A",
+        "primary": "#8C3B24",
+        "accent": "#3F5E4D",
+        "surface2": "#DDD0BC",
+        "primarySoft": "#F4E3DC"
+      },
+      "chart": [
+        "#8C3B24",
+        "#3F5E4D",
+        "#1F1915",
+        "#61544A",
+        "#B45309",
+        "#A8A29E"
+      ]
     }
   },
   "dataVizPalettes": {

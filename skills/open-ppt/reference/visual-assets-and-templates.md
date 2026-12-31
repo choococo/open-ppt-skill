@@ -39,12 +39,40 @@ The single biggest visual differentiator between an average AI slide deck and a 
 - **每 8–12 页必须包含**：**1 张封面 Hero 视觉**（`01.page` 全出血/半出血视觉或高密度矢量焦点）+ **1–2 张章节/功能视觉图**（真实截图、业务实拍或定制生成图）。
 - 量化数据页与架构页必须使用原生图表（`bar`/`line`/`pie`/`doughnut`/`area`/`radar`/`waterfall`/`funnel`/`sankey`）或有向分层图，严禁把数字堆成纯项目符号。
 
-### Image Channel Ladder（配图通道阶梯 · 逐页探测、写明所选通道）
-动笔前先逐页探测可用配图通道，并在页面 `notes` 中写明本页选用的通道编号（`①–④`）；按以下优先级从高到低执行：
-1. **① 用户/产品真实截图（软件类 Deck 强制）**：凡涉及 SaaS、系统平台、CLI、Studio 或后台界面，必须优先采集/裁剪真实截图（存 `media/`），严禁用空框或无关概念图替代。
-2. **② 宿主生图工具（`image-generator` / Nano Banana / 任何可用生图 skill）**：**封面与核心章节页必须生成定制视觉图**；生图提示词强制约束：**无文字/无水印、预留约 40% 干净标题区、主色调贴合当前主题 `$primary` / `$bg`**。
-3. **③ 联网免版权实拍图（Unsplash / Pexels）**：宿主可联网且非软件界面页时，下载与业务强相关的免版权实拍图存至 `media/`，并在页脚或 `notes` 记录图片来源；**严禁使用泛科技玻璃幕墙、握手、发光大脑等无关图库占位照**。
-4. **④ 纯 `$token` 原生矢量焦点构图（兜底硬底线）**：当 ①–③ 全部不可用时，必须使用纯 `$token` 矢量图形构建焦点构图（中心枢纽图、等轴测分层、有向流水线、抽象原型线框），**图形区域必须占主内容区 ≥ 25%** —— **纯文字 + 大片留白按设计缺陷处理，不算极简风格**。
+### Image Channel Ladder（配图通道阶梯 · 联网找图优先 → 无网自动降级本地素材包）
+动笔前先逐页探测可用配图通道，并在页面 `notes`（或 `solutionMeta.imageSpecs`）中写明本页选用的通道编号（`①–④`）；按以下优先级从高到低执行：
+1. **① 真实业务证据与产品截图（软件 / 方案类 Deck 强制优先）**：凡涉及 SaaS、系统平台、CLI、Studio 或验收证据，必须优先采集/裁剪脱敏真实截图、报告局部或原生表格（存 `media/`），严禁用空框、无关概念图或仿真伪造截图替代。
+2. **② 联网找图 / 宿主生图（封面、章节过渡与场景引入优先）**：
+   - **可联网时优先网络检索高清免版权实拍/插图**（Unsplash / Pexels / Wikimedia Commons 等，与业务主题强相关）下载存至 `media/`，并在页脚或 `notes` 记录图片来源与用途；
+   - **或调用宿主生图工具**（`image-generator` / Nano Banana / 任何可用生图 skill）生成无文字/无水印、预留 40% 干净标题区、配色贴合 `$primary` / `$bg` 的定制 Hero 图；
+   - **严禁使用泛科技玻璃幕墙、握手、发光大脑等无关图库占位照**，且实景照不得挤占正文核验逻辑区。
+3. **③ 无网 / 联网受限自动降级：OpenPPT 内置本地素材包（100% 离线零依赖）**：
+   - 当宿主机无网络、外链不可达或生图工具不可用时，**自动无缝切换至本地内置素材包**，严禁留空白占位框：
+     - **2,163 枚离线 Font Awesome 7 矢量图标库**（`elementType: icon` / `sb.add_icon([x, y, 20, 20], "fas:...")`，内置于 `engine/assets/fa_icons.json.gz`，无损缩放且自动绑定 `$primary`/`$accent` 主题色）；
+     - **3 套纯 `$token` 本地 SVG 质感底纹**（`grid-subtle.svg`、`corner-glow.svg`、`editorial-frame.svg`，内置于 `engine/assets/textures/`）；
+     - **8 套本地 MIT 模板预设与纯 `$token` 矢量构图积木**（`add_wireframe` 原型线框、`add_chart` 原生图表、`add_flow_5step` / `add_cross_material_flow` 有向流程图、`add_layered_arch` 分层架构、`SOL-01`–`SOL-06` 业务组件）。
+4. **④ 纯 `$token` 原生矢量焦点硬底线**：无论在线还是离线，图形/视觉锚点区域须占主内容区 ≥ 25% —— **纯文字 + 大片留白按设计缺陷处理，不算极简风格**。
+
+### 联网搜图提示词公式与「搜不到就不用」底线
+为封面、章节过渡或概念页联网检索免版权实拍/插图时，使用以下 **4 段式检索词公式**，**最多尝试 2 次精准检索**：
+```text
+<具体业务实体/场景> + <主色调/光影> + <构图方向(minimal / wide / dark background)> + unsplash OR pexels
+```
+- **示例查询词**：
+  - 网络安全/运维：`dark blue server room data center corridor minimal unsplash`
+  - AI/SaaS 产品：`minimalist architectural light geometry dark slate abstract unsplash`
+  - 金融/投研：`modern financial district architectural facade dusk minimal pexels`
+  - 制造/工业：`automated robotics factory floor clean lighting wide unsplash`
+- **验收与放弃红线（宁缺毋滥）**：
+  1. 必须满足：横向构图（宽 ≥ 1200px）、无水印/无内置大字、与业务主题强相关；**严禁选用握手、发光大脑、浮夸蓝光键盘等土味占位图**。
+  2. **搜不到 / 无网络 / 下载失败就立刻停止，绝不硬塞无关图片**：直接切换为 **瑞士风无框发丝线排版**（`add_swiss_statement` / `add_swiss_kpi_tower` / `add_swiss_wide_hero(None, ...)`）或 **本地内置素材包**（2,163 枚离线 FA7 矢量图标 `add_icon` + 3 套纯 `$token` SVG 纹理 + 原生图表/流程图）。
+  3. **真实截图统一装裱**：对产品/系统真实截图，优先用纯 Python 工具 `openppt frame raw.png -o media/framed.png --ratio 16:10 --style swiss-grid` 统一比例与底纹（100% 保真不重画文字）。
+
+### 瑞士国际主义 & 电子杂志风格预设（借鉴 Guizang 视觉体系）
+除商务蓝/深碳发布会外，内置 **8 套高辨识度 `$token` 主题**（Studio 可一键切换）与 **4 个无圆角卡片墙的发丝线布局积木**：
+- **瑞士国际主义（适合产品发布、事实分析、方法论）**：`swiss-ikb`（克莱因蓝 `#002FA7`）、`swiss-safety-orange`（安全橙 `#D93800`）、`swiss-lemon`（柠檬墨）、`swiss-lime-ink`（青柠墨）。
+- **电子杂志 × 电子墨水（适合观点分享、白皮书、叙事汇报）**：`editorial-ink`（暖米白+纯墨黑）、`editorial-indigo`（靛蓝瓷）、`editorial-forest`（森墨）、`editorial-kraft`（牛皮纸）。
+- **无框发丝线积木（降 `boxedCardPages` 利器）**：`add_swiss_statement()`（大字宣言）、`add_swiss_kpi_tower()`（发丝线 KPI 竖塔）、`add_swiss_duo_hairline()`（50/50 发丝线对切）、`add_swiss_wide_hero()`（21:9 宽图 + 三栏发丝线，无图自动退化为纯色大字横幅）。
 
 ### Multi-Image Layout Quota（多图排版硬指标）
 - **每份 ≥ 10 页的 Deck 至少包含 2 个多图排版页**（单页图片元素 ≥ 2 且非装饰底图），优先使用 `L15` 顶图卡组合（`add_portfolio_4col`）、`L16` 左清单 + 1 大 2 小（`add_list_plus_collage`）、`L17` 1 主屏 + 4 缩略（`add_showcase_1plus4`）；"单图 + 侧栏洞察"页型不得超过截图类页面总数的 60%。

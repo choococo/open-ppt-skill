@@ -932,11 +932,13 @@ class SlideBuilder:
         findings: list[tuple[str, str]],
         remediation: str,
         disclosure: str = "脱敏模拟样例",
+        evidence_image: str | None = None,
+        evidence_image_caption: str = "",
         top: float = 104,
         h: float = 368,
     ) -> SlideBuilder:
-        """Left raw material/evidence excerpt + right structured verification findings & remediation."""
-        left_w, gap, right_w = 408.0, 20.0, 436.0
+        """Left raw material/evidence excerpt (optional annotated image) + directional arrow + right verdict & remediation."""
+        left_w, gap, right_w = 408.0, 22.0, 434.0
         lx, rx = 48.0, 48.0 + left_w + gap
 
         self.add_shape([lx, top, left_w, h], shape_name="roundRect", adjustments=[4000], fill="$surface", border_color="$border")
@@ -945,13 +947,26 @@ class SlideBuilder:
             self.add_badge([lx + left_w - 114, top + 12, 98, 22], disclosure, filled=False)
         self.add_line([lx + 16, top + 44, left_w - 32, 0], color="$border", width=0.75)
 
+        ev_start_y = top + 54.0
+        if evidence_image:
+            img_h = min(176.0, h * 0.48)
+            self.add_image([lx + 16, ev_start_y, left_w - 32, img_h], evidence_image, fit="contain")
+            ev_start_y += img_h + 4.0
+            if evidence_image_caption:
+                self.add_text([lx + 16, ev_start_y, left_w - 32, 18], evidence_image_caption, font_size=9.5, color="$muted", role="caption")
+                ev_start_y += 22.0
+
         n_ev = max(1, len(evidence_items))
-        ev_slot = min(76.0, (h - 62.0) / n_ev)
+        avail_ev_h = max(48.0, (top + h - 10.0) - ev_start_y)
+        ev_slot = min(76.0, avail_ev_h / n_ev)
         for i, (k, v) in enumerate(evidence_items):
-            yy = top + 54.0 + i * ev_slot
-            self.add_shape([lx + 16, yy, left_w - 32, ev_slot - 8.0], shape_name="roundRect", adjustments=[3500], fill="$bg", border_color="$border")
-            self.add_text([lx + 26, yy + 6, left_w - 52, 18], k, font_size=10.5, color="$primary", bold=True, role="label")
-            self.add_text([lx + 26, yy + 24, left_w - 52, max(26.0, ev_slot - 34.0)], v, font_size=10.5, color="$text", line_height=1.32, role="body")
+            yy = ev_start_y + i * ev_slot
+            self.add_shape([lx + 16, yy, left_w - 32, max(36.0, ev_slot - 6.0)], shape_name="roundRect", adjustments=[3500], fill="$bg", border_color="$border")
+            self.add_text([lx + 26, yy + 5, left_w - 52, 17], k, font_size=10.5, color="$primary", bold=True, role="label")
+            self.add_text([lx + 26, yy + 22, left_w - 52, max(20.0, ev_slot - 28.0)], v, font_size=10.0 if evidence_image else 10.5, color="$text", line_height=1.28 if evidence_image else 1.32, role="body")
+
+        # Directional connector visually linking Left Evidence -> Right Verdict
+        self.add_line([lx + left_w + 3.0, top + h / 2.0, gap - 6.0, 0], color="$primary", width=1.8, end_arrow=True)
 
         self.add_shape([rx, top, right_w, h], shape_name="roundRect", adjustments=[4000], fill="$bg", border_color="$primary", border_width=1.2)
         self.add_text([rx + 16, top + 14, right_w - 136, 22], right_title, font_size=13, color="$text", bold=True, role="label")
@@ -971,7 +986,7 @@ class SlideBuilder:
         self.add_text([rx + 28, rem_y + 8, right_w - 56, 18], "复核与补证建议", font_size=10.5, color="$primary", bold=True, role="label")
         self.add_text([rx + 28, rem_y + 27, right_w - 56, rem_h - 33.0], remediation, font_size=10.5, color="$text", line_height=1.32, role="body")
         slots_filled = []
-        if evidence_items:
+        if evidence_items or evidence_image:
             slots_filled.extend(["evidence_excerpt", "key_fields"])
         if findings:
             slots_filled.append("verdict_basis")
@@ -1013,6 +1028,8 @@ class SlideBuilder:
                 ry = card_y + 48.0 + ri * slot
                 self.add_text([cx + 16, ry, col_w - 32, 18], rk, font_size=10.5, color=accent_c, bold=True, role="label")
                 self.add_text([cx + 16, ry + 18, col_w - 32, max(24.0, slot - 22.0)], rv, font_size=10.5, color="$text", line_height=1.32, role="body")
+        # Directional arrow visually connecting FAIL (before) -> PASS (after)
+        self.add_line([48.0 + col_w + 3.0, card_y + card_h / 2.0, gap - 6.0, 0], color="$primary", width=1.8, end_arrow=True)
         slots_filled = []
         if fail_block.get("rows"):
             slots_filled.append("fail_case")
@@ -1101,6 +1118,9 @@ class SlideBuilder:
             self.add_line([cx + 14, body_y + 40, cw - 28, 0], color="$border", width=0.75)
             body_text = "\n".join(f"{idx + 1}. {it}" for idx, it in enumerate(items))
             self.add_text([cx + 14, body_y + 48, cw - 28, body_h - 58.0], body_text, font_size=10.5, color="$text", line_height=1.45, role="body")
+        # Directional arrows linking findings -> missing items -> remediation actions
+        self.add_line([48.0 + 326.0 + 2.0, body_y + body_h / 2.0, 12.0, 0], color="$primary", width=1.6, end_arrow=True)
+        self.add_line([390.0 + 250.0 + 2.0, body_y + body_h / 2.0, 12.0, 0], color="$primary", width=1.6, end_arrow=True)
 
         self.add_text([48, top + h - 22, 864, 18], f"口径声明：{disclosure}（数据结构严格对齐后端 AlgorithmResult Schema，具体业务值已脱敏处理）", font_size=9.5, color="$muted", role="note")
         slots_filled = []
@@ -1115,6 +1135,189 @@ class SlideBuilder:
         if next_actions:
             slots_filled.append("remediation")
         self.set_solution_meta(layout_id="SOL-06", filled_slots=slots_filled)
+        return self
+
+    # --- Swiss International Frameless Hairline Layouts (zero rounded card walls) ---
+
+    def add_swiss_cover(
+        self,
+        title: str,
+        *,
+        kicker: str = "",
+        subtitle: str = "",
+        meta_left: str = "",
+        meta_right: str = "",
+    ) -> SlideBuilder:
+        """Full-bleed $primary Swiss International cover (S01) with monumental inverted typography & bottom metadata strip."""
+        self.bg = "$primary"
+        self.page_type = "cover"
+        self.add_line([48, 52, 864, 0], color="$bg", width=1.2)
+        if kicker:
+            self.add_text([48, 66, 620, 22], kicker, font_size=10.5, color="$bg", bold=True, role="label")
+        self.add_text([48, 126, 840, 178], title, font_size=44, color="$bg", bold=False, line_height=1.18, role="title")
+        if subtitle:
+            self.add_text([48, 326, 640, 68], subtitle, font_size=14, color="$primarySoft", line_height=1.48, role="body")
+        self.add_line([48, 456, 864, 0], color="$bg", width=0.75)
+        if meta_left:
+            self.add_text([48, 470, 520, 22], meta_left, font_size=10.5, color="$bg", bold=True, role="note")
+        if meta_right:
+            self.add_text([580, 470, 332, 22], meta_right, font_size=10.5, color="$primarySoft", align=["right", "top"], role="note")
+        return self
+
+    def add_swiss_split_closing(
+        self,
+        manifesto: str,
+        *,
+        kicker: str = "CLOSING MANIFESTO",
+        right_title: str = "下一步行动",
+        right_items: list[tuple[str, str]],
+        footnote: str = "",
+    ) -> SlideBuilder:
+        """50/50 Ink-vs-Paper Swiss split closing slide (S09) with stark tonal contrast and hairline action ledger."""
+        self.page_type = "closing"
+        self.bg = "$bg"
+        # Left 50% dark ink canvas
+        self.add_shape([0, 0, 480, 540], shape_name="rect", fill="$text", border_color=None)
+        self.add_line([48, 56, 384, 0], color="$bg", width=1.2)
+        self.add_text([48, 70, 384, 20], kicker, font_size=10, color="$bg", bold=True, role="label")
+        self.add_text([48, 132, 384, 230], manifesto, font_size=34, color="$bg", bold=False, line_height=1.24, role="title")
+        if footnote:
+            self.add_text([48, 468, 384, 24], footnote, font_size=10, color="$surface2", role="note")
+        # Right 50% crisp paper canvas
+        rx, rw = 528.0, 384.0
+        self.add_line([rx, 56, rw, 0], color="$primary", width=2.0)
+        self.add_text([rx, 72, rw, 26], right_title, font_size=14, color="$primary", bold=True, role="label")
+        n_it = max(1, len(right_items))
+        slot = 340.0 / n_it
+        for i, (rk, rv) in enumerate(right_items):
+            ry = 122.0 + i * slot
+            self.add_text([rx, ry, rw, 20], f"0{i + 1}  {rk}", font_size=12, color="$text", bold=True, role="label")
+            self.add_text([rx, ry + 24.0, rw, max(28.0, slot - 36.0)], rv, font_size=11, color="$muted", line_height=1.42, role="body")
+            if i < n_it - 1:
+                self.add_line([rx, ry + slot - 8.0, rw, 0], color="$border", width=0.75)
+        return self
+
+    def add_swiss_statement(
+        self,
+        statement: str,
+        *,
+        kicker: str = "",
+        subtext: str = "",
+        footnote: str = "",
+        accent_tag: str = "",
+        top: float = 112,
+    ) -> SlideBuilder:
+        """Swiss International frameless big-type statement slide (inverse weight: 40pt regular statement + bold 10pt kicker)."""
+        self.add_line([48, top, 864, 0], color="$primary", width=2.0)
+        cur_y = top + 16.0
+        if kicker or accent_tag:
+            if kicker:
+                self.add_text([48, cur_y, 620, 20], kicker, font_size=10.5, color="$primary", bold=True, role="label")
+            if accent_tag:
+                self.add_text([680, cur_y, 232, 20], accent_tag, font_size=10.5, color="$muted", bold=True, align=["right", "top"], role="label")
+            cur_y += 32.0
+        self.add_text([48, cur_y, 864, 192], statement, font_size=40, color="$text", bold=False, line_height=1.22, role="title")
+        div_y = cur_y + 206.0
+        self.add_line([48, div_y, 864, 0], color="$border", width=0.75)
+        if subtext:
+            self.add_text([48, div_y + 16.0, 560, 84], subtext, font_size=12.5, color="$muted", line_height=1.5, role="body")
+        if footnote:
+            self.add_text([636, div_y + 16.0, 276, 84], footnote, font_size=10.5, color="$primary", bold=True, line_height=1.45, align=["right", "top"], role="note")
+        return self
+
+    def add_swiss_kpi_tower(
+        self,
+        items: list[tuple[str, str, str]],
+        *,
+        bar_weights: list[float] | None = None,
+        footnote: str = "",
+        top: float = 114,
+        h: float = 322,
+    ) -> SlideBuilder:
+        """Swiss International frameless hairline KPI columns with optional proportional accent bar heights (S06)."""
+        n = max(2, min(4, len(items)))
+        gap = 28.0
+        col_w = (864.0 - gap * (n - 1)) / n
+        weights = bar_weights or [1.0 - i * 0.22 for i in range(n)]
+        for i, (num, lbl, desc) in enumerate(items[:n]):
+            cx = 48.0 + i * (col_w + gap)
+            bar_h = max(4.0, min(14.0, 14.0 * max(0.25, float(weights[i] if i < len(weights) else 0.5))))
+            self.add_shape([cx, top, col_w, bar_h], shape_name="rect", fill="$primary" if i == 0 else "$text", border_color=None)
+            self.add_text([cx, top + bar_h + 12.0, col_w, 18], f"0{i + 1}", font_size=10, color="$muted", bold=True, role="note")
+            self.add_text([cx, top + bar_h + 36.0, col_w, 66], num, font_size=44 if n <= 3 else 36, color="$primary" if i == 0 else "$text", bold=False, role="label")
+            self.add_text([cx, top + bar_h + 110.0, col_w, 26], lbl, font_size=13, color="$text", bold=True, role="label")
+            self.add_line([cx, top + bar_h + 142.0, col_w, 0], color="$border", width=0.75)
+            self.add_text([cx, top + bar_h + 154.0, col_w, h - bar_h - 160.0], desc, font_size=11, color="$muted", line_height=1.46, role="body")
+            if i < n - 1:
+                self.add_line([cx + col_w + gap / 2.0, top + 12.0, 0, h - 24.0], color="$border", width=0.75)
+        if footnote:
+            self.add_line([48, top + h + 10.0, 864, 0], color="$border", width=0.75)
+            self.add_text([48, top + h + 20.0, 864, 22], footnote, font_size=10, color="$muted", role="note")
+        return self
+
+    def add_swiss_duo_hairline(
+        self,
+        *,
+        left_label: str,
+        left_title: str,
+        left_items: list[tuple[str, str]],
+        right_label: str,
+        right_title: str,
+        right_items: list[tuple[str, str]],
+        top: float = 112,
+        h: float = 352,
+    ) -> SlideBuilder:
+        """Swiss International 50/50 frameless hairline comparison (zero gray boxes)."""
+        col_w, gap = 412.0, 40.0
+        lx, rx = 48.0, 48.0 + col_w + gap
+        self.add_line([48.0 + col_w + gap / 2.0, top, 0, h], color="$border", width=0.75)
+        for cx, lbl, title, items, accent in [
+            (lx, left_label, left_title, left_items, "$muted"),
+            (rx, right_label, right_title, right_items, "$primary"),
+        ]:
+            self.add_line([cx, top, col_w, 0], color=accent, width=2.0)
+            self.add_text([cx, top + 12.0, col_w, 18], lbl, font_size=10, color=accent, bold=True, role="label")
+            self.add_text([cx, top + 32.0, col_w, 28], title, font_size=16, color="$text", bold=True, role="label")
+            self.add_line([cx, top + 68.0, col_w, 0], color="$border", width=0.75)
+            n_it = max(1, len(items))
+            slot = (h - 78.0) / n_it
+            for ri, (rk, rv) in enumerate(items):
+                ry = top + 78.0 + ri * slot
+                self.add_text([cx, ry, col_w, 18], rk, font_size=11, color="$primary" if accent == "$primary" else "$text", bold=True, role="label")
+                self.add_text([cx, ry + 20.0, col_w, max(24.0, slot - 28.0)], rv, font_size=10.5, color="$muted", line_height=1.38, role="body")
+                if ri < n_it - 1:
+                    self.add_line([cx, ry + slot - 6.0, col_w, 0], color="$border", width=0.5)
+        return self
+
+    def add_swiss_wide_hero(
+        self,
+        image_src: str | None,
+        *,
+        columns: list[tuple[str, str]],
+        image_caption: str = "",
+        fallback_banner: str = "",
+        image_fit: str = "contain",
+        top: float = 104,
+    ) -> SlideBuilder:
+        """Swiss 21:9 wide hero visual + 3 frameless hairline takeaway columns below (falls back cleanly if no image)."""
+        hero_h = 204.0
+        if image_src:
+            self.add_image([48, top, 864, hero_h], image_src, fit=image_fit, border_color="$border", border_width=0.75)
+            if image_caption:
+                self.add_text([48, top + hero_h + 4.0, 864, 16], image_caption, font_size=9.5, color="$muted", role="caption")
+        else:
+            self.add_shape([48, top, 864, hero_h], shape_name="rect", fill="$primary", border_color=None)
+            self.add_text([72, top + 58.0, 816, 80], fallback_banner or "核心视觉锚点（无图时纯色排版兜底）", font_size=26, color="$bg", bold=True, line_height=1.3, role="title")
+
+        col_top = top + hero_h + (28.0 if image_caption and image_src else 20.0)
+        n = max(2, min(3, len(columns)))
+        gap = 28.0
+        col_w = (864.0 - gap * (n - 1)) / n
+        for i, (ct, cb) in enumerate(columns[:n]):
+            cx = 48.0 + i * (col_w + gap)
+            self.add_line([cx, col_top, col_w, 0], color="$primary" if i == 0 else "$border", width=1.6 if i == 0 else 0.75)
+            self.add_text([cx, col_top + 10.0, col_w, 22], ct, font_size=12.5, color="$text", bold=True, role="label")
+            self.add_text([cx, col_top + 36.0, col_w, 108.0], cb, font_size=10.5, color="$muted", line_height=1.42, role="body")
         return self
 
     def to_dict(self) -> dict[str, Any]:

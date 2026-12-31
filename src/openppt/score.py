@@ -163,6 +163,53 @@ TIME_RE = re.compile(r"\b(?:[01]?\d|2[0-3]):[0-5]\d\b")
 VERIFY_CUE_WORDS = ("核验", "判定", "通过", "未通过", "缺失", "依据", "规则", "字段", "材料", "结果", "阈值", "补证", "复核", "必检", "差集", "覆盖", "拦截")
 DISCLOSURE_CUE_WORDS = ("脱敏", "模拟", "示例", "演示", "样例", "示意", "虚拟", "假设")
 CASE_CUE_WORDS = ("案例", "样例", "实测", "审核意见", "某业务", "某系统", "配送平台")
+VISUAL_COMP_LABELS: dict[str, str] = {
+    "table": "表格",
+    "two_column_text": "双栏文字",
+    "evidence_screenshot": "证据截图",
+    "flow_diagram": "流程图",
+    "result_sample": "结果样例",
+    "chart_visual": "图表页",
+    "card_grid": "多卡/全景",
+    "other": "综合版式",
+}
+VISUAL_COMP_REPLACEMENTS: dict[str, str] = {
+    "table": "将其中一页转为「证据截图（SOL-03 附脱敏局部图）」「流程图（SOL-05 跨材料核验）」或「双栏对照（SOL-04）」",
+    "two_column_text": "将其中一页转为「证据截图（SOL-03 附标注图）」「原生表格（SOL-02）」或「结果样例（SOL-06）」",
+    "evidence_screenshot": "穿插「流程图（SOL-05）」「检查项表格（SOL-02）」或「结果样例（SOL-06）」打破连续大图",
+    "flow_diagram": "穿插「证据截图（SOL-03）」「检查项表格（SOL-02）」或「结果样例（SOL-06）」",
+    "result_sample": "合并同类样例或穿插「流程图（SOL-05）」「证据截图（SOL-03）」",
+    "card_grid": "将其中一页改为「原生表格（SOL-02）」「图表页」或「流程图（SOL-05）」",
+}
+CAUSAL_ARROW_CHARS = ("→", "➔", "➜", "⟹", "⇒")
+
+
+def _classify_visual_composition(
+    *,
+    has_native_table: bool,
+    has_chart: bool,
+    max_img_area_ratio: float,
+    flow_arrow_count: int,
+    has_result_sample_geo: bool,
+    has_two_col_geo: bool,
+    n_content_cards: int,
+) -> str:
+    """Classify a slide's actual rendered visual composition from its geometry and elements."""
+    if has_result_sample_geo:
+        return "result_sample"
+    if has_chart:
+        return "chart_visual"
+    if max_img_area_ratio >= 0.11 and not has_native_table:
+        return "evidence_screenshot"
+    if has_native_table:
+        return "table"
+    if flow_arrow_count >= 2:
+        return "flow_diagram"
+    if has_two_col_geo:
+        return "two_column_text"
+    if n_content_cards >= 3:
+        return "card_grid"
+    return "other"
 
 
 def _weighted_cjk_len(text: str) -> float:
@@ -277,6 +324,9 @@ def _evaluate_solution_quality(
     s7_details: list[str] = []
     s5_details: list[str] = []
     s6_details: list[str] = []
+    s10_pages: list[str] = []
+    s10_details: list[str] = []
+    rhythm_trace: list[dict[str, str]] = []
 
     for p in content_pages:
         pg = f"P{p['index']:02d}"
@@ -284,6 +334,8 @@ def _evaluate_solution_quality(
         vis_chars = p["visibleChars"]
         notes_txt = p["notesText"]
         smeta = p.get("solutionMeta") or {}
+        vcomp = str(p.get("visualComposition") or "other")
+        rhythm_trace.append({"page": pg, "composition": vcomp, "label": VISUAL_COMP_LABELS.get(vcomp, vcomp)})
 
         # S0: Registered layout required-slots completeness
         lid = str(smeta.get("layoutId") or "").strip().upper()
@@ -355,6 +407,99 @@ def _evaluate_solution_quality(
         if p_s7:
             s7_pages.append(pg)
             s7_details.append(f"{pg}({'、'.join(p_s7)})")
+
+        # S10: Case-slide recognizable evidence & visual evidence->verdict relation
+        title_kicker = str(p.get("titleText") or "")
+        is_case_page = (
+            lid in ("SOL-03", "SOL-04", "SOL-06")
+            or any(kw in title_kicker for kw in ("案例", "CASE", "样例", "审核意见单", "审核结果样例"))
+            or (bool(IPV4_RE.search(vis_text)) and is_verdict_page)
+        )
+        if is_case_page:
+            has_recognizable_ev = (
+                p["maxImgAreaRatio"] >= 0.11
+                or p["hasNativeTable"]
+                or (has_disclosure and (bool(IPV4_RE.search(vis_text)) or sum(1 for kw in ("截图", "报告", "字段", "清单", "协议", "ZIP", "日志", "包", "系统") if kw in vis_text) >= 2))
+            )
+            has_verdict_zone = any(kw in vis_text for kw in ("FAIL", "PASS", "未通过", "通过", "需补扫", "判定依据", "审核结论", "阻断"))
+            has_visual_rel = bool(p.get("hasVerdictConnector")) and has_verdict_zone
+            c_reasons: list[str] = []
+            if not has_recognizable_ev:
+                c_reasons.append("缺可辨认原始证据或明确标注的模拟材料")
+            if not has_visual_rel:
+                c_reasons.append("画面缺少「证据→结论」视觉关联指引（箭头/连线/因果映射）")
+            if c_reasons:
+                s10_pages.append(pg)
+                s10_details.append(f"{pg}({'；'.join(c_reasons)})")
+
+    # S9: Deck-wide reading rhythm — detect consecutive identical actual visual compositions
+    rhythm_runs: list[tuple[str, list[str]]] = []
+    rhythm_pages: list[str] = []
+    rhythm_details: list[str] = []
+    rhythm_suggestions: list[str] = []
+    if rhythm_trace:
+        run_comp = rhythm_trace[0]["composition"]
+        run_pgs = [rhythm_trace[0]["page"]]
+        for entry in rhythm_trace[1:]:
+            if entry["composition"] == run_comp and run_comp != "other":
+                run_pgs.append(entry["page"])
+            else:
+                if len(run_pgs) >= 2:
+                    rhythm_runs.append((run_comp, list(run_pgs)))
+                run_comp = entry["composition"]
+                run_pgs = [entry["page"]]
+        if len(run_pgs) >= 2 and run_comp != "other":
+            rhythm_runs.append((run_comp, list(run_pgs)))
+    for comp_key, rpgs in rhythm_runs:
+        lbl = VISUAL_COMP_LABELS.get(comp_key, comp_key)
+        rhythm_pages.extend(rpgs)
+        rhythm_details.append(f"{rpgs[0]}–{rpgs[-1]}连续{len(rpgs)}页「{lbl}」")
+        rep = VISUAL_COMP_REPLACEMENTS.get(comp_key, "切换为图表/流程/证据截图/原生表格中的其他构图")
+        rhythm_suggestions.append(f"{rpgs[1]}：{rep}")
+
+    # Also detect single-composition dominance (>35% when >=6 content slides) and A-B-A-B-A mechanical alternation
+    rhythm_dominance: list[str] = []
+    if len(rhythm_trace) >= 6:
+        comp_buckets: dict[str, list[str]] = {}
+        for entry in rhythm_trace:
+            ck = entry["composition"]
+            if ck != "other":
+                comp_buckets.setdefault(ck, []).append(entry["page"])
+        for ck, cpgs in comp_buckets.items():
+            share = len(cpgs) / len(rhythm_trace)
+            if share > 0.35 and len(cpgs) >= 4:
+                lbl = VISUAL_COMP_LABELS.get(ck, ck)
+                rhythm_dominance.append(f"「{lbl}」占正文 {len(cpgs)}/{len(rhythm_trace)} 页({share * 100:.0f}% > 35%：{','.join(cpgs)})")
+                for pg in cpgs:
+                    if pg not in rhythm_pages:
+                        rhythm_pages.append(pg)
+                rep = VISUAL_COMP_REPLACEMENTS.get(ck, "穿插其他构图")
+                rhythm_suggestions.append(f"削减「{lbl}」占比：{rep}")
+
+    rhythm_abab: list[str] = []
+    if len(rhythm_trace) >= 5:
+        i = 0
+        while i <= len(rhythm_trace) - 5:
+            c0 = rhythm_trace[i]["composition"]
+            c1 = rhythm_trace[i + 1]["composition"]
+            if c0 != c1 and c0 != "other" and c1 != "other":
+                j = i + 2
+                while j < len(rhythm_trace) and rhythm_trace[j]["composition"] == (c0 if (j - i) % 2 == 0 else c1):
+                    j += 1
+                if j - i >= 5:
+                    span_pgs = [rhythm_trace[k]["page"] for k in range(i, j)]
+                    l0 = VISUAL_COMP_LABELS.get(c0, c0)
+                    l1 = VISUAL_COMP_LABELS.get(c1, c1)
+                    rhythm_abab.append(f"{span_pgs[0]}–{span_pgs[-1]}出现「{l0}↔{l1}」机械交替({j - i}页)")
+                    for pg in span_pgs:
+                        if pg not in rhythm_pages:
+                            rhythm_pages.append(pg)
+                    rhythm_suggestions.append(f"{span_pgs[2]}：改为深色强调/图表/证据截图/流程图打破「{l0}↔{l1}」交替")
+                    i = j
+                    continue
+            i += 1
+    rhythm_details.extend(rhythm_dominance)
+    rhythm_details.extend(rhythm_abab)
 
     def _s_chk(
         cid: str,
@@ -513,6 +658,34 @@ def _evaluate_solution_quality(
                 "为遗漏的已实现检查项补充对应 SOL-02 检查项详解页或在清单中明确标为「待确认」",
             )
         )
+    s9_status = "PASS"
+    if any(len(rpgs) >= 3 for _, rpgs in rhythm_runs) or len(rhythm_runs) >= 2 or len(rhythm_dominance) >= 1 or len(rhythm_abab) >= 1:
+        s9_status = "FAIL"
+    elif rhythm_runs:
+        s9_status = "WARN"
+    checks.append(
+        {
+            "id": "S9",
+            "name": "全稿阅读节奏与构图轮换（按实际画面识别）",
+            "mode": "确定性规则",
+            "status": s9_status,
+            "pages": rhythm_pages,
+            "reason": "全稿正文页构图轮换自然，无连续相同构图、单一构图占比过高或机械交替" if not rhythm_details else f"阅读节奏失衡：{'; '.join(rhythm_details)}",
+            "suggestion": "保持当前节奏" if not rhythm_details else "；".join(rhythm_suggestions[:3]),
+        }
+    )
+    checks.append(
+        _s_chk(
+            "S10",
+            "案例页原始证据与「证据→结论」视觉关联",
+            "确定性初筛 + 语义复核",
+            s10_pages,
+            1,
+            "案例页均展示可辨认证据/模拟材料，并在画面上呈现「证据→结论」关联",
+            f"{len(s10_pages)} 个案例页不达标：{'; '.join(s10_details)}",
+            "在案例页放入脱敏局部截图/结构化证据表或明确标注的模拟材料，并用有向箭头或因果映射连接证据区与判定结论区",
+        )
+    )
 
     if any(c["status"] == "FAIL" for c in checks):
         summary_status = "FAIL"
@@ -527,6 +700,7 @@ def _evaluate_solution_quality(
         "summaryStatus": summary_status,
         "checks": checks,
         "coverageTable": coverage_table,
+        "readingRhythm": rhythm_trace,
     }
 
 HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
@@ -973,6 +1147,7 @@ def _score_pptd_project(
         has_native_table = False
         has_chart = False
         has_connector_lines = False
+        flow_arrow_count = 0
         has_takeaway = False
         takeaway_text = ""
         title_text = ""
@@ -1024,6 +1199,11 @@ def _score_pptd_project(
                 has_chart = True
             elif et == "line":
                 has_connector_lines = True
+                if 85.0 <= y <= H - 46.0 and (el.get("endArrow") or el.get("arrowEnd") or el.get("startArrow") or (el.get("border") or {}).get("endArrow")):
+                    flow_arrow_count += 1
+            if et == "shape" and not is_full_bg and 85.0 <= y <= H - 46.0:
+                if str(el.get("shapeName") or "") in ("rightArrow", "downArrow", "chevron", "bentArrow", "leftRightArrow"):
+                    flow_arrow_count += 1
 
             if et == "shape" and not is_full_bg:
                 shapes.append((str(el.get("elementId") or ""), x, y, w, h))
@@ -1197,6 +1377,26 @@ def _score_pptd_project(
             any(tb["data_rows"] >= 4 and (tb["chars"] / max(1, tb["data_rows"])) <= 45 for tb in table_infos)
             or (sum(1 for t in texts if 4 <= len(t[7].strip()) <= 20 and t[2] >= 95) >= 6)
         )
+        # Actual rendered visual-composition geometry detection
+        wide_top_banners = [s for s in shapes if s[3] >= W * 0.80 and 88.0 <= s[2] <= 170.0 and 40.0 <= s[4] <= 90.0]
+        three_col_cards = [s for s in shapes if 200.0 <= s[3] <= 360.0 and s[4] >= 140.0 and s[2] >= 150.0]
+        has_result_sample_geo = (
+            (bool(wide_top_banners) and len(three_col_cards) >= 3)
+            or (isinstance(page_data.get("solutionMeta"), dict) and str((page_data.get("solutionMeta") or {}).get("layoutId") or "").upper() == "SOL-06")
+        )
+        left_panels = [s for s in shapes if s[3] >= W * 0.34 and s[4] >= 160.0 and s[2] >= 85.0 and (s[1] + s[3] / 2.0) < W * 0.48]
+        right_panels = [s for s in shapes if s[3] >= W * 0.34 and s[4] >= 160.0 and s[2] >= 85.0 and (s[1] + s[3] / 2.0) > W * 0.52]
+        has_two_col_geo = bool(left_panels and right_panels)
+        visual_comp = _classify_visual_composition(
+            has_native_table=has_native_table,
+            has_chart=has_chart,
+            max_img_area_ratio=max_img_area_ratio,
+            flow_arrow_count=flow_arrow_count,
+            has_result_sample_geo=has_result_sample_geo,
+            has_two_col_geo=has_two_col_geo,
+            n_content_cards=n_content_cards,
+        )
+        has_verdict_connector = (flow_arrow_count >= 1) or any(ch in vis_joined for ch in CAUSAL_ARROW_CHARS)
 
         page_infos.append(
             {
@@ -1214,8 +1414,11 @@ def _score_pptd_project(
                 "hasChart": has_chart,
                 "tableInfos": table_infos,
                 "orphanTitleTail": orphan_title_tail,
+                "titleText": title_text,
                 "bodyOverflowCount": body_overflow_count,
                 "hasCheckNameList": has_check_name_list,
+                "visualComposition": visual_comp,
+                "hasVerdictConnector": has_verdict_connector,
                 "solutionMeta": page_data.get("solutionMeta") if isinstance(page_data.get("solutionMeta"), dict) else {},
                 "outOfMargin": out_of_margin,
                 "buzzwords": buzz_hits,
@@ -1848,7 +2051,7 @@ def format_markdown_report(
         lines.extend(
             [
                 "",
-                f"## 客户方案内容质量检查（S0–S8 · 与视觉卫生独立展示，当前 `{sq.get('summaryStatus')}`）",
+                f"## 客户方案内容质量检查（S0–S10 · 与视觉卫生独立展示，当前 `{sq.get('summaryStatus')}`）",
                 "",
                 "| ID | 检查项 | 判定性质 | 状态 | 命中页码/项 | 触发原因 | 修改建议 |",
                 "| :---: | :--- | :---: | :---: | :--- | :--- | :--- |",
@@ -1859,6 +2062,10 @@ def format_markdown_report(
             lines.append(
                 f"| `{sc['id']}` | {sc['name']} | {sc['mode']} | **{sc['status']}** | {pgs} | {sc['reason']} | {sc['suggestion']} |"
             )
+        rhythm_list = sq.get("readingRhythm") or []
+        if rhythm_list:
+            seq_str = " → ".join(f"{r['page']}({r['label']})" for r in rhythm_list)
+            lines.extend(["", f"- **实际画面阅读节奏序列**：{seq_str}"])
         cov_rows = sq.get("coverageTable") or []
         if cov_rows:
             lines.extend(

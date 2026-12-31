@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from openppt.engine import ppd2pptx, pptx2pptd, validate_pptd
+from openppt.framer import frame_screenshot
 from openppt.score import format_markdown_report, score_deck
 from openppt.server import create_studio_server
 from openppt.workspace import find_manifest_in_dir, get_templates_dir
@@ -378,6 +379,25 @@ def _cmd_images(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_frame(args: argparse.Namespace) -> int:
+    shadow_opt = False if args.no_shadow else (True if args.shadow else None)
+    out_path = frame_screenshot(
+        args.src,
+        args.output,
+        ratio=args.ratio,
+        style=args.style,
+        padding=args.padding,
+        alignment=args.align,
+        bg_color=args.bg,
+        shadow=shadow_opt,
+    )
+    if args.as_json:
+        print(json.dumps({"ok": True, "output": str(out_path), "ratio": args.ratio, "style": args.style}, ensure_ascii=False, indent=2))
+    else:
+        print(f"Framed screenshot ({args.ratio}, {args.style}) -> {out_path}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="openppt",
@@ -450,6 +470,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_img.add_argument("--force", action="store_true", help="Overwrite non-empty output directory")
     p_img.add_argument("--json", action="store_true", dest="as_json", help="Output JSON summary")
     p_img.set_defaults(func=_cmd_images)
+
+    p_frm = sub.add_parser("frame", help="Frame a raw screenshot onto a ratio-locked Swiss/Editorial canvas (pure Python)")
+    p_frm.add_argument("src", help="Input raw screenshot path (.png/.jpg)")
+    p_frm.add_argument("-o", "--output", required=True, help="Output framed PNG path")
+    p_frm.add_argument("--ratio", choices=("21:9", "16:10", "16:9", "4:3", "1:1"), default="16:10")
+    p_frm.add_argument("--style", choices=("swiss-grid", "swiss-ikb", "editorial-paper", "dark-subtle", "solid"), default="swiss-grid")
+    p_frm.add_argument("--padding", choices=("compact", "standard", "spacious"), default="standard")
+    p_frm.add_argument("--align", choices=("center", "top-left", "bottom-right"), default="center")
+    p_frm.add_argument("--bg", help="Optional hex background color override (e.g. #FAF9F4)")
+    p_frm.add_argument("--shadow", action="store_true", help="Force soft drop shadow")
+    p_frm.add_argument("--no-shadow", action="store_true", help="Disable soft drop shadow")
+    p_frm.add_argument("--json", action="store_true", dest="as_json", help="Output JSON summary")
+    p_frm.set_defaults(func=_cmd_frame)
 
     return parser
 

@@ -402,16 +402,9 @@ def test_solution_quality_s1_to_s7_and_business_layouts(tmp_path: Path) -> None:
         findings=[("核验点 1", "单点协议非网管协议"), ("核验点 2", "系统名与地址均不匹配")],
         remediation="更正 4A 协议配置并补传含基础属性与访问信息的完整截图。",
     )
-    g3 = good.add_slide("03_pf.page", notes="通过与未通过对比")
-    g3.add_chrome(kicker="03 · CASE", title="前台日志审计通过跨图汇聚精准定位缺失字段", footer_left="方案", page_num="03 / 05")
-    g3.add_pass_fail_case(
-        case_meta="脱敏模拟案例 · 8.6.3 前台日志（POST /log-manager/frontend-log/by-file）",
-        fail_block={"title": "未通过样例", "status": "FAIL", "rows": [("提交材料", "2 张截图仅含时间与账号"), ("判定依据", "缺来源 IP 检索或字段列")]},
-        pass_block={"title": "整改后通过样例", "status": "PASS", "rows": [("提交材料", "补齐来源 IP 列与筛选栏"), ("判定依据", "时间/账号/IP 三要素齐全")]},
-    )
-    g4 = good.add_slide("04_flow.page", notes="跨材料流程")
-    g4.add_chrome(kicker="04 · FLOW", title="多包复测自动按主机取优并兜底资产漏扫", footer_left="方案", page_num="04 / 05")
-    g4.add_cross_material_flow(
+    g3 = good.add_slide("03_flow.page", notes="跨材料流程")
+    g3.add_chrome(kicker="03 · FLOW", title="多包复测自动按主机取优并兜底资产漏扫", footer_left="方案", page_num="03 / 05")
+    g3.add_cross_material_flow(
         [
             {"step": "STEP 01", "title": "安全解压校验", "body": "防炸弹与格式探测", "output": "识别 JS/HTML"},
             {"step": "STEP 02", "title": "逐包解析提取", "body": "提取超/高/中/低危数", "output": "scan_ips_info"},
@@ -419,6 +412,13 @@ def test_solution_quality_s1_to_s7_and_business_layouts(tmp_path: Path) -> None:
             {"step": "STEP 04", "title": "差集判定交付", "body": "比对 ip_list 定位漏扫", "output": "AlgorithmResult"},
         ],
         bottom_note="复测无需整网重扫，支持多 ZIP 自动合并并隔离不适配模版。",
+    )
+    g4 = good.add_slide("04_pf.page", notes="通过与未通过对比")
+    g4.add_chrome(kicker="04 · CASE", title="前台日志审计通过跨图汇聚精准定位缺失字段", footer_left="方案", page_num="04 / 05")
+    g4.add_pass_fail_case(
+        case_meta="脱敏模拟案例 · 8.6.3 前台日志（POST /log-manager/frontend-log/by-file）",
+        fail_block={"title": "未通过样例", "status": "FAIL", "rows": [("提交材料", "2 张截图仅含时间与账号"), ("判定依据", "缺来源 IP 检索或字段列")]},
+        pass_block={"title": "整改后通过样例", "status": "PASS", "rows": [("提交材料", "补齐来源 IP 列与筛选栏"), ("判定依据", "时间/账号/IP 三要素齐全")]},
     )
     g5 = good.add_slide("05_result.page", notes="审核结果样例")
     g5.add_chrome(kicker="05 · SAMPLE", title="结构化审核单直接驱动客户补证与复测闭环", footer_left="方案", page_num="05 / 05")
@@ -495,6 +495,161 @@ def test_solution_layout_registry_s0_slots_and_s8_coverage_plan(tmp_path: Path) 
     assert smap["S8"]["status"] == "FAIL" and any("8.8.5" in x for x in smap["S8"]["pages"])
     md = format_markdown_report(res)
     assert "检查项覆盖表" in md and "8.8.5" in md
+
+
+def test_reading_rhythm_s9_and_case_evidence_relation_s10(tmp_path: Path) -> None:
+    """Verify S9 detects consecutive visual compositions by actual screen elements and S10 checks case evidence->verdict links."""
+    deck_dir = tmp_path / "rhythm-case-deck"
+    deck = DeckBuilder("阅读节奏与案例证据校验测试", theme="mckinsey-navy")
+
+    # P01 & P02: two consecutive native tables (no solutionMeta!) -> must trigger S9
+    for idx in (1, 2):
+        s = deck.add_slide(f"0{idx}_tbl.page", notes=f"连续表格页 {idx}")
+        s.add_chrome(kicker=f"0{idx} · TABLE", title=f"连续检查项明细表格第{idx}页", footer_left="测试", page_num=f"0{idx} / 03")
+        s.add_table(
+            [48, 110, 864, 240],
+            rows=[
+                ["检查项", "所需材料", "核验点", "判定结果"],
+                ["8.1.1 IP 资产", "平台截图", "识别平台标识并求 IP 差集", "missing_ips 为空即通过"],
+                ["8.4.4 4A 代填", "4A 配置截图", "单点协议=网管协议且 URL 一致", "双校验通过即 success"],
+                ["8.6.3 前台日志", "日志查询截图", "跨图汇聚时间/账号/来源IP", "三要素齐全即通过"],
+            ],
+        )
+
+    # P03: Case slide with verdict but NO recognizable evidence/disclosure and NO visual connector -> must trigger S10
+    p3 = deck.add_slide("03_weak_case.page", notes="弱案例页")
+    p3.add_chrome(kicker="03 · CASE", title="案例一：登录异常复核未通过", footer_left="测试", page_num="03 / 03")
+    p3.add_shape([48, 112, 410, 300], shape_name="roundRect", fill="$surface", border_color="$border")
+    p3.add_text([64, 130, 378, 120], "背景：客户提交了常规验收材料，整体情况一般。", font_size=12, color="$text", role="body")
+    p3.add_shape([486, 112, 426, 300], shape_name="roundRect", fill="$bg", border_color="$primary")
+    p3.add_text([502, 130, 394, 120], "审核结论：未通过，请重新检查并完善相关说明。", font_size=12, color="$text", role="body")
+
+    deck.save(deck_dir, manifest_name="rhythm.pptd")
+    res = score_deck(deck_dir, genre="report")
+    smap = {c["id"]: c for c in res["solutionQuality"]["checks"]}
+    assert smap["S9"]["status"] in ("WARN", "FAIL")
+    assert "P01" in smap["S9"]["pages"] and "P02" in smap["S9"]["pages"]
+    assert "表格" in smap["S9"]["reason"] and "P02" in smap["S9"]["suggestion"]
+    assert smap["S10"]["status"] == "FAIL" and "P03" in smap["S10"]["pages"]
+    assert "证据→结论" in smap["S10"]["reason"]
+    md = format_markdown_report(res)
+    assert "实际画面阅读节奏序列" in md
+
+    # Verify S9 also catches A-B-A-B-A alternation & single-composition dominance (>35%)
+    abab_dir = tmp_path / "abab-deck"
+    abab = DeckBuilder("机械交替测试", theme="mckinsey-navy")
+    for idx in range(1, 7):
+        s = abab.add_slide(f"0{idx}_p.page", notes=f"页 {idx}")
+        s.add_chrome(kicker=f"0{idx}", title=f"第{idx}页常规内容展示", footer_left="测试", page_num=f"0{idx} / 06")
+        if idx % 2 == 1:
+            s.add_table([48, 110, 864, 240], rows=[["项", "材料", "核验", "结果"], ["A", "截图", "核验点", "通过"], ["B", "文档", "核验点", "通过"], ["C", "ZIP", "核验点", "通过"]])
+        else:
+            s.add_shape([48, 112, 410, 300], shape_name="roundRect", fill="$surface", border_color="$border")
+            s.add_shape([486, 112, 426, 300], shape_name="roundRect", fill="$bg", border_color="$border")
+            s.add_text([64, 130, 378, 80], "左栏详细说明核验点与材料要求，确保独立阅读完整清晰。", font_size=11.5, color="$text", role="body")
+            s.add_text([502, 130, 394, 80], "右栏详细说明判定结果与补证建议，确保独立阅读完整清晰。", font_size=11.5, color="$text", role="body")
+    abab.save(abab_dir, manifest_name="abab.pptd")
+    res_abab = score_deck(abab_dir, genre="report")
+    s9_abab = {c["id"]: c for c in res_abab["solutionQuality"]["checks"]}["S9"]
+    assert s9_abab["status"] == "FAIL" and ("机械交替" in s9_abab["reason"] or "占比" in s9_abab["reason"])
+
+
+def test_swiss_editorial_themes_hairline_layouts_and_framer(tmp_path: Path) -> None:
+    """Verify 8 new Swiss/Editorial themes, 4 frameless hairline layouts, and pure-Python screenshot framer."""
+    import json
+    from PIL import Image
+    from openppt.engine import validate_pptd
+    from openppt.framer import frame_screenshot
+
+    palettes_file = Path(__file__).resolve().parents[1] / "src" / "openppt" / "engine" / "assets" / "palettes.json"
+    palettes = json.loads(palettes_file.read_text(encoding="utf-8"))["themes"]
+    for tid in ("swiss-ikb", "swiss-safety-orange", "swiss-lemon", "swiss-lime-ink", "editorial-ink", "editorial-indigo", "editorial-forest", "editorial-kraft"):
+        assert tid in palettes, f"Missing theme: {tid}"
+    assert palettes["swiss-lemon"]["colors"]["accent"] == "#FFD500"
+    assert palettes["swiss-lemon"]["colors"]["accentInk"] == "#7A5F00"
+    assert palettes["swiss-lemon"]["colors"]["accentOn"] == "#0A0A0A"
+
+    raw_img = tmp_path / "raw_ui.png"
+    Image.new("RGB", (800, 500), "#1E3A8A").save(raw_img)
+    framed = frame_screenshot(raw_img, tmp_path / "framed_21x9.png", ratio="21:9", style="swiss-ikb", alignment="top-left")
+    framed_ed = frame_screenshot(raw_img, tmp_path / "framed_ed.png", ratio="16:10", style="editorial-paper")
+    with Image.open(framed) as im:
+        assert im.size == (1680, 720)
+    with Image.open(framed_ed) as im2:
+        assert im2.size == (1600, 1000)
+
+    deck_dir = tmp_path / "swiss-deck"
+    deck = DeckBuilder("瑞士国际主义无框样张", theme="swiss-ikb")
+    (deck_dir / "media").mkdir(parents=True, exist_ok=True)
+    frame_screenshot(raw_img, deck_dir / "media" / "hero.png", ratio="21:9", style="swiss-grid")
+
+    s0 = deck.add_slide("00_cover.page", notes="全出血克莱因蓝封面")
+    s0.add_swiss_cover("瑞士国际主义\n原生 PPTX 样张", kicker="SWISS INTERNATIONAL · IKB #002FA7", subtitle="全出血高饱和锚点色封面 + 零圆角发丝线排版。", meta_left="OpenPPT v2", meta_right="100% 纯 Python")
+
+    s1 = deck.add_slide("01_statement.page", notes="瑞士风大字宣言")
+    s1.add_chrome(kicker="01 · STATEMENT", title="瑞士国际主义核心原则", footer_left="Swiss IKB", page_num="01 / 04")
+    s1.add_swiss_statement(
+        "少即是多：用 1 条发丝线、1 个高饱和锚点色和极致字号对比取代满屏灰框卡片。",
+        kicker="SWISS INTERNATIONAL STYLE",
+        accent_tag="IKB #002FA7",
+        subtext="直击事实、数据与逻辑，零装饰性圆角卡片，天然压低视觉噪音。",
+        footnote="OpenPPT · 瑞士克莱因蓝预设\n100% 原生可编辑 OOXML",
+    )
+
+    s2 = deck.add_slide("02_kpi.page", notes="瑞士风 KPI 竖塔")
+    s2.add_chrome(kicker="02 · KPI TOWER", title="零圆角框的发丝线指标竖塔", footer_left="Swiss IKB", page_num="02 / 04")
+    s2.add_swiss_kpi_tower(
+        [
+            ("0%", "圆角卡片占比", "彻底告别千篇一律的圆角灰框卡片墙，靠网格与发丝线建立呼吸感。"),
+            ("31 套", "内置语义主题", "新增瑞士风 4 套与电子杂志风 4 套，OpenPPT Studio 一键实时换肤。"),
+            ("21:9", "无损截图装裱", "纯 Python Pillow 程序化装裱原图，保真不重画文字且画幅统一。"),
+        ],
+        footnote="数据来源：open-ppt-skill 现网源码统计",
+    )
+
+    s3 = deck.add_slide("03_duo.page", notes="瑞士风发丝线双栏")
+    s3.add_chrome(kicker="03 · DUO HAIRLINE", title="传统圆角卡片 vs 瑞士发丝线排版对比", footer_left="Swiss IKB", page_num="03 / 04")
+    s3.add_swiss_duo_hairline(
+        left_label="BEFORE · 传统 AI 卡片墙",
+        left_title="满屏圆角灰框与装饰底栏",
+        left_items=[
+            ("视觉噪音高", "每页 4–6 个灰框嵌套，视线无主次焦点"),
+            ("构图高度趋同", "表格与双栏卡片机械交替，缺乏呼吸感"),
+        ],
+        right_label="AFTER · 瑞士国际主义",
+        right_title="发丝线网格 + 单一克莱因蓝锚点",
+        right_items=[
+            ("3 秒锁定主焦点", "40pt 锚点色大字 + 1.5px 顶线一秒抓住视线"),
+            ("零边框负担", "用留白与细线分组，信息密度与高级感兼得"),
+        ],
+    )
+
+    s4 = deck.add_slide("04_hero.page", notes="21:9 宽图主视觉")
+    s4.add_chrome(kicker="04 · WIDE HERO", title="21:9 宽幅装裱主图与底部三栏发丝线论述", footer_left="Swiss IKB", page_num="04 / 04")
+    s4.add_swiss_wide_hero(
+        "media/hero.png",
+        image_caption="图注：openppt frame 纯 Python 装裱输出（21:9 swiss-grid，100% 像素保真）",
+        columns=[
+            ("01 保真不重画", "程序化等比缩放 + 主题底纹 + 柔和阴影，界面文字零失真。"),
+            ("02 搜不到就不用", "最多联网检索 2 次免版权图，无图时自动退化为纯色大字横幅。"),
+            ("03 原生可编辑", "导出 100% 原生 PPTX 矢量线条与文本框，PowerPoint 随时可改。"),
+        ],
+    )
+
+    s5 = deck.add_slide("05_closing.page", notes="50/50 黑白对切收尾")
+    s5.add_swiss_split_closing(
+        "少一分装饰框，\n多十分信息秩序。",
+        right_items=[("一键换肤", "Studio 内置 31 套语义主题实时预览"), ("无损装裱", "openppt frame 纯 Python 保持文字锐利")],
+        footnote="OpenPPT · 100% 本地纯 Python",
+    )
+
+    manifest = deck.save(deck_dir, manifest_name="swiss.pptd")
+    val = validate_pptd.validate(manifest)
+    assert val["errors"] == 0
+    assert val["designAudit"]["boxedCardPageRatio"] == 0.0
+
+
+
 
 
 

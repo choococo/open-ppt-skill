@@ -19,7 +19,7 @@ from openppt.layout import PALETTES_PATH, DeckBuilder, list_textures, load_palet
 def test_all_23_palettes_have_elevation_tokens():
     data = json.loads(PALETTES_PATH.read_text(encoding="utf-8"))
     themes = data["themes"]
-    assert len(themes) == 23
+    assert len(themes) >= 31
     for tid, entry in themes.items():
         colors = entry["colors"]
         assert "surface2" in colors, f"{tid} missing surface2"
