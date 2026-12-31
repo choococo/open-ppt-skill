@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import gzip
 import hashlib
 import json
@@ -710,6 +711,30 @@ def _resolve_icons(names: set[str]) -> dict[str, dict[str, Any]]:
     return resolved
 
 
+def _load_workspace_icon_metadata() -> tuple[dict[str, list[str]], list[str]]:
+    """Extract ICON_ZH_SYNONYMS and FEATURED_ICONS from workspace.py using stdlib ast."""
+    ws_path = REPO_ROOT / "src" / "openppt" / "workspace.py"
+    if not ws_path.is_file():
+        return {}, []
+    tree = ast.parse(ws_path.read_text(encoding="utf-8"))
+    zh_synonyms: dict[str, list[str]] = {}
+    featured: list[str] = []
+    for node in tree.body:
+        name = None
+        value = None
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            name, value = node.target.id, node.value
+        elif isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            name, value = node.targets[0].id, node.value
+        if name == "ICON_ZH_SYNONYMS" and value is not None:
+            raw = ast.literal_eval(value)
+            zh_synonyms = {str(k): [str(v) for v in vals] for k, vals in raw.items()}
+        elif name == "FEATURED_ICONS" and value is not None:
+            raw = ast.literal_eval(value)
+            featured = [str(v) for v in raw]
+    return zh_synonyms, featured
+
+
 def build_site(out_dir: Path) -> None:
     if out_dir.exists():
         shutil.rmtree(out_dir)
@@ -767,6 +792,9 @@ def build_site(out_dir: Path) -> None:
     if glyphs_path.is_file():
         with gzip.open(glyphs_path, "rt", encoding="utf-8") as fh:
             full_db = json.load(fh)
+        zh_synonyms, featured_icons = _load_workspace_icon_metadata()
+        full_db["zhSynonyms"] = zh_synonyms
+        full_db["featured"] = featured_icons
         total_catalog_icons = len(full_db.get("icons") or {})
         (static_data_dir / "icons.json").write_text(
             json.dumps(full_db, ensure_ascii=False, separators=(",", ":")),

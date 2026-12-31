@@ -1868,22 +1868,86 @@ async function loadIconPicker(query = iconQueryState.q, { append = false, style 
       if (!db || !db.icons || reqSeq !== iconQueryState.seq) return;
       const qLower = q.trim().toLowerCase();
       const normStyle = st.trim().toLowerCase();
-      const matched = [];
+      const zhMap = db.zhSynonyms || {};
+      const terms = [];
+      if (qLower) {
+        const seen = new Set();
+        const pushTerm = (t) => {
+          const s = String(t || "").trim().toLowerCase();
+          if (s && !seen.has(s)) {
+            seen.add(s);
+            terms.push(s);
+          }
+        };
+        pushTerm(qLower);
+        if (Array.isArray(zhMap[qLower])) {
+          zhMap[qLower].forEach(pushTerm);
+        } else {
+          for (const [zh, enList] of Object.entries(zhMap)) {
+            if (zh.length >= 2 && qLower.includes(zh) && Array.isArray(enList)) {
+              enList.forEach(pushTerm);
+            }
+          }
+        }
+      }
+
+      const matchedKeys = [];
       for (const [key, entry] of Object.entries(db.icons)) {
         if (!Array.isArray(entry) || entry.length < 3) continue;
         if (normStyle && !key.startsWith(`${normStyle}:`)) continue;
-        if (qLower && !key.toLowerCase().includes(qLower)) continue;
-        matched.push({
+        const keyLower = key.toLowerCase();
+        if (!terms.length || terms.some((t) => keyLower.includes(t))) {
+          matchedKeys.push(key);
+        }
+      }
+
+      if (terms.length) {
+        const termOrder = new Map(terms.map((t, i) => [t, i]));
+        const rankOf = (key) => {
+          const idx = key.indexOf(":");
+          const styleName = idx >= 0 ? key.slice(0, idx) : "";
+          const name = idx >= 0 ? key.slice(idx + 1) : key;
+          const isFab = styleName === "fab" ? 1 : 0;
+          const isFar = styleName === "far" ? 1 : 0;
+          if (termOrder.has(key) || termOrder.has(name)) {
+            const ord = termOrder.has(key) ? termOrder.get(key) : termOrder.get(name);
+            return [isFab, 0, ord, isFar, key];
+          }
+          const isPrefix = terms.some((t) => name.startsWith(t)) ? 1 : 2;
+          return [isFab, isPrefix, 0, isFar, key];
+        };
+        matchedKeys.sort((a, b) => {
+          const ra = rankOf(a);
+          const rb = rankOf(b);
+          for (let i = 0; i < 4; i++) {
+            if (ra[i] !== rb[i]) return ra[i] - rb[i];
+          }
+          return ra[4].localeCompare(rb[4]);
+        });
+      } else {
+        const featuredList = Array.isArray(db.featured) ? db.featured : [];
+        const featOrder = new Map(featuredList.map((k, i) => [k, i]));
+        const fallbackOrd = featuredList.length;
+        matchedKeys.sort((a, b) => {
+          const oa = featOrder.has(a) ? featOrder.get(a) : fallbackOrd;
+          const ob = featOrder.has(b) ? featOrder.get(b) : fallbackOrd;
+          return oa !== ob ? oa - ob : a.localeCompare(b);
+        });
+      }
+
+      const sliceKeys = matchedKeys.slice(nextOffset, nextOffset + ICON_PAGE_SIZE);
+      const slice = sliceKeys.map((key) => {
+        const entry = db.icons[key];
+        return {
           name: key,
           viewBox: [Number(entry[0]) || 512, Number(entry[1]) || 512],
           path: String(entry[2]),
-        });
-      }
-      const slice = matched.slice(nextOffset, nextOffset + ICON_PAGE_SIZE);
+        };
+      });
       data = {
         results: slice,
-        total: matched.length,
-        hasMore: nextOffset + slice.length < matched.length,
+        total: matchedKeys.length,
+        hasMore: nextOffset + slice.length < matchedKeys.length,
       };
     } else {
       const params = new URLSearchParams({
