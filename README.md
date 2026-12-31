@@ -31,11 +31,19 @@ Everything runs on **Python 3.9+ with only 4 lightweight core dependencies** (`p
 
 ![Swiss International 6-Slide Showcase](docs/images/swiss-international-showcase.jpg)
 
-### OpenPPT Studio
+### OpenPPT Studio — Live Web & Local Workbench
 
-> **Try it online (no install):** [https://choococo.github.io/open-ppt-skill/](https://choococo.github.io/open-ppt-skill/) — live interactive preview with all 31 `$token` themes, 8 built-in MIT templates, presentation mode, and browser local folder opener. Run `openppt serve --daemon` locally to unlock native `.pptx` export and SSE live reload.
+> **Try it online (zero install):** [https://choococo.github.io/open-ppt-skill/](https://choococo.github.io/open-ppt-skill/)
+> Open directly in your browser to explore all **31 `$token` themes**, search **2,163 vector icons**, test **8 built-in MIT templates**, or open any local `.pptd` folder via the Browser File System API.
 
-Local editing workbench with native OS folder picker, snap-to-grid dragging, `Shift` multi-select alignment, inline text and table editing, snapshot rollback, AI request queue, and live theme switching across 31 palettes:
+| Studio Feature | What You Can Do | Online (GitHub Pages) | Local (`openppt serve`) |
+| --- | --- | :---: | :---: |
+| **Live Theme & Style Recoloring** | One-click global recoloring across **31 semantic `$token` palettes** (10 Business Blue, 7 Dark Keynote, 14 Minimal/Swiss/Editorial) + **4 surface style presets** (Sharp Compact, Soft Balanced, Large Radius, Glass Pill). | ✅ | ✅ |
+| **2,163 Vector Icons & Asset Drawer** | Search and insert **2,163 Font Awesome 7 vector icons** (filter by Solid / Regular / Brands), native editable OOXML charts, shapes, tables, images, and text blocks. | ✅ | ✅ |
+| **WYSIWYG Canvas & Presentation** | Snap-to-grid dragging & resizing, `Shift` multi-select alignment, double-click inline text & table editing, undo/redo, and full-screen slideshow presentation mode. | ✅ | ✅ |
+| **Open Local `.pptd` & 8 Templates** | Switch between **8 built-in MIT templates** or open a local `.pptd` project folder directly in Chromium-based browsers (read & write back via File System Access API). | ✅ | ✅ |
+| **Inspector, QA & YAML Source** | 4-tab right drawer (**Properties / Assets / QA / Source**) for fine-grained coordinates, color tokens, and direct PPTD YAML inspection. | ✅ (Props / Assets / Source) | ✅ (Full + Design QA) |
+| **SSE Live Reload & Native `.pptx` Export** | Native OS folder picker, instant SSE hot-reload when an AI agent edits slides, revision snapshots, AI revision notes queue, `--daemon` workspace hot-switch, and 1-click native `.pptx` export. | — | ✅ |
 
 | Light Consulting Blue (Default) | Dark Bento Theme & Live Recoloring |
 | :---: | :---: |
