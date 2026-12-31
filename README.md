@@ -1,7 +1,8 @@
 # open-ppt-skill (`openppt`)
 
-[English](README.md) | [简体中文](README.zh-CN.md)
+[English](README.md) | [简体中文](README.zh-CN.md) | [**Live OpenPPT Studio**](https://choococo.github.io/open-ppt-skill/)
 
+[![Live Studio](https://img.shields.io/badge/Live%20Studio-GitHub%20Pages-0F172A.svg)](https://choococo.github.io/open-ppt-skill/)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776AB.svg)](#quick-start)
 [![Zero Node.js](https://img.shields.io/badge/runtime-zero%20Node.js-10B981.svg)](#highlights)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -31,6 +32,8 @@ Everything runs on **Python 3.9+ with only 4 lightweight core dependencies** (`p
 ![Swiss International 6-Slide Showcase](docs/images/swiss-international-showcase.jpg)
 
 ### OpenPPT Studio
+
+> **Try it online (no install):** [https://choococo.github.io/open-ppt-skill/](https://choococo.github.io/open-ppt-skill/) — live interactive preview with all 31 `$token` themes, 8 built-in MIT templates, presentation mode, and browser local folder opener. Run `openppt serve --daemon` locally to unlock native `.pptx` export and SSE live reload.
 
 Local editing workbench with native OS folder picker, snap-to-grid dragging, `Shift` multi-select alignment, inline text and table editing, snapshot rollback, AI request queue, and live theme switching across 31 palettes:
 

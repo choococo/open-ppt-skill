@@ -1,7 +1,8 @@
 # open-ppt-skill（`openppt`）
 
-[English](README.md) | [简体中文](README.zh-CN.md)
+[English](README.md) | [简体中文](README.zh-CN.md) | [**在线体验 OpenPPT Studio**](https://choococo.github.io/open-ppt-skill/)
 
+[![Live Studio](https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C-OpenPPT%20Studio-0F172A.svg)](https://choococo.github.io/open-ppt-skill/)
 [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776AB.svg)](#快速上手)
 [![Zero Node.js](https://img.shields.io/badge/runtime-零%20Node.js-10B981.svg)](#功能亮点)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -31,6 +32,8 @@
 ![瑞士国际主义 6 页样张总览](docs/images/swiss-international-showcase.jpg)
 
 ### OpenPPT Studio 本地可视化工作台
+
+> **在线零安装体验：** [https://choococo.github.io/open-ppt-skill/](https://choococo.github.io/open-ppt-skill/) — 支持实时切换全部 31 套 `$token` 主题、试玩 8 套内置 MIT 模板、全屏放映及通过浏览器直接打开本地 `.pptd` 文件夹；本地运行 `openppt serve --daemon` 可解锁一键导出原生 `.pptx` 与 SSE 热刷新。
 
 支持系统原生目录选择器、磁吸对齐拖拽缩放、`Shift` 多选批量对齐、双击正文与表格单元格内联改字、快照回滚、AI 圈选改写队列以及 31 套主题实时换肤：
 

@@ -33,7 +33,10 @@ function escapeHtml(value) {
 
 const state = {
   mode: "demo", // "workspace" | "fs-writable" | "fs-readonly" | "demo"
+  serverConnected: false,
   engineAvailable: false,
+  staticMediaBase: "",
+  staticDefaultDeck: null,
   workspaceRoot: null,
   lastWorkspace: null, // { dir, title }
   manifestPath: "demo.pptd",
@@ -274,7 +277,13 @@ function resolveAssetUrl(src) {
   if (state.mode === "workspace") {
     return `/api/workspace/media/${encodeURI(clean)}`;
   }
-  return state.fsMediaUrls.get(clean) || state.fsMediaUrls.get(basename(clean)) || "";
+  const blobUrl = state.fsMediaUrls.get(clean) || state.fsMediaUrls.get(basename(clean));
+  if (blobUrl) return blobUrl;
+  if (state.mode === "demo" && state.staticMediaBase) {
+    const base = state.staticMediaBase.endsWith("/") ? state.staticMediaBase : `${state.staticMediaBase}/`;
+    return `${base}${encodeURI(clean)}`;
+  }
+  return "";
 }
 
 function markDirty() {
@@ -430,6 +439,7 @@ elements:
 
 function loadDeckIntoState(deck, mode) {
   state.mode = mode;
+  state.staticMediaBase = mode === "demo" ? (deck.staticMediaBase || "") : "";
   state.workspaceRoot = deck.root || null;
   state.manifestPath = deck.manifestPath || "deck.pptd";
   state.manifestText = deck.manifestContent || "";
@@ -456,7 +466,7 @@ function loadDeckIntoState(deck, mode) {
     mode === "workspace"
       ? `${deck.name}/${deck.manifestPath}`
       : mode === "demo"
-        ? "demo.pptd · 内置演示"
+        ? (deck.subtitle || (state.serverConnected ? "demo.pptd · 内置演示" : "在线预览模式 · 本地运行 openppt serve 解锁 PPTX 导出"))
         : `${deck.name || "本地文件夹"} (${mode === "fs-writable" ? "可写" : "只读"})`;
   dom.revBadge.textContent = `v${state.revision}`;
   if (dom.drawerCurRev) dom.drawerCurRev.textContent = `v${state.revision}`;
@@ -480,7 +490,7 @@ function loadDeckIntoState(deck, mode) {
   dom.btnValidate.disabled = mode !== "workspace" || !state.engineAvailable;
   dom.btnCreateSnapshot.disabled = mode !== "workspace";
 
-  setStatus("ready", mode === "workspace" ? "已连接" : "离线模式");
+  setStatus("ready", mode === "workspace" ? "已连接" : state.serverConnected ? "离线模式" : "在线预览");
   if (mode === "workspace" && deck.root) {
     state.lastWorkspace = { dir: deck.root, title: deck.title || deck.name };
     rememberRecentWorkspace(deck.root, deck.title || deck.name);
@@ -508,6 +518,7 @@ function collectIconNamesFromElements(elements, out) {
 }
 
 async function fetchAndRegisterIcons(names) {
+  if (!state.serverConnected) return;
   const missing = [...names].filter((n) => n && getRegisteredIcon(n) === undefined);
   if (!missing.length) return;
   try {
@@ -3865,7 +3876,7 @@ dom.openDemo.addEventListener("click", async () => {
     }
     return;
   }
-  loadDeckIntoState(buildDemoDeck(), "demo");
+  loadDeckIntoState(state.staticDefaultDeck || buildDemoDeck(), "demo");
   if (state.lastWorkspace) {
     toast("正在预览示例，点击「← 返回文稿」可随时切回原项目");
   }
@@ -4129,61 +4140,121 @@ async function init() {
   }
 
   try {
-    const [healthRes, wsRes, exRes, palRes] = await Promise.all([
-      fetch("/api/health"),
-      fetch("/api/workspace"),
-      fetch("/api/examples"),
-      fetch("/api/palettes"),
-    ]);
-    if (healthRes.ok) {
+    const healthRes = await fetch("/api/health");
+    const ct = healthRes.headers.get("content-type") || "";
+    if (healthRes.ok && ct.includes("application/json")) {
+      state.serverConnected = true;
       const health = await healthRes.json();
       state.engineAvailable = Boolean(health.engineAvailable);
-    }
-    if (palRes.ok) {
-      const palData = await palRes.json();
-      if (Array.isArray(palData.themes) && palData.themes.length > 0) {
-        curatedThemes = palData.themes;
-        renderThemeSwatches();
-      }
-    }
-    if (exRes.ok) {
-      const { examples = [], templates = [] } = await exRes.json();
-      if (templates.length > 0 && dom.templatesSection && dom.templateCards) {
-        dom.templatesSection.hidden = false;
-        dom.templateCards.innerHTML = "";
-        for (const tpl of templates) {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "example-card";
-          btn.innerHTML = `<strong>${escapeHtml(tpl.title)}</strong><small>${escapeHtml(tpl.id)}</small>`;
-          btn.addEventListener("click", () => openServerWorkspace(tpl.dir).catch((e) => toast(e.message, "error")));
-          dom.templateCards.appendChild(btn);
-        }
-      }
-      if (examples.length > 0) {
-        dom.examplesSection.hidden = false;
-        dom.exampleCards.innerHTML = "";
-        for (const ex of examples) {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "example-card";
-          btn.innerHTML = `<strong>${escapeHtml(ex.title)}</strong><small>${escapeHtml(ex.id)}</small>`;
-          btn.addEventListener("click", () => openServerWorkspace(ex.dir).catch((e) => toast(e.message, "error")));
-          dom.exampleCards.appendChild(btn);
-        }
-      }
-    }
-    connectSse();
 
-    if (wsRes.ok) {
-      const wsData = await wsRes.json();
-      if (wsData.open && wsData.deck) {
-        loadDeckIntoState(wsData.deck, "workspace");
-        return;
+      const [wsRes, exRes, palRes] = await Promise.all([
+        fetch("/api/workspace"),
+        fetch("/api/examples"),
+        fetch("/api/palettes"),
+      ]);
+      if (palRes.ok) {
+        const palData = await palRes.json();
+        if (Array.isArray(palData.themes) && palData.themes.length > 0) {
+          curatedThemes = palData.themes;
+          renderThemeSwatches();
+        }
+      }
+      if (exRes.ok) {
+        const { examples = [], templates = [] } = await exRes.json();
+        if (templates.length > 0 && dom.templatesSection && dom.templateCards) {
+          dom.templatesSection.hidden = false;
+          dom.templateCards.innerHTML = "";
+          for (const tpl of templates) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "example-card";
+            btn.innerHTML = `<strong>${escapeHtml(tpl.title)}</strong><small>${escapeHtml(tpl.id)}</small>`;
+            btn.addEventListener("click", () => openServerWorkspace(tpl.dir).catch((e) => toast(e.message, "error")));
+            dom.templateCards.appendChild(btn);
+          }
+        }
+        if (examples.length > 0) {
+          dom.examplesSection.hidden = false;
+          dom.exampleCards.innerHTML = "";
+          for (const ex of examples) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "example-card";
+            btn.innerHTML = `<strong>${escapeHtml(ex.title)}</strong><small>${escapeHtml(ex.id)}</small>`;
+            btn.addEventListener("click", () => openServerWorkspace(ex.dir).catch((e) => toast(e.message, "error")));
+            dom.exampleCards.appendChild(btn);
+          }
+        }
+      }
+      connectSse();
+
+      if (wsRes.ok) {
+        const wsData = await wsRes.json();
+        if (wsData.open && wsData.deck) {
+          loadDeckIntoState(wsData.deck, "workspace");
+          return;
+        }
       }
     }
   } catch {
-    // Offline static fallback
+    // Offline / static hosting fallback (e.g. GitHub Pages)
+  }
+
+  if (!state.serverConnected) {
+    const mountSection = document.getElementById("server-mount-section");
+    if (mountSection) mountSection.hidden = true;
+    try {
+      const bundleRes = await fetch("./static-data/bundle.json");
+      if (bundleRes.ok) {
+        const bundle = await bundleRes.json();
+        if (Array.isArray(bundle.themes) && bundle.themes.length > 0) {
+          curatedThemes = bundle.themes;
+          renderThemeSwatches();
+        }
+        if (bundle.icons && typeof bundle.icons === "object") {
+          registerIcons(bundle.icons);
+        }
+        if (Array.isArray(bundle.templates) && bundle.templates.length > 0 && dom.templatesSection && dom.templateCards) {
+          dom.templatesSection.hidden = false;
+          dom.templateCards.innerHTML = "";
+          for (const tpl of bundle.templates) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "example-card";
+            btn.innerHTML = `<strong>${escapeHtml(tpl.title)}</strong><small>${escapeHtml(tpl.id)}</small>`;
+            btn.addEventListener("click", () => {
+              loadDeckIntoState(tpl.deck, "demo");
+              if (dom.openDialog.open) dom.openDialog.close();
+              toast(`已载入模板：${tpl.title}`, "success");
+            });
+            dom.templateCards.appendChild(btn);
+          }
+        }
+        if (Array.isArray(bundle.examples) && bundle.examples.length > 0 && dom.examplesSection && dom.exampleCards) {
+          dom.examplesSection.hidden = false;
+          dom.exampleCards.innerHTML = "";
+          for (const ex of bundle.examples) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "example-card";
+            btn.innerHTML = `<strong>${escapeHtml(ex.title)}</strong><small>${escapeHtml(ex.id)}</small>`;
+            btn.addEventListener("click", () => {
+              loadDeckIntoState(ex.deck, "demo");
+              if (dom.openDialog.open) dom.openDialog.close();
+              toast(`已载入示例：${ex.title}`, "success");
+            });
+            dom.exampleCards.appendChild(btn);
+          }
+        }
+        if (bundle.defaultDeck) {
+          state.staticDefaultDeck = bundle.defaultDeck;
+          loadDeckIntoState(bundle.defaultDeck, "demo");
+          return;
+        }
+      }
+    } catch {
+      // Fall back to built-in demo deck
+    }
   }
   loadDeckIntoState(buildDemoDeck(), "demo");
 }
