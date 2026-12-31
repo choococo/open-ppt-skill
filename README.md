@@ -128,6 +128,15 @@ openppt images ./my-deck -o ./my-deck/.qa-images --force
 
 ---
 
+## Security & Local-First Guarantees
+
+- **100% Local & Offline-Capable**: Core export (`openppt export --offline`), validation, screenshot framing, and Studio run locally on Python with zero cloud API keys or telemetry.
+- **SSRF Protection**: Remote image downloads in `ppd2pptx` enforce `http`/`https`-only schemes and block loopback, localhost, RFC 1918 private networks, and cloud metadata IPs (`169.254.169.254`).
+- **Studio Localhost Hardening**: Binds to `127.0.0.1` by default, enforces `Sec-Fetch-Site` + `Origin` CSRF checks on all mutating `POST`/`DELETE` endpoints, confines static assets via `.resolve()`, sanitizes rich HTML against XSS, and requires explicit `allowedOrigin` in `?embed=1` mode.
+- **Safe Parsing & Execution**: Uses `yaml.safe_load` and parameterized subprocess calls only (zero `eval`, `exec`, or `shell=True`).
+
+---
+
 ## References & Acknowledgements
 
 `open-ppt-skill` builds upon, benchmarks against, and integrates ideas from the following open-source projects (full third-party attributions in [NOTICE](NOTICE)):

@@ -128,6 +128,15 @@ openppt images ./my-deck -o ./my-deck/.qa-images --force
 
 ---
 
+## 安全性与纯本地隐私保障
+
+- **100% 本地离线运行**：核心导出（支持 `openppt export --offline`）、静态质检、截图装裱与 Studio 编辑器均在本地 Python 环境完成，不上传业务内容、无需任何云端 API Key。
+- **SSRF 防护**：远程图片下载强制仅允许 `http`/`https` 协议，自动解析并拦截 `localhost`、回环地址、私有内网段及云元数据地址（`169.254.169.254`）。
+- **Studio 本地服务加固**：默认仅监听 `127.0.0.1`，所有 `POST`/`DELETE` 接口均校验 `Sec-Fetch-Site` 与 `Origin` 防跨站 CSRF，静态资源严格防路径穿越，前端富文本经 XSS 清洗，`?embed=1` 嵌入模式强校验显式 `allowedOrigin`。
+- **安全解析与执行**：统一使用 `yaml.safe_load` 与参数化子进程调用，全仓零 `eval`、`exec` 与 `shell=True`。
+
+---
+
 ## 参考项目与致谢
 
 本项目在以下优秀开源项目与社区规范的基础上整合、重写、对比验证与扩展而成（完整第三方协议声明见 [NOTICE](NOTICE)）：
