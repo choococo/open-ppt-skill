@@ -31,6 +31,7 @@ import yaml
 from PIL import Image
 
 from openppt.engine import pptx2pptd, validate_pptd
+from openppt.layout import SOLUTION_LAYOUT_REGISTRY
 
 DEFAULT_AI_BUZZWORDS: tuple[str, ...] = (
     "压舱石",
@@ -156,6 +157,377 @@ HYGIENE_FIXABILITY: dict[str, float] = {
 
 PAGE_REF_RE = re.compile(r"(?:P\d+|第\s*\d+\s*页|\d+\s*页|全稿)", re.IGNORECASE)
 PAGE_NUM_EXTRACT_RE = re.compile(r"(?:P(\d+)|第\s*(\d+)\s*页)", re.IGNORECASE)
+IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+TIME_RE = re.compile(r"\b(?:[01]?\d|2[0-3]):[0-5]\d\b")
+
+VERIFY_CUE_WORDS = ("核验", "判定", "通过", "未通过", "缺失", "依据", "规则", "字段", "材料", "结果", "阈值", "补证", "复核", "必检", "差集", "覆盖", "拦截")
+DISCLOSURE_CUE_WORDS = ("脱敏", "模拟", "示例", "演示", "样例", "示意", "虚拟", "假设")
+CASE_CUE_WORDS = ("案例", "样例", "实测", "审核意见", "某业务", "某系统", "配送平台")
+
+
+def _weighted_cjk_len(text: str) -> float:
+    total = 0.0
+    for ch in text:
+        if "\u4e00" <= ch <= "\u9fff" or ch in "，。！？、：；（）【】《》“”":
+            total += 1.0
+        else:
+            total += 0.55
+    return total
+
+
+HTML_TAG_RE = re.compile(r"<[^>]+>")
+VERIFY_DATA_CUE_WORDS = ("判定", "通过", "未通过", "缺失", "差集", "字段", "规则", "阈值", "必须", "为空", "一致", "清零", "补证", "覆盖", "拦截", "脱敏", "加密", "合规率", "取优", "校验")
+
+
+def _strip_html(text: str) -> str:
+    return HTML_TAG_RE.sub("", text).strip()
+
+
+def _detect_orphan_title_wrap(text: str, width: float, font_size: float) -> str | None:
+    """Detect 1-2 CJK-character orphan tail wrap on bold slide titles."""
+    clean = _strip_html(text)
+    if font_size < 18.0 or width <= 0 or not clean:
+        return None
+    # Bold CJK glyph advance in PowerPoint/LibreOffice is ~1.0x fontSize in px
+    cpl = max(5.0, width / max(10.0, font_size * 1.0))
+    for ln in [s.strip() for s in clean.split("\n") if s.strip()]:
+        wlen = _weighted_cjk_len(ln)
+        if wlen > cpl + 0.35:
+            rem = wlen % cpl
+            if 0.0 < rem <= 2.5:
+                tail = ln[-3:] if len(ln) >= 3 else ln
+                return f"「{tail}」"
+    return None
+
+
+def _extract_table_info(el: dict[str, Any], W: float, H: float) -> dict[str, Any]:
+    b = el.get("bounds") or [0, 0, 0, 0]
+    w, h = float(b[2]), float(b[3])
+    content = el.get("content") or {}
+    rows = content.get("rows") or el.get("rows") or []
+    n_rows = len(rows)
+    n_cols = max((len(r) for r in rows if isinstance(r, list)), default=0)
+    cell_texts: list[str] = []
+    data_texts: list[str] = []
+    min_fs = 12.0
+    cramped = False
+    row_h_avg = h / max(1, n_rows)
+    col_w_avg = w / max(1, n_cols)
+    for r_idx, r in enumerate(rows):
+        if not isinstance(r, list):
+            continue
+        for cell in r:
+            if isinstance(cell, dict):
+                txt = _strip_html(str(cell.get("text") or ""))
+                fs = float(cell.get("fontSize") or 10.5)
+            else:
+                txt = _strip_html(str(cell or ""))
+                fs = 10.5
+            if txt:
+                cell_texts.append(txt)
+                if r_idx > 0:
+                    data_texts.append(txt)
+                min_fs = min(min_fs, fs)
+                est_h = _estimate_text_height(txt, max(30.0, col_w_avg - 10.0), fs, 1.25)
+                if est_h > row_h_avg * 1.45 and len(txt) >= 24:
+                    cramped = True
+    joined = " ".join(cell_texts)
+    data_joined = " ".join(data_texts)
+    return {
+        "n_rows": n_rows,
+        "data_rows": max(0, n_rows - 1),
+        "n_cols": n_cols,
+        "area_ratio": (w * h) / max(1.0, W * H),
+        "text": joined,
+        "data_text": data_joined,
+        "chars": len(re.sub(r"\s+", "", joined)),
+        "min_fs": min_fs,
+        "cramped": cramped or (min_fs < 8.5),
+    }
+
+
+def _evaluate_solution_quality(
+    page_infos: list[dict[str, Any]],
+    effective_genre: str,
+    *,
+    declared_genre: str = "consulting",
+    plan_data: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Evaluate B2B customer-solution content quality (S0-S8) + coverage table, separate from visual hygiene."""
+    if declared_genre == "keynote" or (declared_genre == "auto" and effective_genre == "keynote"):
+        return {
+            "enabled": False,
+            "exempt": True,
+            "exemptReason": "演讲简报体裁（keynote）豁免方案型高密内容检查",
+            "summaryStatus": "EXEMPT",
+            "checks": [],
+            "coverageTable": [],
+        }
+
+    content_pages = [p for p in page_infos if p["pageType"] == "content"]
+    s0_pages: list[str] = []
+    s0_details: list[str] = []
+    s1_pages: list[str] = []
+    s2_pages: list[str] = []
+    s3_pages: list[str] = []
+    s4_pages: list[str] = []
+    s5_pages: list[str] = []
+    s6_pages: list[str] = []
+    s7_pages: list[str] = []
+    s7_details: list[str] = []
+    s5_details: list[str] = []
+    s6_details: list[str] = []
+
+    for p in content_pages:
+        pg = f"P{p['index']:02d}"
+        vis_text = p["visibleText"]
+        vis_chars = p["visibleChars"]
+        notes_txt = p["notesText"]
+        smeta = p.get("solutionMeta") or {}
+
+        # S0: Registered layout required-slots completeness
+        lid = str(smeta.get("layoutId") or "").strip().upper()
+        if lid and lid in SOLUTION_LAYOUT_REGISTRY:
+            req_slots = list(SOLUTION_LAYOUT_REGISTRY[lid].get("requiredSlots") or [])
+            filled_slots = set(smeta.get("filledSlots") or [])
+            missing_slots = [sl for sl in req_slots if sl not in filled_slots]
+            if missing_slots:
+                s0_pages.append(pg)
+                s0_details.append(f"{pg}({lid} 缺必填槽位: {', '.join(missing_slots)})")
+
+        # S1: Check items listed by name only OR remediation-only without verification points/results
+        data_corpus = " ".join(tb.get("data_text", "") for tb in p["tableInfos"]) if p["tableInfos"] else vis_text
+        has_verify_cues = sum(1 for kw in VERIFY_DATA_CUE_WORDS if kw in data_corpus) >= 2
+        has_advice_only_table = any(
+            tb["data_rows"] >= 2
+            and ("建议" in tb["text"] or "复核" in tb["text"])
+            and not any(k in tb["data_text"] for k in ("核验", "规则", "判定", "协议", "差集", "阈值", "必须", "字段", "合规率", "取优", "拦截"))
+            for tb in p["tableInfos"]
+        )
+        if (p["hasCheckNameList"] and not has_verify_cues) or has_advice_only_table:
+            s1_pages.append(pg)
+
+        # S2: Repeated half-page photo + short text layout
+        if p["maxImgAreaRatio"] >= 0.32 and vis_chars < 130 and not p["hasNativeTable"] and not p["hasChart"]:
+            s2_pages.append(pg)
+
+        # S3: Large image (>=35% canvas) not serving business explanation (deterministic screen + semantic review)
+        if p["maxImgAreaRatio"] >= 0.35 and vis_chars < 130 and not p["hasNativeTable"] and not p["hasChart"]:
+            s3_pages.append(pg)
+
+        # S4: Conclusion/case lacks structured evidence or mock/desensitized disclosure
+        has_case_cue = bool(IPV4_RE.search(vis_text)) or any(kw in vis_text for kw in CASE_CUE_WORDS)
+        has_disclosure = any(kw in vis_text for kw in DISCLOSURE_CUE_WORDS)
+        is_verdict_page = any(kw in vis_text for kw in ("未通过", "通过", "审核结论", "案例"))
+        if has_case_cue and is_verdict_page and (not has_disclosure):
+            s4_pages.append(pg)
+
+        # S5: Key business details only in speaker notes, not visible for standalone reading
+        notes_ips = set(IPV4_RE.findall(notes_txt)) - set(IPV4_RE.findall(vis_text))
+        notes_times = set(TIME_RE.findall(notes_txt)) - set(TIME_RE.findall(vis_text))
+        notes_heavier = len(notes_txt) >= 50 and vis_chars < 100 and (len(notes_txt) >= vis_chars * 0.65)
+        if notes_ips or notes_times or notes_heavier:
+            s5_pages.append(pg)
+            reasons = []
+            if notes_ips:
+                reasons.append(f"IP({','.join(sorted(notes_ips)[:2])})仅在备注")
+            if notes_times:
+                reasons.append(f"时间({','.join(sorted(notes_times)[:2])})仅在备注")
+            if notes_heavier and not reasons:
+                reasons.append(f"备注{len(notes_txt)}字/正文仅{vis_chars}字")
+            s5_details.append(f"{pg}({'、'.join(reasons)})")
+
+        # S6: Sparse large table (<=2 data rows occupying >=32% canvas while page body is thin)
+        for tb in p["tableInfos"]:
+            if tb["data_rows"] <= 2 and tb["area_ratio"] >= 0.32 and vis_chars < 130:
+                s6_pages.append(pg)
+                s6_details.append(f"{pg}({tb['data_rows']}数据行占{tb['area_ratio'] * 100:.0f}%画布)")
+                break
+
+        # S7: Orphan CJK title wrap / body overflow / cramped unreadable table
+        p_s7: list[str] = []
+        if p["orphanTitleTail"]:
+            p_s7.append(f"标题孤字换行{p['orphanTitleTail']}")
+        if p["bodyOverflowCount"] > 0:
+            p_s7.append(f"正文估算溢出×{p['bodyOverflowCount']}")
+        if any(tb["cramped"] for tb in p["tableInfos"]):
+            p_s7.append("表格过密或字号<8.5pt")
+        if p_s7:
+            s7_pages.append(pg)
+            s7_details.append(f"{pg}({'、'.join(p_s7)})")
+
+    def _s_chk(
+        cid: str,
+        name: str,
+        mode: str,
+        pages: list[str],
+        fail_threshold: int,
+        reason_ok: str,
+        reason_bad: str,
+        suggestion: str,
+    ) -> dict[str, Any]:
+        if not pages:
+            st = "PASS"
+            rsn = reason_ok
+        elif len(pages) >= fail_threshold:
+            st = "FAIL"
+            rsn = reason_bad
+        else:
+            st = "WARN"
+            rsn = reason_bad
+        return {
+            "id": cid,
+            "name": name,
+            "mode": mode,
+            "status": st,
+            "pages": pages,
+            "reason": rsn,
+            "suggestion": suggestion if pages else "保持当前规范",
+        }
+
+    # Planned check-item coverage table (from solution-plan.yaml if present)
+    coverage_table: list[dict[str, Any]] = []
+    uncovered_items: list[str] = []
+    planned_items = list((plan_data or {}).get("checklist") or [])
+    for item in planned_items:
+        if not isinstance(item, dict):
+            continue
+        code = str(item.get("code") or "").strip()
+        name = str(item.get("name") or "").strip()
+        status_tag = str(item.get("status") or "已实现").strip()
+        matched_pages: list[str] = []
+        for p in content_pages:
+            pg = f"P{p['index']:02d}"
+            smeta = p.get("solutionMeta") or {}
+            ci_list = [str(x) for x in (smeta.get("checkItems") or [])]
+            if (code and (code in ci_list or code in p["visibleText"])) or (name and name in p["visibleText"]):
+                matched_pages.append(pg)
+        is_covered = bool(matched_pages)
+        if not is_covered and status_tag != "待确认":
+            uncovered_items.append(f"{code} {name}".strip())
+        coverage_table.append(
+            {
+                "code": code,
+                "name": name,
+                "status": status_tag,
+                "pages": matched_pages,
+                "materials": str(item.get("materials") or "—"),
+                "verifyPoints": str(item.get("verifyPoints") or "—"),
+                "output": str(item.get("output") or "—"),
+                "covered": is_covered,
+            }
+        )
+
+    checks = [
+        _s_chk(
+            "S0",
+            "登记版式必填槽位完备性",
+            "确定性规则",
+            s0_pages,
+            1,
+            "已登记 SOL-01..SOL-06 版式页均满足必填内容槽位",
+            f"{len(s0_pages)} 页存在登记版式缺槽位：{'; '.join(s0_details)}",
+            "补充缺失的必填内容槽位，或切换更匹配的 SOL 版式/拆分为两页",
+        ),
+        _s_chk(
+            "S1",
+            "检查项覆盖深度（禁仅列名称或仅写建议）",
+            "确定性初筛 + 语义复核",
+            s1_pages,
+            1,
+            "各检查项页均包含核验点、材料或交付结果说明",
+            f"{', '.join(s1_pages)} 仅列出检查项名称或补证建议，缺少具体核验点与判定结果",
+            "改用 SOL-02 add_check_matrix() 补齐「检查对象、所需材料、具体核验点、输出结果」",
+        ),
+        _s_chk(
+            "S2",
+            "反重复「半页照片+短文」模板",
+            "确定性规则",
+            s2_pages if len(s2_pages) >= 2 else [],
+            3,
+            "未出现多页重复半页照片+短文空壳",
+            f"{len(s2_pages)} 页（{', '.join(s2_pages)}）重复半页大图(≥32%)配短文(<130字)",
+            "正文页改用检查项矩阵、证据/结论双栏、通过/未通过案例或跨材料流程版式，实景照仅留封面/过渡",
+        ),
+        _s_chk(
+            "S3",
+            "大面积图片业务说明相关性",
+            "确定性初筛 + 语义复核",
+            s3_pages,
+            2,
+            "正文页未发现大面积无业务说明装饰图",
+            f"{len(s3_pages)} 页（{', '.join(s3_pages)}）图片占画布 ≥35% 且正文偏薄，疑似装饰图挤占业务区（需人工/模型确认业务相关性）",
+            "替换为脱敏截图/报告局部/流程示意图，或缩小移除装饰照释放空间给核验逻辑与证据",
+        ),
+        _s_chk(
+            "S4",
+            "结论证据与模拟案例口径标注",
+            "确定性初筛 + 语义复核",
+            s4_pages,
+            1,
+            "案例与结论页均已显式标明脱敏/模拟口径或具备证据支撑",
+            f"{', '.join(s4_pages)} 含具体案例/判定结论但未在可见区标注「脱敏/模拟/示例」性质",
+            "在案例页眉或底部显式标注「脱敏模拟样例」，并用 add_pass_fail_case() / add_audit_result_sample() 补齐判定依据",
+        ),
+        _s_chk(
+            "S5",
+            "独立阅读完备性（禁关键信息藏备注）",
+            "确定性规则",
+            s5_pages,
+            2,
+            "关键业务实体与说明均已上屏，客户可独立阅读",
+            f"{len(s5_pages)} 页存在信息倒挂：{'; '.join(s5_details)}",
+            "将 IP、时间戳、核验维度与缺失项直接放入页面正文/表格/证据卡，备注仅留讲演衔接",
+        ),
+        _s_chk(
+            "S6",
+            "表格信息密度（禁稀疏大表格）",
+            "确定性规则",
+            s6_pages,
+            2,
+            "原生表格行数与占用面积匹配",
+            f"{len(s6_pages)} 页出现稀疏大表：{'; '.join(s6_details)}",
+            "使用 add_check_matrix() 自适应行高，或在 2–3 行简表下方补充案例对比/判定依据/补证建议模块",
+        ),
+        _s_chk(
+            "S7",
+            "标题孤字换行、正文溢出与表格可读性",
+            "确定性规则",
+            s7_pages,
+            2,
+            "标题换行紧凑、无明显正文溢出或过密表格",
+            f"{len(s7_pages)} 页存在排版可读性隐患：{'; '.join(s7_details)}",
+            "精简标题字数或加宽标题框消除 1–2 字孤行；压缩超长单元格或拆分页面避免溢出",
+        ),
+    ]
+    if planned_items:
+        checks.append(
+            _s_chk(
+                "S8",
+                "计划检查项正文覆盖闭环",
+                "确定性规则",
+                uncovered_items,
+                1,
+                f"计划清单中全部 {len(planned_items)} 项检查项均已在正文页落地覆盖",
+                f"计划清单中有 {len(uncovered_items)} 项缺少对应正文页：{', '.join(uncovered_items)}",
+                "为遗漏的已实现检查项补充对应 SOL-02 检查项详解页或在清单中明确标为「待确认」",
+            )
+        )
+
+    if any(c["status"] == "FAIL" for c in checks):
+        summary_status = "FAIL"
+    elif any(c["status"] == "WARN" for c in checks):
+        summary_status = "WARN"
+    else:
+        summary_status = "PASS"
+    return {
+        "enabled": True,
+        "exempt": False,
+        "exemptReason": None,
+        "summaryStatus": summary_status,
+        "checks": checks,
+        "coverageTable": coverage_table,
+    }
 
 HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 LATIN_START_RE = re.compile(r"^[A-Za-z0-9$]")
@@ -433,6 +805,7 @@ def score_deck(
     visual_scores_c: str | dict[str, Any] | None = None,
     strict_evidence: bool = False,
     buzzwords_path: str | Path | None = None,
+    plan_path: str | Path | None = None,
     source_checked: bool = False,
 ) -> dict[str, Any]:
     """Score a PPTD v2 project OR an external `.pptx` file under Pure Gate + Genre + Dual-Track 100-pt Quality."""
@@ -470,6 +843,7 @@ def score_deck(
                 evidence_c=ev_c,
                 strict_evidence=strict_evidence,
                 buzzwords=buzzwords,
+                plan_path=plan_path,
                 source_checked=source_checked,
             )
     return _score_pptd_project(
@@ -485,6 +859,7 @@ def score_deck(
         evidence_c=ev_c,
         strict_evidence=strict_evidence,
         buzzwords=buzzwords,
+        plan_path=plan_path,
         source_checked=source_checked,
     )
 
@@ -505,6 +880,7 @@ def _score_pptd_project(
     evidence_c: dict[str, str] | None = None,
     strict_evidence: bool = False,
     buzzwords: tuple[str, ...] = AI_BUZZWORDS,
+    plan_path: str | Path | None = None,
     source_checked: bool = False,
 ) -> dict[str, Any]:
     if src_path.is_file() and src_path.suffix.lower() == ".pptd":
@@ -595,10 +971,16 @@ def _score_pptd_project(
         occ_boxes: list[tuple[float, float, float, float]] = []
         small_grid_rects: list[tuple[float, float, float, float]] = []
         has_native_table = False
+        has_chart = False
         has_connector_lines = False
         has_takeaway = False
         takeaway_text = ""
         title_text = ""
+        orphan_title_tail: str | None = None
+        body_overflow_count = 0
+        table_infos: list[dict[str, Any]] = []
+        visible_text_parts: list[str] = []
+        max_img_area_ratio = 0.0
         hardcoded_on_page = 0
         buzz_hits: list[str] = []
         bullet_risk = False
@@ -634,11 +1016,20 @@ def _score_pptd_project(
 
             if et == "table":
                 has_native_table = True
+                tinfo = _extract_table_info(el, W, H)
+                table_infos.append(tinfo)
+                if tinfo["text"]:
+                    visible_text_parts.append(tinfo["text"])
+            elif et == "chart":
+                has_chart = True
             elif et == "line":
                 has_connector_lines = True
 
             if et == "shape" and not is_full_bg:
                 shapes.append((str(el.get("elementId") or ""), x, y, w, h))
+                sh_txt = _strip_html(str((el.get("content") or {}).get("text") or ""))
+                if sh_txt and y < H - 46:
+                    visible_text_parts.append(sh_txt)
                 if y >= H - 96 and h <= 46 and w >= W * 0.80:
                     has_takeaway = True
                 if 30 <= w <= 260 and 18 <= h <= 44 and y >= 95:
@@ -652,6 +1043,8 @@ def _score_pptd_project(
                 fit_raw = c.get("fit") if c.get("fit") is not None else el.get("fit")
                 fit_mode = str(fit_raw.get("mode") or "").lower() if isinstance(fit_raw, dict) else str(fit_raw or "").lower()
                 images.append((str(el.get("elementId") or ""), x, y, w, h, src_img))
+                if src_img and not src_img.endswith(".svg") and not is_full_bg:
+                    max_img_area_ratio = max(max_img_area_ratio, (w * h) / max(1.0, W * H))
                 is_logo_or_chrome = (max(w, h) <= 135) or (y + h <= 92) or (y >= H - 62)
                 if src_img and not src_img.endswith(".svg") and not is_full_bg and not is_logo_or_chrome:
                     content_image_usage[src_img] += 1
@@ -689,8 +1082,12 @@ def _score_pptd_project(
                     primary_fonts.add(ff.strip())
 
                 max_font = max(max_font, fs)
-                if (role == "title" or fs >= 20.0 or (fs >= 18.0 and y <= 145)) and len(txt.strip()) >= 3 and not title_text:
-                    title_text = txt.strip()
+                clean_txt = _strip_html(txt)
+                if y < H - 46 and clean_txt:
+                    visible_text_parts.append(clean_txt)
+                if (role == "title" or fs >= 20.0 or (fs >= 18.0 and y <= 145)) and len(clean_txt) >= 3 and not title_text:
+                    title_text = clean_txt
+                    orphan_title_tail = _detect_orphan_title_wrap(title_text, w, fs)
                 if y >= H - 96 and h <= 46 and w >= W * 0.65:
                     takeaway_text = txt.strip()
                 in_content_zone = 82.0 <= y <= (H - 54.0)
@@ -707,6 +1104,8 @@ def _score_pptd_project(
                     if bw in txt:
                         buzz_hits.append(bw)
                 est_h = _estimate_text_height(txt, w, fs, lh)
+                if role != "title" and in_content_zone and len(txt.strip()) >= 28 and est_h > max(24.0, h) * 1.28:
+                    body_overflow_count += 1
                 texts.append((str(el.get("elementId") or ""), x, y, w, h, fs, est_h, txt))
 
         if has_takeaway:
@@ -792,6 +1191,13 @@ def _score_pptd_project(
         total_centered_body_pages += int(centered_body)
         total_stretched_images += stretched_imgs
 
+        vis_joined = " ".join(visible_text_parts)
+        vis_chars = len(re.sub(r"\s+", "", vis_joined))
+        has_check_name_list = (
+            any(tb["data_rows"] >= 4 and (tb["chars"] / max(1, tb["data_rows"])) <= 45 for tb in table_infos)
+            or (sum(1 for t in texts if 4 <= len(t[7].strip()) <= 20 and t[2] >= 95) >= 6)
+        )
+
         page_infos.append(
             {
                 "index": idx,
@@ -800,6 +1206,17 @@ def _score_pptd_project(
                 "whitespace": ws_ratio,
                 "isDark": is_dark_page,
                 "hasNotes": has_notes,
+                "notesText": notes_txt,
+                "visibleText": vis_joined,
+                "visibleChars": vis_chars,
+                "maxImgAreaRatio": max_img_area_ratio,
+                "hasNativeTable": has_native_table,
+                "hasChart": has_chart,
+                "tableInfos": table_infos,
+                "orphanTitleTail": orphan_title_tail,
+                "bodyOverflowCount": body_overflow_count,
+                "hasCheckNameList": has_check_name_list,
+                "solutionMeta": page_data.get("solutionMeta") if isinstance(page_data.get("solutionMeta"), dict) else {},
                 "outOfMargin": out_of_margin,
                 "buzzwords": buzz_hits,
                 "titleTakeawayDup": title_takeaway_dup,
@@ -1208,6 +1625,20 @@ def _score_pptd_project(
     if is_certified and evidence_count == 0:
         advisories.append("本次人工视觉分未附页码依据（建议用 `V5.1=8@P01:理由` 或 JSON `{score, evidence}` 增强可复核性）")
 
+    plan_data: dict[str, Any] | None = None
+    resolved_plan = Path(plan_path).expanduser().resolve() if plan_path else (root / "solution-plan.yaml")
+    if resolved_plan.is_file():
+        loaded_plan = _load_structured(resolved_plan)
+        if isinstance(loaded_plan, dict):
+            plan_data = loaded_plan
+
+    solution_quality = _evaluate_solution_quality(
+        page_infos,
+        effective_genre,
+        declared_genre=declared_genre,
+        plan_data=plan_data,
+    )
+
     return {
         "title": title,
         "manifest": display_source or str(manifest_path),
@@ -1236,6 +1667,7 @@ def _score_pptd_project(
         "p0_1Status": p0_1_status,
         "arbitrationFlags": arbitration_flags,
         "topFixes": top_fixes,
+        "solutionQuality": solution_quality,
         "autoChecks": auto_checks,
         "qualityChecks": quality_items,
         "slides": slide_scores,
@@ -1400,6 +1832,49 @@ def format_markdown_report(
                     lines.append(f"| **总计** | — | **纯质量总分（卫生仅作封顶不扣分）** | **100** | **{result['totalScore']:.1f}（{result['grade']}）** | 门禁 `{result['gateStatus']}` ({result['hygienePct']:.0f}%) |")
                 else:
                     lines.append(f"| **总计** | — | **纯质量总分（卫生仅作封顶不扣分）** | — | **100** | **{result['totalScore']:.1f}（{result['grade']}）** |")
+
+    # Section: Solution-Mode Content Quality Checks (separate from visual hygiene)
+    sq = result.get("solutionQuality") or {}
+    if sq.get("exempt"):
+        lines.extend(
+            [
+                "",
+                "## 客户方案内容质量检查（与视觉卫生独立展示）",
+                "",
+                f"- **状态**：`EXEMPT`（{sq.get('exemptReason')}）",
+            ]
+        )
+    elif sq.get("enabled"):
+        lines.extend(
+            [
+                "",
+                f"## 客户方案内容质量检查（S0–S8 · 与视觉卫生独立展示，当前 `{sq.get('summaryStatus')}`）",
+                "",
+                "| ID | 检查项 | 判定性质 | 状态 | 命中页码/项 | 触发原因 | 修改建议 |",
+                "| :---: | :--- | :---: | :---: | :--- | :--- | :--- |",
+            ]
+        )
+        for sc in sq.get("checks") or []:
+            pgs = ", ".join(sc["pages"]) if sc["pages"] else "—"
+            lines.append(
+                f"| `{sc['id']}` | {sc['name']} | {sc['mode']} | **{sc['status']}** | {pgs} | {sc['reason']} | {sc['suggestion']} |"
+            )
+        cov_rows = sq.get("coverageTable") or []
+        if cov_rows:
+            lines.extend(
+                [
+                    "",
+                    "### 检查项覆盖表（基于 `solution-plan.yaml`）",
+                    "",
+                    "| 编码 | 检查项 | 状态 | 对应页码 | 输入材料 | 具体核验点 | 输出结果 |",
+                    "| :---: | :--- | :---: | :---: | :--- | :--- | :--- |",
+                ]
+            )
+            for cr in cov_rows:
+                pgs_s = ", ".join(cr["pages"]) if cr["pages"] else ("—" if cr["status"] == "待确认" else "⚠️ 缺失")
+                lines.append(
+                    f"| `{cr['code']}` | {cr['name']} | {cr['status']} | {pgs_s} | {cr['materials']} | {cr['verifyPoints']} | {cr['output']} |"
+                )
 
     # Section 2: 20-item Hygiene Gate Table
     lines.extend(

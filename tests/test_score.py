@@ -314,3 +314,188 @@ def test_r2_srcrect_stretch_page_existence_mandatory_arbitration_and_tails(tmp_p
     assert res_fixed["certified"] is True and res_fixed["totalScore"] is not None
 
 
+def test_solution_quality_s1_to_s7_and_business_layouts(tmp_path: Path) -> None:
+    # 1. Construct a thin baseline-like deck reproducing all 7 defects (S1..S7)
+    bad_dir = tmp_path / "thin-solution"
+    media_dir = bad_dir / "media"
+    media_dir.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (420, 540), (60, 80, 110)).save(media_dir / "photo.png")
+
+    bad = DeckBuilder("薄弱方案回归样例", theme="mckinsey-navy")
+    # P01 cover (exempt from S2/S3)
+    c1 = bad.add_slide("01_cover.page", page_type="cover", notes="封面备注")
+    c1.add_text([48, 120, 420, 60], "安全验收方案", font_size=36, color="$text", bold=True, role="title")
+    c1.add_image([540, 0, 420, 540], "media/photo.png", fit="cover")
+
+    # P02: half-page photo + short text + orphan CJK title wrap + IP hidden in notes (S2, S3, S5, S7)
+    c2 = bad.add_slide("02_photo1.page", notes="示例主机 192.0.2.10 与 192.0.2.11 在 10:15 发现异常，但正文未写出。")
+    c2.add_text([48, 54, 448, 96], "配送平台明天上线，材料齐了吗？", font_size=32, color="$text", bold=True, role="title")
+    c2.add_text([48, 200, 400, 80], "核对接入清单与基本材料。", font_size=13, color="$text", role="body")
+    c2.add_image([540, 0, 420, 540], "media/photo.png", fit="cover")
+
+    # P03: second half-page photo + short text + case verdict without mock disclosure (S2, S3, S4)
+    c3 = bad.add_slide("03_photo2.page", notes="备注")
+    c3.add_text([48, 54, 448, 96], "审核案例结论未通过", font_size=26, color="$text", bold=True, role="title")
+    c3.add_text([48, 200, 400, 80], "案例中主机 10.1.1.8 检查未通过。", font_size=13, color="$text", role="body")
+    c3.add_image([540, 0, 420, 540], "media/photo.png", fit="cover")
+
+    # P04: names-only check table (S1)
+    c4 = bad.add_slide("04_names.page", notes="目录")
+    c4.add_chrome(kicker="LIST", title="全部检查项总览", footer_left="测试", page_num="04 / 05")
+    c4.add_table(
+        [48, 120, 864, 260],
+        rows=[
+            ["分组", "检查项"],
+            ["资产", "IP资产录入"],
+            ["接入", "4A代填登录"],
+            ["账号", "账号自动冻结"],
+            ["日志", "关键操作日志"],
+            ["检测", "漏洞扫描"],
+        ],
+    )
+
+    # P05: sparse 2-data-row table stretched to 294px (S6)
+    c5 = bad.add_slide("05_sparse.page", notes="稀疏表")
+    c5.add_chrome(kicker="TABLE", title="简表占满整页", footer_left="测试", page_num="05 / 05")
+    c5.add_table([54, 182, 852, 294], rows=[["项", "说明", "状态"], ["基线", "合规", "通过"], ["漏扫", "达标", "通过"]])
+    bad.save(bad_dir, manifest_name="bad.pptd")
+
+    res_bad = score_deck(bad_dir, genre="consulting")
+    sq = res_bad["solutionQuality"]
+    assert sq["enabled"] is True and sq["summaryStatus"] in ("WARN", "FAIL")
+    smap = {c["id"]: c for c in sq["checks"]}
+    assert "P04" in smap["S1"]["pages"]
+    assert "P02" in smap["S2"]["pages"] and "P03" in smap["S2"]["pages"]
+    assert "P02" in smap["S3"]["pages"]
+    assert "P03" in smap["S4"]["pages"]
+    assert "P02" in smap["S5"]["pages"]
+    assert "P05" in smap["S6"]["pages"]
+    assert "P02" in smap["S7"]["pages"]
+
+    # Keynote genre must be exempt from solution-mode checks
+    res_keynote = score_deck(bad_dir, genre="keynote")
+    assert res_keynote["solutionQuality"]["exempt"] is True
+
+    # 2. Verify all 5 new business layout builders produce clean, valid PPTD pages passing S1..S7
+    good_dir = tmp_path / "good-solution"
+    good = DeckBuilder("高密客户方案样稿", theme="mckinsey-navy")
+    g1 = good.add_slide("01_matrix.page", notes="检查项矩阵")
+    g1.add_chrome(kicker="01 · MATRIX", title="四项核心检查均明确材料、核验点与判定结果", footer_left="方案", page_num="01 / 05")
+    g1.add_check_matrix(
+        ["检查项", "所需材料", "具体核验点", "判定结果"],
+        [
+            ["IP 资产", "1-15 张平台截图", "识别平台标识并提取 IP 与清单求差集", "missing_ips 为空即通过"],
+            ["4A 代填", "应用属性与访问截图", "核验单点协议=网管协议且系统名/URL一致", "双校验通过即 success"],
+            ["前台日志", "日志查询与明细截图", "跨图汇聚时间、账号、来源 IP 三要素", "三要素齐全即通过"],
+            ["漏洞扫描", "JS/HTML 报告 ZIP", "多包按 IP 取优合并并核验高中危=0", "无漏扫且高中危=0 通过"],
+        ],
+        column_widths=[0.16, 0.24, 0.34, 0.26],
+        summary="14 项能力均采用原生结构化输出，明确缺失材料与复核依据。",
+    )
+    g2 = good.add_slide("02_ev.page", notes="证据与结论")
+    g2.add_chrome(kicker="02 · EVIDENCE", title="4A 代填核验通过视觉与程序双重比对拦截错配", footer_left="方案", page_num="02 / 05")
+    g2.add_evidence_verdict_split(
+        left_title="客户提交材料（脱敏模拟）",
+        evidence_items=[("系统标识", "客户服务平台 / 10.128.36.25"), ("截图提取", "单点协议=CAS协议，地址=10.128.36.99")],
+        right_title="智能体审核结论",
+        verdict_badge="FAIL",
+        findings=[("核验点 1", "单点协议非网管协议"), ("核验点 2", "系统名与地址均不匹配")],
+        remediation="更正 4A 协议配置并补传含基础属性与访问信息的完整截图。",
+    )
+    g3 = good.add_slide("03_pf.page", notes="通过与未通过对比")
+    g3.add_chrome(kicker="03 · CASE", title="前台日志审计通过跨图汇聚精准定位缺失字段", footer_left="方案", page_num="03 / 05")
+    g3.add_pass_fail_case(
+        case_meta="脱敏模拟案例 · 8.6.3 前台日志（POST /log-manager/frontend-log/by-file）",
+        fail_block={"title": "未通过样例", "status": "FAIL", "rows": [("提交材料", "2 张截图仅含时间与账号"), ("判定依据", "缺来源 IP 检索或字段列")]},
+        pass_block={"title": "整改后通过样例", "status": "PASS", "rows": [("提交材料", "补齐来源 IP 列与筛选栏"), ("判定依据", "时间/账号/IP 三要素齐全")]},
+    )
+    g4 = good.add_slide("04_flow.page", notes="跨材料流程")
+    g4.add_chrome(kicker="04 · FLOW", title="多包复测自动按主机取优并兜底资产漏扫", footer_left="方案", page_num="04 / 05")
+    g4.add_cross_material_flow(
+        [
+            {"step": "STEP 01", "title": "安全解压校验", "body": "防炸弹与格式探测", "output": "识别 JS/HTML"},
+            {"step": "STEP 02", "title": "逐包解析提取", "body": "提取超/高/中/低危数", "output": "scan_ips_info"},
+            {"step": "STEP 03", "title": "按 IP 取优合并", "body": "复测覆盖初扫记录", "output": "risk_data 汇总"},
+            {"step": "STEP 04", "title": "差集判定交付", "body": "比对 ip_list 定位漏扫", "output": "AlgorithmResult"},
+        ],
+        bottom_note="复测无需整网重扫，支持多 ZIP 自动合并并隔离不适配模版。",
+    )
+    g5 = good.add_slide("05_result.page", notes="审核结果样例")
+    g5.add_chrome(kicker="05 · SAMPLE", title="结构化审核单直接驱动客户补证与复测闭环", footer_left="方案", page_num="05 / 05")
+    g5.add_audit_result_sample(
+        header_meta=[("检查项编码", "8.9.3 漏洞扫描"), ("接口状态", "status: fail"), ("复测取优", "2/3 主机达标")],
+        status_label="需补扫复测",
+        findings=["10.224.128.1 复测后高中危清零", "10.224.128.2 扫描无高中危漏洞"],
+        missing_items=["缺扫资产：10.224.128.3"],
+        next_actions=["仅对缺失主机补扫并上传补充 ZIP"],
+    )
+    good.save(good_dir, manifest_name="good.pptd")
+
+    res_good = score_deck(good_dir, genre="consulting")
+    assert res_good["summary"]["errors"] == 0
+    assert res_good["solutionQuality"]["summaryStatus"] == "PASS"
+    md_good = format_markdown_report(res_good)
+    assert "客户方案内容质量检查" in md_good
+
+
+def test_solution_layout_registry_s0_slots_and_s8_coverage_plan(tmp_path: Path) -> None:
+    import yaml
+    from openppt.layout import SOLUTION_LAYOUT_REGISTRY
+
+    assert set(SOLUTION_LAYOUT_REGISTRY.keys()) == {"SOL-01", "SOL-02", "SOL-03", "SOL-04", "SOL-05", "SOL-06"}
+
+    deck_dir = tmp_path / "plan-deck"
+    deck = DeckBuilder("版式登记与覆盖表测试", theme="mckinsey-navy")
+    # Slide 1: SOL-01 capability panorama (valid)
+    p1 = deck.add_slide("01_panorama.page", notes="能力全景")
+    p1.add_chrome(kicker="01 · PANORAMA", title="四大环节全面覆盖客户上线验收问题", footer_left="测试", page_num="01 / 02")
+    p1.add_capability_panorama(
+        [
+            {"code": "01", "stage": "资产与接入", "agents": "8.1.1 IP 资产 · 8.4.4 4A 代填", "question": "确认纳管主机与单点协议合规"},
+            {"code": "02", "stage": "日志与检测", "agents": "8.6.3 前台日志 · 8.9.3 漏洞扫描", "question": "确认可追溯三要素与高中危清零"},
+        ],
+        summary="全部 4 项核心能力均已映射到客户验收环节。",
+    )
+    p1.set_solution_meta(check_items=["8.1.1", "8.4.4"])
+
+    # Slide 2: intentionally declare SOL-02 with missing required slot `verify_points` + advice-only table
+    p2 = deck.add_slide("02_incomplete.page", notes="不完整页")
+    p2.add_chrome(kicker="02 · CHECK", title="访问控制检查项复核建议", footer_left="测试", page_num="02 / 02")
+    p2.add_table(
+        [48, 110, 864, 150],
+        rows=[
+            ["智能体", "现有材料", "复核建议"],
+            ["4A 代填登录", "首页截图", "补充登录过程截图"],
+            ["账号自动冻结", "冻结列表", "补充策略截图"],
+        ],
+    )
+    p2.set_solution_meta(layout_id="SOL-02", filled_slots=["materials", "output"], check_items=["8.4.4"])
+    deck.save(deck_dir, manifest_name="plan.pptd")
+
+    # Plan lists 8.1.1, 8.4.4 (covered) and 8.9.3 (uncovered!)
+    plan_file = deck_dir / "solution-plan.yaml"
+    plan_file.write_text(
+        yaml.safe_dump(
+            {
+                "checklist": [
+                    {"code": "8.1.1", "name": "IP 资产录入", "status": "已实现", "materials": "1-15张截图", "verifyPoints": "IP差集", "output": "missing_ips"},
+                    {"code": "8.4.4", "name": "4A 代填登录", "status": "已实现", "materials": "4A配置截图", "verifyPoints": "网管协议+地址比对", "output": "status"},
+                    {"code": "8.8.5", "name": "数据安全应急预案", "status": "已实现", "materials": "Word预案", "verifyPoints": "前4核心维度必过", "output": "缺失维度清单"},
+                ]
+            },
+            allow_unicode=True,
+        ),
+        encoding="utf-8",
+    )
+
+    res = score_deck(deck_dir, genre="report")
+    smap = {c["id"]: c for c in res["solutionQuality"]["checks"]}
+    assert "P02" in smap["S0"]["pages"]  # missing verify_points slot on SOL-02
+    assert "P02" in smap["S1"]["pages"]  # advice-only table without verify points
+    assert smap["S8"]["status"] == "FAIL" and any("8.8.5" in x for x in smap["S8"]["pages"])
+    md = format_markdown_report(res)
+    assert "检查项覆盖表" in md and "8.8.5" in md
+
+
+
+

@@ -36,6 +36,65 @@ def list_textures() -> list[str]:
     return sorted(p.stem for p in TEXTURES_DIR.glob("*.svg"))
 
 
+# Registered 6 customer-solution layouts (inspired by Swiss-grid layout registry)
+SOLUTION_LAYOUT_REGISTRY: dict[str, dict[str, Any]] = {
+    "SOL-01": {
+        "id": "SOL-01",
+        "name": "能力全景",
+        "builder": "add_capability_panorama",
+        "requiredSlots": ["stage_groups", "customer_questions"],
+        "bestFor": "开篇/能力总览：展示业务环节、对应智能体与解决的客户问题",
+        "imagePolicy": "优先纯 $token 矢量构图或原生图表，禁用装饰性半页实景照",
+        "capacity": "3–5 个业务环节，正文 160–280 字",
+    },
+    "SOL-02": {
+        "id": "SOL-02",
+        "name": "检查项详解",
+        "builder": "add_check_matrix",
+        "requiredSlots": ["materials", "verify_points", "output"],
+        "bestFor": "检查项矩阵：交代检查对象、输入材料、具体核验点与输出结果",
+        "imagePolicy": "原生 PowerPoint 表格 + 底部要点条，不插无关实景图",
+        "capacity": "2–5 个检查项，行高按行数自适应",
+    },
+    "SOL-03": {
+        "id": "SOL-03",
+        "name": "证据与结论",
+        "builder": "add_evidence_verdict_split",
+        "requiredSlots": ["evidence_excerpt", "key_fields", "verdict_basis", "audit_opinion"],
+        "bestFor": "左栏材料摘录与关键字段，右栏判定依据、审核意见与补证建议",
+        "imagePolicy": "可附脱敏截图或报告局部（≤35% 且带标注），禁止仿真伪造客户截图",
+        "capacity": "3–4 组证据字段 + 2–3 条核验发现 + 1 条补证建议",
+    },
+    "SOL-04": {
+        "id": "SOL-04",
+        "name": "通过与未通过对照",
+        "builder": "add_pass_fail_case",
+        "requiredSlots": ["fail_case", "pass_case", "verdict_diff"],
+        "bestFor": "同一检查条件下的两组材料对比与判定差异说明",
+        "imagePolicy": "双栏结构化对比卡片，显式标明模拟/脱敏口径",
+        "capacity": "左右各 3–4 组键值（材料/提取信息/判定依据/整改输出）",
+    },
+    "SOL-05": {
+        "id": "SOL-05",
+        "name": "跨材料核验",
+        "builder": "add_cross_material_flow",
+        "requiredSlots": ["material_links", "diff_check", "followup_action"],
+        "bestFor": "两份及以上材料的关联字段、差异比对与复核流转",
+        "imagePolicy": "3–4 阶段有向流程卡片 + 底部约束/指标带",
+        "capacity": "3–4 阶段，每阶段 30–65 字 + 产物标签",
+    },
+    "SOL-06": {
+        "id": "SOL-06",
+        "name": "审核结果样例",
+        "builder": "add_audit_result_sample",
+        "requiredSlots": ["target_object", "verdict", "reason", "missing_materials", "remediation"],
+        "bestFor": "还原后端真实审核输出单（对象、结论、原因、缺失材料与补证建议）",
+        "imagePolicy": "结构化审核单，显式标明脱敏模拟输出",
+        "capacity": "3–4 项元数据 + 3 栏明细（各 2–4 条）",
+    },
+}
+
+
 class SlideBuilder:
     """Programmatic builder for a single `.page` file (960x540 baseline)."""
 
@@ -56,8 +115,33 @@ class SlideBuilder:
         self.size = size
         self.default_font = dict(default_font or DEFAULT_FONT)
         self.elements: list[dict[str, Any]] = []
+        self.solution_meta: dict[str, Any] = {}
         self._seq = 0
         self._textures: set[str] = set()
+
+    def set_solution_meta(
+        self,
+        *,
+        layout_id: str | None = None,
+        customer_question: str | None = None,
+        check_items: list[str] | None = None,
+        image_specs: list[dict[str, Any]] | None = None,
+        filled_slots: list[str] | None = None,
+    ) -> SlideBuilder:
+        """Attach backwards-compatible optional solution-mode metadata to this slide."""
+        if layout_id:
+            self.solution_meta["layoutId"] = layout_id
+        if customer_question:
+            self.solution_meta["customerQuestion"] = customer_question
+        if check_items is not None:
+            self.solution_meta["checkItems"] = list(check_items)
+        if image_specs is not None:
+            self.solution_meta["imageSpecs"] = list(image_specs)
+        if filled_slots is not None:
+            existing = set(self.solution_meta.get("filledSlots") or [])
+            existing.update(filled_slots)
+            self.solution_meta["filledSlots"] = sorted(existing)
+        return self
 
     def _uid(self, prefix: str) -> str:
         self._seq += 1
@@ -749,6 +833,290 @@ class SlideBuilder:
                 self.add_text([x + 14, y + col_h - 28, step_w - 28, 20], tag, font_size=10, color=phase_c, bold=True, role="note")
         return self
 
+    def add_capability_panorama(
+        self,
+        stages: list[dict[str, str]],
+        *,
+        summary: str = "",
+        summary_label: str = "覆盖结论",
+        top: float = 104,
+        h: float = 326,
+    ) -> SlideBuilder:
+        """SOL-01: Capability panorama mapping business stages -> agents -> customer questions."""
+        n = max(2, min(5, len(stages)))
+        gap = 12.0
+        row_h = (h - gap * (n - 1)) / n
+        for i, st in enumerate(stages[:n]):
+            yy = top + i * (row_h + gap)
+            is_hi = i == 0
+            self.add_shape([48, yy, 188, row_h], shape_name="roundRect", adjustments=[3500], fill="$primary" if is_hi else "$primarySoft", border_color="$primary", border_width=1.0)
+            self.add_text([60, yy + 10, 164, 18], st.get("code", f"0{i + 1}"), font_size=9.5, color="$primarySoft" if is_hi else "$primary", bold=True, role="note")
+            self.add_text([60, yy + 28, 164, max(24.0, row_h - 34.0)], st.get("stage", ""), font_size=12, color="$bg" if is_hi else "$primary", bold=True, line_height=1.25, role="label")
+            self.add_shape([248, yy, 326, row_h], shape_name="roundRect", adjustments=[3500], fill="$surface", border_color="$border")
+            self.add_text([262, yy + 8, 298, 18], "已启用智能体能力", font_size=9.5, color="$muted", bold=True, role="note")
+            self.add_text([262, yy + 26, 298, max(26.0, row_h - 32.0)], st.get("agents", ""), font_size=10.5, color="$text", line_height=1.32, role="body")
+            self.add_shape([586, yy, 326, row_h], shape_name="roundRect", adjustments=[3500], fill="$bg", border_color="$border")
+            self.add_text([600, yy + 8, 298, 18], "解决的客户核心问题", font_size=9.5, color="$primary", bold=True, role="note")
+            self.add_text([600, yy + 26, 298, max(26.0, row_h - 32.0)], st.get("question", ""), font_size=10.5, color="$text", line_height=1.32, role="body")
+
+        filled = ["stage_groups"]
+        if any(st.get("question") for st in stages[:n]):
+            filled.append("customer_questions")
+        self.set_solution_meta(layout_id="SOL-01", filled_slots=filled)
+        if summary:
+            self.add_takeaway_bar(summary, label=summary_label, y=min(446.0, top + h + 14.0))
+        return self
+
+    def add_check_matrix(
+        self,
+        headers: list[str],
+        rows: list[list[str]],
+        *,
+        column_widths: list[float] | None = None,
+        top: float = 104,
+        max_height: float = 326,
+        highlight_col: int | None = None,
+        summary: str = "",
+        summary_label: str = "核验要点",
+    ) -> SlideBuilder:
+        """Native PowerPoint check-item matrix with row-adaptive height (avoids sparse stretched tables)."""
+        n_cols = max(1, len(headers))
+        row_h = min(78.0, max(38.0, (max_height - 34.0) / max(1, len(rows))))
+        table_h = min(max_height, 34.0 + len(rows) * row_h)
+        hdr_ratio = round(34.0 / table_h, 4)
+        body_ratio = round((1.0 - hdr_ratio) / max(1, len(rows)), 4)
+        row_heights = [hdr_ratio] + [body_ratio] * len(rows)
+        col_ws = column_widths or [round(1.0 / n_cols, 4)] * n_cols
+
+        table_rows: list[list[dict[str, Any]]] = [
+            [{"text": h, "bold": True, "fill": "$primary", "color": "$bg", "fontSize": 10.5} for h in headers]
+        ]
+        for r_idx, row in enumerate(rows):
+            bg_c = "$surface" if r_idx % 2 == 1 else "$bg"
+            styled: list[dict[str, Any]] = []
+            for c_idx, cell in enumerate(row[:n_cols]):
+                is_hi = highlight_col is not None and c_idx == highlight_col
+                styled.append(
+                    {
+                        "text": str(cell),
+                        "bold": c_idx == 0 or is_hi,
+                        "fill": "$primarySoft" if is_hi else bg_c,
+                        "color": "$primary" if is_hi else "$text",
+                        "fontSize": 10.0,
+                    }
+                )
+            table_rows.append(styled)
+
+        self.add_table([48, top, 864, round(table_h, 1)], table_rows, column_widths=col_ws, row_heights=row_heights)
+        hdr_joined = " ".join(headers)
+        slots_filled: list[str] = []
+        if any(k in hdr_joined for k in ("材料", "模版", "输入", "对象", "检查项")):
+            slots_filled.append("materials")
+        if any(k in hdr_joined for k in ("核验", "逻辑", "解析", "规则", "实现")):
+            slots_filled.append("verify_points")
+        if any(k in hdr_joined for k in ("判定", "输出", "结果", "建议", "状态", "边界")):
+            slots_filled.append("output")
+        self.set_solution_meta(layout_id="SOL-02", filled_slots=slots_filled)
+        if summary:
+            bar_y = min(444.0, top + table_h + 14.0)
+            self.add_takeaway_bar(summary, label=summary_label, y=bar_y)
+        return self
+
+    def add_evidence_verdict_split(
+        self,
+        *,
+        left_title: str,
+        evidence_items: list[tuple[str, str]],
+        right_title: str,
+        verdict_badge: str,
+        findings: list[tuple[str, str]],
+        remediation: str,
+        disclosure: str = "脱敏模拟样例",
+        top: float = 104,
+        h: float = 368,
+    ) -> SlideBuilder:
+        """Left raw material/evidence excerpt + right structured verification findings & remediation."""
+        left_w, gap, right_w = 408.0, 20.0, 436.0
+        lx, rx = 48.0, 48.0 + left_w + gap
+
+        self.add_shape([lx, top, left_w, h], shape_name="roundRect", adjustments=[4000], fill="$surface", border_color="$border")
+        self.add_text([lx + 16, top + 14, left_w - 130, 22], left_title, font_size=13, color="$primary", bold=True, role="label")
+        if disclosure:
+            self.add_badge([lx + left_w - 114, top + 12, 98, 22], disclosure, filled=False)
+        self.add_line([lx + 16, top + 44, left_w - 32, 0], color="$border", width=0.75)
+
+        n_ev = max(1, len(evidence_items))
+        ev_slot = min(76.0, (h - 62.0) / n_ev)
+        for i, (k, v) in enumerate(evidence_items):
+            yy = top + 54.0 + i * ev_slot
+            self.add_shape([lx + 16, yy, left_w - 32, ev_slot - 8.0], shape_name="roundRect", adjustments=[3500], fill="$bg", border_color="$border")
+            self.add_text([lx + 26, yy + 6, left_w - 52, 18], k, font_size=10.5, color="$primary", bold=True, role="label")
+            self.add_text([lx + 26, yy + 24, left_w - 52, max(26.0, ev_slot - 34.0)], v, font_size=10.5, color="$text", line_height=1.32, role="body")
+
+        self.add_shape([rx, top, right_w, h], shape_name="roundRect", adjustments=[4000], fill="$bg", border_color="$primary", border_width=1.2)
+        self.add_text([rx + 16, top + 14, right_w - 136, 22], right_title, font_size=13, color="$text", bold=True, role="label")
+        self.add_badge([rx + right_w - 118, top + 12, 102, 22], verdict_badge, filled=True)
+        self.add_line([rx + 16, top + 44, right_w - 32, 0], color="$border", width=0.75)
+
+        rem_h = 88.0
+        n_f = max(1, len(findings))
+        f_slot = min(68.0, (h - 62.0 - rem_h) / n_f)
+        for i, (fk, fv) in enumerate(findings):
+            yy = top + 52.0 + i * f_slot
+            self.add_text([rx + 16, yy, right_w - 32, 18], fk, font_size=10.5, color="$primary", bold=True, role="label")
+            self.add_text([rx + 16, yy + 18, right_w - 32, max(24.0, f_slot - 22.0)], fv, font_size=10.5, color="$text", line_height=1.32, role="body")
+
+        rem_y = top + h - rem_h - 10.0
+        self.add_shape([rx + 16, rem_y, right_w - 32, rem_h], shape_name="roundRect", adjustments=[4000], fill="$primarySoft", border_color="$primary", border_width=0.75)
+        self.add_text([rx + 28, rem_y + 8, right_w - 56, 18], "复核与补证建议", font_size=10.5, color="$primary", bold=True, role="label")
+        self.add_text([rx + 28, rem_y + 27, right_w - 56, rem_h - 33.0], remediation, font_size=10.5, color="$text", line_height=1.32, role="body")
+        slots_filled = []
+        if evidence_items:
+            slots_filled.extend(["evidence_excerpt", "key_fields"])
+        if findings:
+            slots_filled.append("verdict_basis")
+        if verdict_badge and remediation:
+            slots_filled.append("audit_opinion")
+        self.set_solution_meta(layout_id="SOL-03", filled_slots=slots_filled)
+        return self
+
+    def add_pass_fail_case(
+        self,
+        *,
+        case_meta: str,
+        fail_block: dict[str, Any],
+        pass_block: dict[str, Any],
+        top: float = 102,
+        h: float = 374,
+    ) -> SlideBuilder:
+        """Side-by-side FAIL vs PASS business case showing materials, findings, basis, and remediation."""
+        self.add_shape([48, top, 864, 34], shape_name="roundRect", adjustments=[4000], fill="$surface", border_color="$border")
+        self.add_text([62, top + 7, 836, 20], case_meta, font_size=10.5, color="$primary", bold=True, role="label")
+
+        card_y = top + 44.0
+        card_h = h - 44.0
+        col_w, gap = 422.0, 20.0
+        specs = [
+            (48.0, fail_block, "$surface", "$accent", False),
+            (48.0 + col_w + gap, pass_block, "$primarySoft", "$primary", True),
+        ]
+        for cx, blk, fill_c, accent_c, is_pass in specs:
+            self.add_shape([cx, card_y, col_w, card_h], shape_name="roundRect", adjustments=[4000], fill=fill_c, border_color=accent_c, border_width=1.2)
+            self.add_text([cx + 16, card_y + 12, col_w - 122, 22], blk.get("title", "通过样例" if is_pass else "未通过样例"), font_size=13, color=accent_c, bold=True, role="label")
+            self.add_badge([cx + col_w - 104, card_y + 10, 88, 22], blk.get("status", "PASS" if is_pass else "FAIL"), filled=is_pass)
+            self.add_line([cx + 16, card_y + 42, col_w - 32, 0], color="$border", width=0.75)
+
+            rows = blk.get("rows") or []
+            n_r = max(1, len(rows))
+            slot = (card_h - 54.0) / n_r
+            for ri, (rk, rv) in enumerate(rows):
+                ry = card_y + 48.0 + ri * slot
+                self.add_text([cx + 16, ry, col_w - 32, 18], rk, font_size=10.5, color=accent_c, bold=True, role="label")
+                self.add_text([cx + 16, ry + 18, col_w - 32, max(24.0, slot - 22.0)], rv, font_size=10.5, color="$text", line_height=1.32, role="body")
+        slots_filled = []
+        if fail_block.get("rows"):
+            slots_filled.append("fail_case")
+        if pass_block.get("rows"):
+            slots_filled.append("pass_case")
+        if fail_block.get("rows") and pass_block.get("rows"):
+            slots_filled.append("verdict_diff")
+        self.set_solution_meta(layout_id="SOL-04", filled_slots=slots_filled)
+        return self
+
+    def add_cross_material_flow(
+        self,
+        stages: list[dict[str, str]],
+        *,
+        bottom_note: str = "",
+        top: float = 112,
+        h: float = 248,
+    ) -> SlideBuilder:
+        """3-to-4 stage cross-material verification pipeline with directional connectors."""
+        n = max(2, min(4, len(stages)))
+        gap = 22.0
+        card_w = (864.0 - gap * (n - 1)) / n
+        for i, st in enumerate(stages[:n]):
+            cx = 48.0 + i * (card_w + gap)
+            is_hi = i == (n - 2)
+            self.add_shape(
+                [cx, top, card_w, h],
+                shape_name="roundRect",
+                adjustments=[4500],
+                fill="$primarySoft" if is_hi else "$surface",
+                border_color="$primary" if is_hi else "$border",
+                border_width=1.4 if is_hi else 1.0,
+            )
+            self.add_badge([cx + 14, top + 14, 72, 22], st.get("step", f"STEP 0{i + 1}"), filled=is_hi)
+            self.add_text([cx + 14, top + 44, card_w - 28, 24], st.get("title", ""), font_size=13, color="$primary" if is_hi else "$text", bold=True, role="label")
+            self.add_line([cx + 14, top + 74, card_w - 28, 0], color="$border", width=0.75)
+            self.add_text([cx + 14, top + 84, card_w - 28, h - 134.0], st.get("body", ""), font_size=10.5, color="$text", line_height=1.42, role="body")
+            if st.get("output"):
+                self.add_shape([cx + 14, top + h - 42.0, card_w - 28, 30.0], shape_name="roundRect", adjustments=[3500], fill="$bg", border_color="$border")
+                self.add_text([cx + 22, top + h - 36.0, card_w - 44, 18.0], st["output"], font_size=9.5, color="$primary", bold=True, role="note")
+            if i < n - 1:
+                ay = top + h / 2.0
+                self.add_line([cx + card_w + 3.0, ay, gap - 6.0, 0], color="$primary", width=1.6, end_arrow=True)
+        if bottom_note:
+            self.add_takeaway_bar(bottom_note, label="流转结论", y=min(444.0, top + h + 20.0))
+        slots_filled = ["material_links"]
+        if len(stages) >= 3:
+            slots_filled.append("diff_check")
+        if bottom_note or any(st.get("output") for st in stages[:n]):
+            slots_filled.append("followup_action")
+        self.set_solution_meta(layout_id="SOL-05", filled_slots=slots_filled)
+        return self
+
+    def add_audit_result_sample(
+        self,
+        *,
+        header_meta: list[tuple[str, str]],
+        status_label: str,
+        findings: list[str],
+        missing_items: list[str],
+        next_actions: list[str],
+        disclosure: str = "脱敏模拟输出",
+        top: float = 104,
+        h: float = 316,
+    ) -> SlideBuilder:
+        """Structured audit-result deliverable card (check_code, status, findings, missing items, next actions)."""
+        self.add_shape([48, top, 864, 56], shape_name="roundRect", adjustments=[3500], fill="$primary", border_color="$primary")
+        n_meta = max(1, len(header_meta))
+        m_w = 680.0 / n_meta
+        for i, (mk, mv) in enumerate(header_meta):
+            mx = 64.0 + i * m_w
+            self.add_text([mx, top + 8, m_w - 10, 16], mk, font_size=9.5, color="$primarySoft", role="note")
+            self.add_text([mx, top + 26, m_w - 10, 22], mv, font_size=12, color="$bg", bold=True, role="label")
+        self.add_badge([760, top + 16, 136, 24], status_label, filled=False)
+
+        body_y = top + 68.0
+        body_h = h - 98.0
+        cols = [
+            (48.0, 326.0, "智能体核验发现（reason）", findings, "$bg", "$primary"),
+            (390.0, 250.0, "缺失材料 / 缺扫资产", missing_items, "$surface", "$accent"),
+            (656.0, 256.0, "整改与复核建议", next_actions, "$primarySoft", "$primary"),
+        ]
+        for cx, cw, ctitle, items, fill_c, accent_c in cols:
+            self.add_shape([cx, body_y, cw, body_h], shape_name="roundRect", adjustments=[4000], fill=fill_c, border_color="$border")
+            self.add_text([cx + 14, body_y + 12, cw - 28, 22], ctitle, font_size=12, color=accent_c, bold=True, role="label")
+            self.add_line([cx + 14, body_y + 40, cw - 28, 0], color="$border", width=0.75)
+            body_text = "\n".join(f"{idx + 1}. {it}" for idx, it in enumerate(items))
+            self.add_text([cx + 14, body_y + 48, cw - 28, body_h - 58.0], body_text, font_size=10.5, color="$text", line_height=1.45, role="body")
+
+        self.add_text([48, top + h - 22, 864, 18], f"口径声明：{disclosure}（数据结构严格对齐后端 AlgorithmResult Schema，具体业务值已脱敏处理）", font_size=9.5, color="$muted", role="note")
+        slots_filled = []
+        if header_meta:
+            slots_filled.append("target_object")
+        if status_label:
+            slots_filled.append("verdict")
+        if findings:
+            slots_filled.append("reason")
+        if missing_items:
+            slots_filled.append("missing_materials")
+        if next_actions:
+            slots_filled.append("remediation")
+        self.set_solution_meta(layout_id="SOL-06", filled_slots=slots_filled)
+        return self
+
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
             "pageType": self.page_type,
@@ -757,6 +1125,8 @@ class SlideBuilder:
         }
         if self.notes:
             out["notes"] = self.notes
+        if self.solution_meta:
+            out["solutionMeta"] = self.solution_meta
         return out
 
 

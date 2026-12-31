@@ -174,6 +174,7 @@ def _cmd_score(args: argparse.Namespace) -> int:
         visual_scores_c=args.visual_c,
         strict_evidence=args.strict_evidence,
         buzzwords_path=args.buzzwords,
+        plan_path=args.plan,
         source_checked=args.source_checked,
     )
 
@@ -420,6 +421,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_score.add_argument("--visual-c", dest="visual_c", help="Judge C partial/full tie-breaker scores for flagged arbitration items")
     p_score.add_argument("--strict-evidence", action="store_true", help="Require page citations (P01/全稿) for any visual item scoring <70%%")
     p_score.add_argument("--buzzwords", help="Custom YAML file overriding built-in config/buzzwords.yaml")
+    p_score.add_argument("--plan", help="Optional solution-plan.yaml checklist for check-item coverage audit")
     p_score.add_argument("--source-checked", action="store_true", help="Mark P0-1 data/rule fidelity as verified against source doc")
     p_score.add_argument("--no-rubric", action="store_true", help="Omit empty quality table when visual scores are not provided")
     p_score.add_argument("--min-score", type=float, default=None, help="Exit with code 1 if score is below threshold or Gate=BLOCK")
