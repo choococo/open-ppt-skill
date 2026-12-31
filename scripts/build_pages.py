@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import json
 import re
 import shutil
@@ -714,10 +715,18 @@ def build_site(out_dir: Path) -> None:
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Copy pure-static Studio frontend files
+    # 1. Copy pure-static Studio frontend files (with cache-busting query hashes in index.html)
     for src_file in sorted(STUDIO_DIR.iterdir()):
         if src_file.is_file():
             shutil.copy2(src_file, out_dir / src_file.name)
+    index_out = out_dir / "index.html"
+    if index_out.is_file():
+        app_hash = hashlib.sha256((out_dir / "app.js").read_bytes()).hexdigest()[:8]
+        css_hash = hashlib.sha256((out_dir / "styles.css").read_bytes()).hexdigest()[:8]
+        html = index_out.read_text(encoding="utf-8")
+        html = html.replace('href="./styles.css"', f'href="./styles.css?v={css_hash}"')
+        html = html.replace('src="./app.js"', f'src="./app.js?v={app_hash}"')
+        index_out.write_text(html, encoding="utf-8")
 
     # 2. Copy public media used by the live showcase deck
     static_data_dir = out_dir / "static-data"

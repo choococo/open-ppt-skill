@@ -529,21 +529,46 @@ async function loadStaticIconDb() {
 
 function resolveStaticIcon(db, rawName) {
   if (!db || !db.icons) return null;
-  const raw = String(rawName || "").trim();
+  const raw = String(rawName || "").trim().toLowerCase();
   if (!raw) return null;
   const aliases = db.aliases || {};
-  const candidates = [raw];
-  if (!raw.includes(":")) {
-    candidates.push(`fas:${raw}`, `far:${raw}`, `fab:${raw}`);
-  } else {
-    candidates.push(raw.split(":", 2)[1]);
-  }
-  for (const cand of candidates) {
-    const target = aliases[cand] || cand;
+  const lookup = (key) => {
+    const target = aliases[key] || key;
     const entry = db.icons[target];
     if (Array.isArray(entry) && entry.length >= 3) {
-      return { name: raw, viewBox: [Number(entry[0]) || 512, Number(entry[1]) || 512], path: String(entry[2]) };
+      return { name: String(rawName).trim(), viewBox: [Number(entry[0]) || 512, Number(entry[1]) || 512], path: String(entry[2]) };
     }
+    return null;
+  };
+
+  // Direct hit (e.g. "fas:users", "far:heart", "fab:github")
+  const direct = lookup(raw);
+  if (direct) return direct;
+
+  // Normalize Font Awesome class / prefix variants:
+  // "fa-solid fa-users", "fas fa-users", "fa-users", "far:users", "fa:users", "users"
+  let shortName = raw;
+  let preferredPrefix = null;
+  if (raw.includes(":")) {
+    const [pfx, rest] = raw.split(":", 2);
+    if (pfx === "fas" || pfx === "far" || pfx === "fab") preferredPrefix = pfx;
+    shortName = rest.replace(/^fa-/, "");
+  } else {
+    const tokens = raw.split(/\s+/).filter(Boolean);
+    for (const tok of tokens) {
+      if (tok === "fas" || tok === "fa-solid") preferredPrefix = "fas";
+      else if (tok === "far" || tok === "fa-regular") preferredPrefix = "far";
+      else if (tok === "fab" || tok === "fa-brands") preferredPrefix = "fab";
+      else shortName = tok.replace(/^fa-/, "");
+    }
+  }
+
+  const prefixes = preferredPrefix
+    ? [preferredPrefix, ...["fas", "far", "fab"].filter((p) => p !== preferredPrefix)]
+    : ["fas", "far", "fab"];
+  for (const pfx of prefixes) {
+    const hit = lookup(`${pfx}:${shortName}`);
+    if (hit) return hit;
   }
   return null;
 }
@@ -562,7 +587,7 @@ async function fetchAndRegisterIcons(names) {
     if (Object.keys(resolved).length > 0) {
       registerIcons(resolved);
       renderAll();
-      if (state.presenting) renderPresentationSlide();
+      if (state.presenting) renderPresentSlide();
     }
     return;
   }
