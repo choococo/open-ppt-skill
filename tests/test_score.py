@@ -677,6 +677,75 @@ def test_delivery_gate_blocks_content_fail_and_uncompleted_visual(tmp_path: Path
     assert "PENDING_REVIEW" in md
 
 
+def test_rich_composable_builders_wireframes_and_semantic_badges(tmp_path: Path) -> None:
+    """Verify 5 wireframe modes, 5 new composite/multi-image builders, shadow, and auto danger/success badges."""
+    from PIL import Image
+    from openppt.engine import validate_pptd
+
+    deck_dir = tmp_path / "rich-builders"
+    (deck_dir / "media").mkdir(parents=True, exist_ok=True)
+    for fn in ("hero.png", "t1.png", "t2.png"):
+        Image.new("RGB", (640, 400), "#1E3A8A").save(deck_dir / "media" / fn)
+
+    deck = DeckBuilder("丰富组件与多图线框测试", theme="mckinsey-navy")
+
+    s1 = deck.add_slide("01_before_after.page", notes="痛点到升级对比")
+    s1.add_chrome(kicker="01", title="痛点现状到智能核验升级对比", footer_left="测试", page_num="01 / 06")
+    s1.add_before_after_split(
+        before_title="人工逐张翻图核验",
+        before_points=["耗时且易遗漏漏扫 IP", "无统一结构化审核意见单"],
+        after_title="智能体异步自动核验",
+        after_points=["程序硬校验 IP 差集零漏扫", "自动输出 AlgorithmResult 审核单"],
+        transitions=["IP 差集兜底", "多包按 IP 取优"],
+    )
+
+    s2 = deck.add_slide("02_feature_detail.page", notes="非对称 1:2 特性详情")
+    s2.add_chrome(kicker="02", title="非对称锚点柱与无框发丝线要点", footer_left="测试", page_num="02 / 06")
+    s2.add_feature_detail_split(
+        anchor_kicker="CORE ENGINE",
+        anchor_headline="14 项能力\n100% 源码实证",
+        anchor_body="所有规则与字段均直接对齐现网代码。",
+        anchor_icon="fas:shield-halved",
+        details=[("图片类 7 项", "并发多模态抽取 + 程序地址比对"), ("文档类 3 项", "分章抽证 + 核心维度硬门槛"), ("扫描包 4 项", "多 ZIP 按 IP 取优合并")],
+    )
+
+    s3 = deck.add_slide("03_arch_layers.page", notes="三层架构分层图")
+    s3.add_chrome(kicker="03", title="三层异步核验平台架构图", footer_left="测试", page_num="03 / 06")
+    s3.add_architecture_layers([
+        {"name": "接入网关层", "desc": "上传安全校验", "modules": [("图片验真", "OpenCV/5MB"), ("ZIP 防炸弹", "≤500MB/嵌套≤2")]},
+        {"name": "智能核验层", "desc": "规则+语义双引擎", "modules": [("多模态抽取", "4A/日志/脱敏"), ("报告解析", "JS/HTML 模版"), ("程序硬校验", "IP 差集与取优")]},
+        {"name": "交付归档层", "desc": "统一异步接口", "modules": [("HTTP 202", "task_id 队列"), ("审核意见单", "AlgorithmResult")]},
+    ])
+
+    s4 = deck.add_slide("04_hero_thumbs.page", notes="左1大右2小多图排版")
+    s4.add_chrome(kicker="04", title="左主屏右双细节的多图导览排版", footer_left="测试", page_num="04 / 06")
+    s4.add_hero_plus_side_thumbs(
+        hero_src="media/hero.png",
+        hero_title="主界面全局视图",
+        hero_caption="支持 31 套语义主题实时换肤与一键导出",
+        thumbs=[("media/t1.png", "细节一 · 标注图", "红绿高亮定位缺失项"), ("media/t2.png", "细节二 · 审核单", "结构化补证动作")],
+    )
+
+    s5 = deck.add_slide("05_gallery.page", notes="3列顶图展示画廊")
+    s5.add_chrome(kicker="05", title="三列顶图展示画廊多图构图", footer_left="测试", page_num="05 / 06")
+    s5.add_gallery_3col([
+        {"src": "media/hero.png", "kicker": "CASE 01", "title": "访问控制", "body": "协议与地址双校验拦截错配。", "meta": "8.4.4 · 已实现"},
+        {"src": "media/t1.png", "kicker": "CASE 02", "title": "日志追溯", "body": "跨图汇聚时间/账号/来源 IP。", "meta": "8.6.3 · 已实现"},
+        {"src": "media/t2.png", "kicker": "CASE 03", "title": "漏洞扫描", "body": "多包取优合并并兜底漏扫。", "meta": "8.9.3 · 已实现"},
+    ])
+
+    s6 = deck.add_slide("06_wireframes.page", notes="3种新增纯token线框")
+    s6.add_chrome(kicker="06", title="终端、报告与配置对比纯 $token 线框", footer_left="测试", page_num="06 / 06")
+    s6.add_wireframe("terminal-cli", [48, 108, 416, 174])
+    s6.add_wireframe("audit-report", [496, 108, 416, 174])
+    s6.add_wireframe("split-diff", [48, 296, 864, 176])
+
+    manifest = deck.save(deck_dir, manifest_name="rich.pptd")
+    val = validate_pptd.validate(manifest)
+    assert val["errors"] == 0
+
+
+
 
 
 

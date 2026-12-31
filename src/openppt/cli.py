@@ -88,7 +88,67 @@ def _cmd_init(args: argparse.Namespace) -> int:
     return 0
 
 
+def _try_reuse_running_studio(host: str, port: int, workspace_dir: str | None) -> str | None:
+    """If an OpenPPT Studio instance is already listening on host:port, switch its workspace and return URL."""
+    import urllib.error
+    import urllib.request
+
+    base = f"http://{host}:{port}"
+    try:
+        with urllib.request.urlopen(f"{base}/api/health", timeout=0.6) as resp:
+            if resp.status != 200:
+                return None
+    except (urllib.error.URLError, OSError, TimeoutError):
+        return None
+    if workspace_dir:
+        payload = json.dumps({"path": str(Path(workspace_dir).expanduser().resolve())}).encode("utf-8")
+        req = urllib.request.Request(
+            f"{base}/api/workspace/open",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=2.0):
+                pass
+        except (urllib.error.URLError, OSError, TimeoutError):
+            pass
+    return f"{base}/"
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
+    existing_url = _try_reuse_running_studio(args.host, args.port, args.dir)
+    if existing_url:
+        print(f"OpenPPT Studio already running at {existing_url}")
+        if args.dir:
+            print(f"Switched live workspace -> {Path(args.dir).expanduser().resolve()}")
+        if args.open:
+            webbrowser.open(existing_url)
+        return 0
+
+    if getattr(args, "daemon", False):
+        cmd = [sys.executable, "-m", "openppt", "serve", "--host", args.host, "--port", str(args.port)]
+        if args.dir:
+            cmd.extend(["--dir", str(Path(args.dir).expanduser().resolve())])
+        subprocess.Popen(
+            cmd,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        import time
+        url = f"http://{args.host}:{args.port}/"
+        for _ in range(20):
+            if _try_reuse_running_studio(args.host, args.port, None):
+                break
+            time.sleep(0.1)
+        print(f"OpenPPT Studio started in background at {url}")
+        if args.dir:
+            print(f"Workspace: {Path(args.dir).expanduser().resolve()}")
+        if args.open:
+            webbrowser.open(url)
+        return 0
+
     server = create_studio_server(
         host=args.host,
         port=args.port,
@@ -424,6 +484,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--dir", help="PPTD project directory to open on startup")
     p_serve.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
     p_serve.add_argument("--port", type=int, default=55173, help="Bind port (default: 55173)")
+    p_serve.add_argument("--daemon", action="store_true", help="Launch Studio in background (or reuse running instance on same port)")
     p_serve.add_argument("--open", action="store_true", help="Open Studio in default browser")
     p_serve.set_defaults(func=_cmd_serve)
 

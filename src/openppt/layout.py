@@ -212,6 +212,7 @@ class SlideBuilder:
         border_width: float = 1.0,
         adjustments: list[int] | None = None,
         opacity: float | None = None,
+        shadow: bool | dict[str, Any] = False,
         element_id: str | None = None,
     ) -> dict[str, Any]:
         el: dict[str, Any] = {
@@ -228,6 +229,8 @@ class SlideBuilder:
             el["border"] = {"style": "solid", "color": border_color, "width": border_width}
         if opacity is not None:
             el["opacity"] = opacity
+        if shadow:
+            el["shadow"] = shadow if isinstance(shadow, dict) else {"blur": 8, "offset": [0, 3], "color": "#0F172A1A"}
         self.elements.append(el)
         return el
 
@@ -357,7 +360,7 @@ class SlideBuilder:
         return el
 
     def add_wireframe(self, kind: str = "saas-window", bounds: list[float] | None = None) -> SlideBuilder:
-        """Insert a pure-$token abstract UI wireframe (`saas-window` or `mobile-frame`)."""
+        """Insert a pure-$token abstract UI wireframe (`saas-window`, `mobile-frame`, `terminal-cli`, `audit-report`, `split-diff`)."""
         if kind == "mobile-frame":
             fx, fy, fw, fh = bounds or [640, 114, 224, 326]
             self.add_shape([fx, fy, fw, fh], shape_name="roundRect", adjustments=[12000], fill="$bg", border_color="$text", border_width=1.8)
@@ -366,6 +369,49 @@ class SlideBuilder:
             self.add_text([fx + 22, fy + 40, fw - 44, 36], "核心状态总览\n99.4% 健康度", font_size=11, color="$bg", bold=True, line_height=1.3)
             self.add_shape([fx + 14, fy + 42 + fh * 0.25, fw - 28, fh * 0.22], shape_name="roundRect", adjustments=[8000], fill="$surface", border_color="$border", border_width=1.0)
             self.add_shape([fx + 14, fy + 54 + fh * 0.47, fw - 28, fh * 0.22], shape_name="roundRect", adjustments=[8000], fill="$surface2", border_color="$border", border_width=1.0)
+            return self
+        if kind == "terminal-cli":
+            tx, ty, tw, th = bounds or [48, 114, 420, 300]
+            self.add_shape([tx, ty, tw, th], shape_name="roundRect", adjustments=[5000], fill="$text", border_color="$border", border_width=1.0, shadow=True)
+            self.add_shape([tx + 1, ty + 1, tw - 2, 26], shape_name="rect", fill="$primary", border_color=None)
+            self.add_text([tx + 14, ty + 5, tw - 28, 16], "● ● ●   terminal · audit-cli --verify", font_size=9.5, color="$bg", role="note")
+            self.add_text(
+                [tx + 16, ty + 40, tw - 32, th - 54],
+                "$ openppt validate ./deck --design\n[PASS] pages=15 errors=0 warnings=0\n$ openppt score ./deck --strict-delivery\n[OK] Gate=93% PASS | S0-S10=PASS\n[OK] Status=DELIVERABLE",
+                font_size=10.5,
+                color="$primarySoft",
+                line_height=1.55,
+                role="body",
+            )
+            return self
+        if kind == "audit-report":
+            rx, ry, rw, rh = bounds or [48, 114, 410, 316]
+            self.add_shape([rx, ry, rw, rh], shape_name="roundRect", adjustments=[4000], fill="$bg", border_color="$border", border_width=1.2, shadow=True)
+            self.add_shape([rx + 1, ry + 1, rw - 2, 36], shape_name="rect", fill="$primary", border_color=None)
+            self.add_text([rx + 16, ry + 9, rw - 32, 20], "合规审核报告局部示意（纯 $token 线框）", font_size=11, color="$bg", bold=True, role="label")
+            self.add_shape([rx + 16, ry + 50, rw - 32, min(62, max(32, rh * 0.24))], shape_name="roundRect", adjustments=[3500], fill="$surface", border_color="$border")
+            self.add_text([rx + 26, ry + 56, rw - 52, min(48, max(24, rh * 0.20))], "已命中条款：协议校验通过、组织职责完备\n关键字段：system_name / ip_list / risk_data", font_size=10, color="$text", line_height=1.35, role="body")
+            mid_y = ry + 58 + min(62, max(32, rh * 0.24))
+            mid_h = min(74, max(36, (ry + rh - 14) - mid_y))
+            self.add_shape([rx + 16, mid_y, rw - 32, mid_h], shape_name="roundRect", adjustments=[3500], fill="$primarySoft", border_color="$primary", border_width=1.2)
+            self.add_text([rx + 26, mid_y + 8, rw - 52, max(22, mid_h - 14)], "重点核验标注区：缺失项与补证建议高亮定位\n状态：输出结构化 reason 与缺失资产清单", font_size=10, color="$primary", bold=True, line_height=1.35, role="body")
+            bot_y = mid_y + mid_h + 10
+            if (ry + rh - 14) - bot_y >= 34:
+                bot_h = (ry + rh - 14) - bot_y
+                self.add_shape([rx + 16, bot_y, rw - 32, bot_h], shape_name="roundRect", adjustments=[3500], fill="$surface2", border_color="$border")
+                self.add_text([rx + 26, bot_y + 8, rw - 52, max(20, bot_h - 14)], "底部签审与时间戳归档区（可替换为真实报告局部）", font_size=9.5, color="$muted", role="note")
+            return self
+        if kind == "split-diff":
+            dx, dy, dw, dh = bounds or [48, 114, 864, 290]
+            half = (dw - 16) / 2
+            self.add_shape([dx, dy, half, dh], shape_name="roundRect", adjustments=[4000], fill="$surface", border_color="$border", border_width=1.0)
+            self.add_text([dx + 14, dy + 10, half - 28, 20], "- 变更前 / 问题配置（BEFORE）", font_size=11, color="#DC2626", bold=True, role="label")
+            self.add_line([dx + 14, dy + 36, half - 28, 0], color="$border", width=0.75)
+            self.add_text([dx + 14, dy + 46, half - 28, dh - 60], "- protocol: CAS_LEGACY\n- target_url: https://10.128.36.99/old\n- missing_ips: ['10.224.128.3']\n- status: fail", font_size=10.5, color="$text", line_height=1.55, role="body")
+            self.add_shape([dx + half + 16, dy, half, dh], shape_name="roundRect", adjustments=[4000], fill="$primarySoft", border_color="$primary", border_width=1.2)
+            self.add_text([dx + half + 30, dy + 10, half - 28, 20], "+ 整改后 / 合规配置（AFTER）", font_size=11, color="#15803D", bold=True, role="label")
+            self.add_line([dx + half + 30, dy + 36, half - 28, 0], color="$border", width=0.75)
+            self.add_text([dx + half + 30, dy + 46, half - 28, dh - 60], "+ protocol: 网管协议 (4A_PROXY)\n+ target_url: https://10.128.36.25:8443/csmp\n+ missing_ips: []\n+ status: success", font_size=10.5, color="$text", line_height=1.55, role="body")
             return self
         wx, wy, ww, wh = bounds or [430, 114, 482, 322]
         bar_h = 26
@@ -457,21 +503,49 @@ class SlideBuilder:
         text: str,
         *,
         filled: bool = False,
+        tone: str = "default",
         font_size: float = 9.5,
     ) -> SlideBuilder:
+        resolved_tone = tone
+        if resolved_tone == "auto":
+            up = text.upper()
+            if any(k in up for k in ("FAIL", "BLOCK", "ERROR", "未通过", "阻断", "缺扫", "缺 ", "缺失", "不合规", "需补扫")):
+                resolved_tone = "danger"
+            elif any(k in up for k in ("PASS", "SUCCESS", "OK", "通过", "达标", "合规")):
+                resolved_tone = "success"
+            elif any(k in up for k in ("WARN", "待确认", "模拟", "脱敏")):
+                resolved_tone = "warning"
+            else:
+                resolved_tone = "default"
+        if resolved_tone == "danger":
+            bg_c = "#DC2626" if filled else "#FEE2E2"
+            bd_c = "#DC2626"
+            fg_c = "#FFFFFF" if filled else "#B91C1C"
+        elif resolved_tone == "success":
+            bg_c = "#15803D" if filled else "#DCFCE7"
+            bd_c = "#15803D"
+            fg_c = "#FFFFFF" if filled else "#166534"
+        elif resolved_tone == "warning":
+            bg_c = "#D97706" if filled else "#FEF3C7"
+            bd_c = "#D97706"
+            fg_c = "#FFFFFF" if filled else "#92400E"
+        else:
+            bg_c = "$primary" if filled else "$surface"
+            bd_c = "$primary"
+            fg_c = "$bg" if filled else "$primary"
         self.add_shape(
             bounds,
             shape_name="roundRect",
             adjustments=[50000],
-            fill="$primary" if filled else "$surface",
-            border_color="$primary",
+            fill=bg_c,
+            border_color=bd_c,
             border_width=1.0,
         )
         self.add_text(
             bounds,
             text,
             font_size=font_size,
-            color="$bg" if filled else "$primary",
+            color=fg_c,
             bold=True,
             align=["center", "middle"],
             line_height=1.1,
@@ -968,9 +1042,9 @@ class SlideBuilder:
         # Directional connector visually linking Left Evidence -> Right Verdict
         self.add_line([lx + left_w + 3.0, top + h / 2.0, gap - 6.0, 0], color="$primary", width=1.8, end_arrow=True)
 
-        self.add_shape([rx, top, right_w, h], shape_name="roundRect", adjustments=[4000], fill="$bg", border_color="$primary", border_width=1.2)
+        self.add_shape([rx, top, right_w, h], shape_name="roundRect", adjustments=[4000], fill="$bg", border_color="$primary", border_width=1.2, shadow=True)
         self.add_text([rx + 16, top + 14, right_w - 136, 22], right_title, font_size=13, color="$text", bold=True, role="label")
-        self.add_badge([rx + right_w - 118, top + 12, 102, 22], verdict_badge, filled=True)
+        self.add_badge([rx + right_w - 118, top + 12, 102, 22], verdict_badge, filled=True, tone="auto")
         self.add_line([rx + 16, top + 44, right_w - 32, 0], color="$border", width=0.75)
 
         rem_h = 88.0
@@ -1016,9 +1090,9 @@ class SlideBuilder:
             (48.0 + col_w + gap, pass_block, "$primarySoft", "$primary", True),
         ]
         for cx, blk, fill_c, accent_c, is_pass in specs:
-            self.add_shape([cx, card_y, col_w, card_h], shape_name="roundRect", adjustments=[4000], fill=fill_c, border_color=accent_c, border_width=1.2)
+            self.add_shape([cx, card_y, col_w, card_h], shape_name="roundRect", adjustments=[4000], fill=fill_c, border_color=accent_c, border_width=1.2, shadow=True)
             self.add_text([cx + 16, card_y + 12, col_w - 122, 22], blk.get("title", "通过样例" if is_pass else "未通过样例"), font_size=13, color=accent_c, bold=True, role="label")
-            self.add_badge([cx + col_w - 104, card_y + 10, 88, 22], blk.get("status", "PASS" if is_pass else "FAIL"), filled=is_pass)
+            self.add_badge([cx + col_w - 104, card_y + 10, 88, 22], blk.get("status", "PASS" if is_pass else "FAIL"), filled=True, tone="auto")
             self.add_line([cx + 16, card_y + 42, col_w - 32, 0], color="$border", width=0.75)
 
             rows = blk.get("rows") or []
@@ -1318,6 +1392,176 @@ class SlideBuilder:
             self.add_line([cx, col_top, col_w, 0], color="$primary" if i == 0 else "$border", width=1.6 if i == 0 else 0.75)
             self.add_text([cx, col_top + 10.0, col_w, 22], ct, font_size=12.5, color="$text", bold=True, role="label")
             self.add_text([cx, col_top + 36.0, col_w, 108.0], cb, font_size=10.5, color="$muted", line_height=1.42, role="body")
+        return self
+
+    # --- Rich Composable Business, Multi-Image & Architecture Builders ---
+
+    def add_before_after_split(
+        self,
+        *,
+        before_title: str,
+        before_points: list[str],
+        after_title: str,
+        after_points: list[str],
+        transitions: list[str] | None = None,
+        top: float = 108,
+        h: float = 352,
+    ) -> SlideBuilder:
+        """Asymmetric Before -> Center Transition Pills -> After transformation split."""
+        side_w, mid_w, gap = 334.0, 168.0, 14.0
+        lx = 48.0
+        mx = lx + side_w + gap
+        rx = mx + mid_w + gap
+
+        self.add_shape([lx, top, side_w, h], shape_name="roundRect", adjustments=[4000], fill="$surface", border_color="$border", border_width=1.0)
+        self.add_badge([lx + 16, top + 14, 92, 22], "BEFORE · 现状", filled=False, tone="danger")
+        self.add_text([lx + 16, top + 46, side_w - 32, 24], before_title, font_size=14, color="$text", bold=True, role="label")
+        self.add_line([lx + 16, top + 76, side_w - 32, 0], color="$border", width=0.75)
+        self.add_text([lx + 16, top + 88, side_w - 32, h - 102], "\n\n".join(f"— {pt}" for pt in before_points), font_size=11, color="$muted", line_height=1.44, role="body")
+
+        self.add_shape([rx, top, side_w, h], shape_name="roundRect", adjustments=[4000], fill="$primarySoft", border_color="$primary", border_width=1.4, shadow=True)
+        self.add_badge([rx + 16, top + 14, 92, 22], "AFTER · 升级", filled=True, tone="success")
+        self.add_text([rx + 16, top + 46, side_w - 32, 24], after_title, font_size=14, color="$primary", bold=True, role="label")
+        self.add_line([rx + 16, top + 76, side_w - 32, 0], color="$primary", width=0.75)
+        self.add_text([rx + 16, top + 88, side_w - 32, h - 102], "\n\n".join(f"— {pt}" for pt in after_points), font_size=11, color="$text", line_height=1.44, role="body")
+
+        pills = transitions or ["效率跃迁", "质量闭环", "零漏检"]
+        n_p = max(1, min(4, len(pills)))
+        slot = h / (n_p + 1)
+        for i, lbl in enumerate(pills[:n_p]):
+            py = top + slot * (i + 1) - 16.0
+            self.add_line([mx - 10.0, py + 16.0, 12.0, 0], color="$primary", width=1.4)
+            self.add_badge([mx, py, mid_w, 32], f"{lbl} →", filled=True, font_size=10.5)
+            self.add_line([mx + mid_w, py + 16.0, 12.0, 0], color="$primary", width=1.4, end_arrow=True)
+        return self
+
+    def add_feature_detail_split(
+        self,
+        *,
+        anchor_kicker: str,
+        anchor_headline: str,
+        anchor_body: str,
+        details: list[tuple[str, str]],
+        anchor_icon: str | None = None,
+        top: float = 108,
+        h: float = 356,
+    ) -> SlideBuilder:
+        """Asymmetric 1:2 split — left dark $primary anchor pillar (34%) + right frameless hairline detail list (66%)."""
+        left_w, gap = 300.0, 32.0
+        rx, right_w = 48.0 + left_w + gap, 864.0 - left_w - gap
+
+        self.add_shape([48, top, left_w, h], shape_name="roundRect", adjustments=[4000], fill="$primary", border_color="$primary", shadow=True)
+        cy = top + 20.0
+        if anchor_icon:
+            self.add_icon([66, cy, 22, 22], anchor_icon, color="$primarySoft")
+            cy += 34.0
+        self.add_text([66, cy, left_w - 36, 18], anchor_kicker, font_size=10, color="$primarySoft", bold=True, role="label")
+        self.add_text([66, cy + 24.0, left_w - 36, 92], anchor_headline, font_size=24, color="$bg", bold=True, line_height=1.24, role="label")
+        self.add_line([66, cy + 124.0, left_w - 36, 0], color="$primarySoft", width=0.75)
+        self.add_text([66, cy + 138.0, left_w - 36, max(60.0, (top + h) - (cy + 150.0))], anchor_body, font_size=11.5, color="$primarySoft", line_height=1.48, role="body")
+
+        n_d = max(1, len(details))
+        slot = h / n_d
+        for i, (dk, dv) in enumerate(details):
+            ry = top + i * slot
+            self.add_line([rx, ry, right_w, 0], color="$primary" if i == 0 else "$border", width=1.6 if i == 0 else 0.75)
+            self.add_text([rx, ry + 10.0, 34, 22], f"0{i + 1}", font_size=11, color="$primary", bold=True, role="note")
+            self.add_text([rx + 36, ry + 8.0, right_w - 36, 22], dk, font_size=13, color="$text", bold=True, role="label")
+            self.add_text([rx + 36, ry + 34.0, right_w - 36, max(28.0, slot - 42.0)], dv, font_size=11, color="$muted", line_height=1.42, role="body")
+        return self
+
+    def add_architecture_layers(
+        self,
+        layers: list[dict[str, Any]],
+        *,
+        top: float = 108,
+        h: float = 356,
+    ) -> SlideBuilder:
+        """3-to-4 horizontal architecture layers (left dark tier label + right module blocks + downward connectors)."""
+        n = max(2, min(4, len(layers)))
+        gap = 18.0
+        row_h = (h - gap * (n - 1)) / n
+        label_w = 176.0
+        mod_area_x = 48.0 + label_w + 14.0
+        mod_area_w = 864.0 - label_w - 14.0
+        for i, lyr in enumerate(layers[:n]):
+            ry = top + i * (row_h + gap)
+            self.add_shape([48, ry, label_w, row_h], shape_name="roundRect", adjustments=[3500], fill="$primary" if i == 0 else "$text", border_color=None)
+            self.add_text([60, ry + 10, label_w - 24, 22], str(lyr.get("name") or f"Layer {i + 1}"), font_size=12.5, color="$bg", bold=True, role="label")
+            if lyr.get("desc"):
+                self.add_text([60, ry + 34, label_w - 24, row_h - 42], str(lyr["desc"]), font_size=9.8, color="$primarySoft", line_height=1.3, role="note")
+            mods = list(lyr.get("modules") or [])
+            nm = max(1, len(mods))
+            mgap = 12.0
+            mw = (mod_area_w - mgap * (nm - 1)) / nm
+            for j, m in enumerate(mods):
+                mx = mod_area_x + j * (mw + mgap)
+                m_title = m[0] if isinstance(m, (list, tuple)) else str(m)
+                m_sub = m[1] if isinstance(m, (list, tuple)) and len(m) > 1 else ""
+                self.add_shape([mx, ry, mw, row_h], shape_name="roundRect", adjustments=[3500], fill="$primarySoft" if i == 0 else "$surface", border_color="$primary" if i == 0 else "$border")
+                self.add_text([mx + 12, ry + 10, mw - 24, 22], m_title, font_size=11.5, color="$primary" if i == 0 else "$text", bold=True, role="label")
+                if m_sub:
+                    self.add_text([mx + 12, ry + 34, mw - 24, row_h - 42], m_sub, font_size=10, color="$muted", line_height=1.32, role="body")
+            if i < n - 1:
+                self.add_line([48.0 + label_w / 2.0, ry + row_h + 2.0, 0, gap - 4.0], color="$primary", width=1.6, end_arrow=True)
+        return self
+
+    def add_hero_plus_side_thumbs(
+        self,
+        *,
+        hero_src: str,
+        hero_title: str,
+        hero_caption: str,
+        thumbs: list[tuple[str, str, str]],
+        top: float = 104,
+        h: float = 368,
+    ) -> SlideBuilder:
+        """Multi-image layout: left 60% hero visual + caption, right 40% stacked detail thumbnails."""
+        left_w, gap = 524.0, 20.0
+        rx, right_w = 48.0 + left_w + gap, 864.0 - left_w - gap
+
+        self.add_shape([48, top, left_w, h], shape_name="roundRect", adjustments=[4000], fill="$surface", border_color="$border", shadow=True)
+        self.add_image([60, top + 12, left_w - 24, h - 86], hero_src, fit="cover", border_color="$border", border_width=0.75)
+        self.add_text([60, top + h - 66, left_w - 24, 22], hero_title, font_size=13, color="$primary", bold=True, role="label")
+        self.add_text([60, top + h - 42, left_w - 24, 34], hero_caption, font_size=10.5, color="$muted", line_height=1.35, role="caption")
+
+        n_t = max(1, min(2, len(thumbs)))
+        tgap = 14.0
+        th = (h - tgap * (n_t - 1)) / n_t
+        for i, (tsrc, ttitle, tcap) in enumerate(thumbs[:n_t]):
+            ty = top + i * (th + tgap)
+            self.add_shape([rx, ty, right_w, th], shape_name="roundRect", adjustments=[4000], fill="$bg", border_color="$border")
+            self.add_image([rx + 10, ty + 10, right_w - 20, th - 64], tsrc, fit="cover", border_color="$border", border_width=0.5)
+            self.add_text([rx + 10, ty + th - 48, right_w - 20, 20], ttitle, font_size=11.5, color="$text", bold=True, role="label")
+            self.add_text([rx + 10, ty + th - 26, right_w - 20, 20], tcap, font_size=9.8, color="$muted", role="caption")
+        return self
+
+    def add_gallery_3col(
+        self,
+        items: list[dict[str, str]],
+        *,
+        top: float = 104,
+        h: float = 368,
+    ) -> SlideBuilder:
+        """Multi-image 3-column showcase gallery: 16:10 top photo + kicker + title + description + bottom metric."""
+        n = max(2, min(3, len(items)))
+        gap = 18.0
+        col_w = (864.0 - gap * (n - 1)) / n
+        img_h = round(col_w * 0.56)
+        for i, it in enumerate(items[:n]):
+            cx = 48.0 + i * (col_w + gap)
+            self.add_shape([cx, top, col_w, h], shape_name="roundRect", adjustments=[4000], fill="$bg", border_color="$border", shadow=True)
+            if it.get("src"):
+                self.add_image([cx + 10, top + 10, col_w - 20, img_h], it["src"], fit="cover", border_color="$border", border_width=0.5)
+            y_cur = top + img_h + 20.0
+            if it.get("kicker"):
+                self.add_text([cx + 14, y_cur, col_w - 28, 16], it["kicker"], font_size=9.5, color="$primary", bold=True, role="label")
+                y_cur += 18.0
+            self.add_text([cx + 14, y_cur, col_w - 28, 22], it.get("title", ""), font_size=13, color="$text", bold=True, role="label")
+            self.add_text([cx + 14, y_cur + 26.0, col_w - 28, max(36.0, (top + h - 40.0) - (y_cur + 26.0))], it.get("body", ""), font_size=10.5, color="$muted", line_height=1.4, role="body")
+            if it.get("meta"):
+                self.add_line([cx + 14, top + h - 34.0, col_w - 28, 0], color="$border", width=0.5)
+                self.add_text([cx + 14, top + h - 26.0, col_w - 28, 18], it["meta"], font_size=10, color="$primary", bold=True, role="note")
         return self
 
     def to_dict(self) -> dict[str, Any]:

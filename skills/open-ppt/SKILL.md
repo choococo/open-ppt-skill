@@ -66,7 +66,8 @@ python3 <skill_dir>/scripts/run_openppt.py <command> [args...]
   - **信号优先矢量图标（Signal-Only）**：仅在需要快速视觉辨认（状态、动作、类别映射）时使用离线 FA7 图标（`elementType: icon` / `sb.add_icon([x, y, 18, 18], "fas:...")`），全稿统一实心或线框风格；**文字已清楚时主动留白，绝不堆无信息价值的装饰图标与无意义英文/拼音**。
   - **真表格 / 真图表红线（禁形状拼假表）**：凡属明细对照、矩阵评估或 ≥ 3 组数值对比，一律使用原生 OOXML `elementType: table` 或 `elementType: chart`（`bar`、`line`、`pie`/`doughnut`、`area`、`radar`、`waterfall`、`funnel`、`sankey`），**严禁用 `shape + text` 拼假表格或假图表**；优先呈现同比/目标/占比变化等**防追问对比视角**，而非重复孤立总额。
   - **联网找图优先 + 「搜不到就不用」降级策略**：封面/章节页需要视觉图时，宿主可联网优先按 `<实体>+<色调>+<构图> unsplash/pexels` 最多检索 2 次免版权高清图下载至 `media/`；**若无网络、返回 404 或搜不到强相关高清图，立刻放弃配图绝不硬凑**，自动降级为内置本地素材包（2,163 枚离线 FA7 矢量图标 `add_icon`、3 套纯 `$token` SVG 底纹、`add_wireframe` 原型线框）或 **瑞士风无框发丝线版式**（`add_swiss_statement` / `add_swiss_kpi_tower` / `add_swiss_duo_hairline` / `add_swiss_wide_hero`）。原始产品截图可用 `openppt frame` 纯 Python 无损装裱统一比例与底纹。
-  - **多图排版与抽象线框**：结合真实产品截图或免版权实拍图（本地存入 `media/`，`fit: cover/contain`）使用 `L15–L18` 复合构图；缺真实截图时用纯 `$token` 抽象原型线框（`sb.add_wireframe("saas-window" | "mobile-frame")`）替代空盒子。
+  - **多图排版与 5 类纯 `$token` 抽象线框**：结合真实截图或免版权图使用 `add_hero_plus_side_thumbs`（左 1 大 + 右 2 小）、`add_gallery_3col`（3 列顶图画廊）、`add_portfolio_4col`、`add_list_plus_collage`、`add_showcase_1plus4`；缺真实截图时用 5 类纯 `$token` 线框（`add_wireframe("saas-window" | "mobile-frame" | "terminal-cli" | "audit-report" | "split-diff")`）替代空盒子。
+  - **丰富复合业务组件与双栏对比**：打破单调等宽双栏，按内容组合选用 `add_before_after_split`（痛点旧态→指标跃迁胶囊→方案新态）、`add_feature_detail_split`（左 34% 深色锚点柱 + 右 66% 无框发丝线要点）、`add_architecture_layers`（3–4 层横向架构分层+向下箭头）、瑞士风无框发丝线（`add_swiss_cover` / `add_swiss_statement` / `add_swiss_kpi_tower` / `add_swiss_duo_hairline` / `add_swiss_wide_hero` / `add_swiss_split_closing`）与客户方案 `SOL-01..06`（状态胶囊支持 `tone="auto"` 自动红 FAIL / 绿 PASS 语义色 + 柔和阴影 `shadow=True`）。
   - **程序化布局引擎（`openppt.layout`）**：高密页优先使用 `DeckBuilder` / `SlideBuilder`（`add_chrome`、`add_scrim_hero`、`add_frosted_panel`、`add_icon`、`add_chart`、`add_table`、`add_wireframe`、`add_check_matrix`、`add_evidence_verdict_split`、`add_pass_fail_case`、`add_cross_material_flow`、`add_audit_result_sample`、`add_portfolio_4col`、`add_list_plus_collage`、`add_showcase_1plus4`、`add_flow_5step`、`add_layered_arch`、`add_kpi_band`、`add_stacked_roadmap`、`add_takeaway_bar`）配合纯 `$token` SVG 纹理（`grid-subtle`、`corner-glow`、`editorial-frame`），减少手工算坐标出错。
   - **客户方案类演示稿强制前置流程（见 `reference/solution-deck-guide.md`）**：写分镜前先基于真实代码/文档建立**业务检查项清单**（标注 `已实现 / 脱敏模拟 / 建议项 / 待确认`）；每项检查交代「对象、材料、核验点、结果/证据」，重点案例展示「通过 vs 未通过、判定依据、缺失材料与补证建议」；关键实体（IP、时间戳、规则阈值）必须上屏不得只写进 `notes`；实景照片仅限封面/场景引入/过渡，严禁多页重复“半页照片 + 两段短文”。
 
@@ -86,13 +87,12 @@ openppt score /abs/path/my-deck --genre report --render --output /abs/path/my-de
   openppt images /abs/path/my-deck --output /abs/path/my-deck/.qa-images --force
   ```
 
-### Step 5：导出原生 PPTX 并提供纯本地 Studio 预览
+### Step 5：导出原生 PPTX 并默认后台拉起纯本地 Studio 网页预览
 ```bash
 openppt export /abs/path/my-deck --output /abs/path/my-deck/deck.pptx --transition fade --force
+# 默认在后台启动（或自动切换复用已运行的）OpenPPT Studio 网页预览并打开浏览器：
+openppt serve --dir /abs/path/my-deck --port 55173 --daemon --open
 ```
 （如需 PowerPoint 平滑切换，可传 `--transition morph`，引擎会自动附带 `<p:fade/>` 降级兼容。）
 
-交付时给出 PPTD 工程目录与 `.pptx` 的可点击绝对路径链接，并附上零 Node.js 本地编辑器启动命令：
-```bash
-openppt serve --dir /abs/path/my-deck --open
-```
+**交付默认动作**：生成或更新 PPTD 工程并完成导出后，**自动执行 `openppt serve --dir <工程目录> --port 55173 --daemon --open`**（若 55173 已运行，CLI 会自动热切换挂载到当前新工程而不会报端口冲突），并在交付回复中同时给出 PPTD 目录、`.pptx` 绝对路径链接与可点击的 `http://127.0.0.1:55173/` 实时预览链接。
