@@ -7,26 +7,32 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-open--ppt-6366F1.svg)](#1-作为智能体-skill-安装使用)
 
-**OpenPPT 是一套本地演示文稿工具，包含 Agent Skill、Python CLI 和可视化编辑器。** 让智能体生成 PPTD v2 工程，在 OpenPPT Studio 中修改页面，再导出可继续编辑的 PowerPoint 文件。也可以从现有 PPTX 导入，复用内容和布局。
+**OpenPPT 是一套 100% 纯 Python 本地演示文稿工程化工具，集成 Agent Skill、CLI 命令行、门控质检引擎与可视化工作台。** 让智能体生成 PPTD v2 工程，在 OpenPPT Studio 中实时换肤与微调，经卫生门禁与内容质量检查把关后，导出 100% 原生可编辑的 PowerPoint（`.pptx`）文件；也支持反向导入现有 `.pptx` 进行结构化美化与重构。
 
-本地编辑、校验和导出只需 Python 环境，Studio 用浏览器打开。安装完成后，使用本地素材即可离线工作，无需 Node.js 或云端 API 密钥。
+全链路仅需 **Python 3.9+ 与 4 个轻量纯 Python 依赖**（`python-pptx`、`PyYAML`、`Pillow`、`matplotlib`），零 Node.js、零 Playwright、零云端 API 密钥即可离线运行。
 
 ## 功能亮点
 
-| 任务 | OpenPPT 能做什么 |
-| --- | --- |
-| 规划图文页 | [设计路由](skills/open-ppt/reference/slide-design-router.md)按阅读任务选择版式。[图文组合指南](skills/open-ppt/reference/visual-composition.md)说明如何取舍内容、组织多图、分配空间和试排验收。 |
-| 快速搭建页面 | 从 8 套模板起步。在 Studio 的「素材」面板插入 KPI 三联、三步流程、双栏对比或时间轴，也可以先插入多图占位布局。 |
-| 统一主题与图标 | 用 23 套配色切换引用主题变量的元素。2,163 枚离线矢量图标支持中英文检索、实心／线框／品牌筛选和分页浏览。 |
-| 局部修改与回退 | 拖拽吸附、Shift 多选对齐、双击编辑文字和表格单元格。保存快照后可回退，也可把选中元素的修改意见交给智能体。 |
-| 导出前检查 | `openppt validate --design` 检查结构、素材路径、留白、对齐和文字对比度，支持对本地位图裁切后的文字区域采样。可选用 LibreOffice 渲染逐页预览。 |
-| 交付可编辑文件 | 保留 PPTD 工程和 PPTX。文字、形状、表格、矢量图标及支持的原生图表可在 PowerPoint 中继续修改。支持淡入淡出、平滑切换和无动画。 |
+| 能力维度 | OpenPPT 提供的能力 |
+| :--- | :--- |
+| **31 套语义 `$token` 主题** | 内置 **4 套瑞士国际主义**（`swiss-ikb` 克莱因蓝、`swiss-safety-orange` 安全橙、`swiss-lemon` 电光柠檬黄、`swiss-lime-ink` 青柠墨，支持 `accentInk`/`accentOn` 对比度安全拆分）、**4 套电子杂志×电子墨水**（`editorial-ink`、`editorial-indigo`、`editorial-forest`、`editorial-kraft`）以及 23 套商务/科技/深色发布会主题，Studio 一键无损换肤。 |
+| **丰富的业务组件、多图与线框库** | 6 套登记客户方案版式（`SOL-01`–`SOL-06`）、6 套 **瑞士风无框发丝线版式**（`add_swiss_cover` / `add_swiss_statement` / `add_swiss_kpi_tower` / `add_swiss_duo_hairline` / `add_swiss_wide_hero` / `add_swiss_split_closing`）、5 套复合业务与多图排版（`add_before_after_split` / `add_feature_detail_split` / `add_architecture_layers` / `add_hero_plus_side_thumbs` / `add_gallery_3col`）、**5 类纯 `$token` 原型线框**（`saas-window` / `mobile-frame` / `terminal-cli` / `audit-report` / `split-diff`）、红/绿语义状态胶囊（`tone="auto"`）与柔和阴影。 |
+| **纯 Python 无损截图装裱（`openppt frame`）** | 用 Pillow 将任意比例的产品/终端截图无损装裱进统一画幅（`21:9`/`16:10`/`16:9`/`4:3`/`1:1`），支持瑞士零阴影低饱和点阵底纹与电子杂志暖纸颗粒，100% 像素保真不重画文字。 |
+| **纯门控评分与交付拦截（`openppt score`）** | **20 项卫生门禁**（像素级底图对比度、并集留白、抖动、重叠）+ **`S0–S10` 客户方案内容检查**（按实际画面识别全稿阅读节奏 `S9`、案例证据→结论视觉关联 `S10`、检查项覆盖闭环 `S8`）+ **v2/v3 双评 100 分制** + 统一 `DELIVERABLE` / `PENDING_REVIEW` / `BLOCKED` 交付判定（`--strict-delivery`），彻底杜绝“布局 100 分但内容失败仍交付”。 |
+| **本地可视化工作台（`openppt serve`）** | 纯 Python 本地编辑器，支持系统原生文件夹选择框、磁吸对齐、多选对齐、内联改字改表、快照回滚、AI 改写队列；`--daemon` 后台运行并在端口已占用时自动热切换挂载到新生成工程。 |
+| **2,163 枚离线矢量图标与原生 PPTX** | 内置 Font Awesome 7 矢量路径库（原生 OOXML `a:custGeom` 导出），原生 PowerPoint 表格、可编辑数据图表以及 `fade` / `morph` 切换效果。 |
 
 ## 效果演示
 
-### OpenPPT Studio
+### 瑞士国际主义无框排版样张（`swiss-ikb`，`boxedCardPages = 0%`，Lv.1 `100/100`）
 
-支持磁吸对齐拖拽缩放、`Shift` 多选批量对齐、双击正文与表格单元格内联改字、方向键翻页、版本快照回滚、AI 圈选改写队列以及 23 套主题实时换肤：
+6 页端到端实测样张：全出血克莱因蓝封面、40pt 大字反轻宣言、比例柱 KPI 竖塔、发丝线对切双栏、零阴影 `openppt frame` 装裱 21:9 宽图以及 50/50 墨黑×纯白对切收尾：
+
+![瑞士国际主义 6 页样张总览](docs/images/swiss-international-showcase.jpg)
+
+### OpenPPT Studio 本地可视化工作台
+
+支持系统原生目录选择器、磁吸对齐拖拽缩放、`Shift` 多选批量对齐、双击正文与表格单元格内联改字、快照回滚、AI 圈选改写队列以及 31 套主题实时换肤：
 
 | 浅色咨询蓝主题（默认工作台） | 深色 Bento 主题与实时换肤 |
 | :---: | :---: |
@@ -48,7 +54,7 @@
 | [瀑布图与业务解读](templates/consulting-clean/pages/02_chart_insight.page) | [双轴组合图](templates/dark-keynote/pages/02_dark_chart.page) |
 | ![现金流瀑布图和右侧解读](docs/images/consulting-clean.png) | ![深色背景的柱线组合图](docs/images/dark-keynote.png) |
 
-**图表编辑方式**　支持 13 类图表。柱状、折线、面积、饼图（含环形）、雷达、散点、气泡这 7 类在常规单轴配置下导出为原生图表，数据可在 PowerPoint 中编辑。瀑布图、双轴组合图等复杂图表导出为高清图片，数据保留在 PPTD 中。
+**图表编辑方式**　支持 13 类图表。柱状、折线、面积、饼图（含环形）、雷达、散点、气泡这 7 类在常规单轴配置下导出为原生图表，数据可在 PowerPoint 中编辑。瀑布图、双轴组合图等复杂图表导出为高清图片，源数据保留在 PPTD 中。
 
 ## 核心架构与工作流
 
@@ -56,14 +62,15 @@
 
 ```text
 PPTD 工程
-├── deck.pptd       页面顺序、画布尺寸与主题
-├── pages/*.page    逐页文字、图片、图表、表格和图标
-└── media/          本地素材
+├── deck.pptd           页面顺序、画布尺寸与语义 $token 主题
+├── pages/*.page        逐页文字、图片、图表、表格、线框与矢量图标
+├── media/              本地素材（实拍图、装裱截图、标注示意图）
+└── solution-plan.yaml  可选 B2B 检查项台账、使用场景与逐页配图计划
 ```
 
-`openppt init` 创建工程，或用 `openppt import-pptx` 导入已有文稿。通过 `openppt serve` 在本地编辑，运行 `openppt validate --design` 检查，最后用 `openppt export` 导出。
+`openppt init` 创建工程或 `openppt import-pptx` 导入旧稿；用 `openppt frame` 无损装裱截图、`openppt validate --design` 静态体检、`openppt score --genre report --rubric v3 --strict-delivery` 门控质检、`openppt export` 导出原生 PPTX，最后用 `openppt serve --dir ./my-deck --daemon --open` 后台拉起（或热切换）Studio 实时预览。
 
-需要嵌入其他应用时，可通过 [Studio 适配器](src/openppt/studio/adapter.js)使用 `?embed=1` 模式，并显式指定宿主页面的 `allowedOrigin`。
+需要嵌入其他应用时，可通过 [Studio 适配器](src/openppt/studio/adapter.js) 使用 `?embed=1` 模式，并显式指定宿主页面的 `allowedOrigin`。
 
 ---
 
@@ -72,14 +79,13 @@ PPTD 工程
 ### 1. 作为智能体 Skill 安装使用
 
 ```bash
-# 在仓库的上级目录运行。若已克隆仓库，跳过 git clone
-git clone https://github.com/<你的GitHub用户名>/open-ppt-skill.git
+git clone https://github.com/choococo/open-ppt-skill.git
 pip install -e ./open-ppt-skill
 
 # 方式 A：通过 skills CLI 安装
 npx skills add ./open-ppt-skill
 
-# 方式 B：软链到智能体 skills 目录，和方式 A 二选一
+# 方式 B：软链到智能体 skills 目录（与方式 A 二选一）
 mkdir -p ~/.agents/skills
 ln -s "$(pwd)/open-ppt-skill/skills/open-ppt" ~/.agents/skills/open-ppt
 ```
@@ -95,16 +101,22 @@ pip install -e .
 openppt init --list-templates
 openppt init -t consulting-clean -o ./my-deck --title "产品架构与规划汇报"
 
-# 2. 静态校验 + 文字对比度 + Lv.1 设计规范体检
+# 2. 纯 Python 无损装裱原始截图（支持 21:9 / 16:10 / 16:9 / 4:3 / 1:1）
+openppt frame ./raw-ui.png -o ./my-deck/media/ui.png --ratio 21:9 --style swiss-ikb
+
+# 3. 静态校验 + 像素级底图文字对比度 + Lv.1 设计规范体检
 openppt validate ./my-deck --design
 
-# 3. 启动本地可视化预览与编辑工作台
-openppt serve --dir ./my-deck --open
+# 4. 20 项卫生门禁 + S0-S10 内容质量检查 + v3 评分（支持 --strict-delivery 严格交付门禁）
+openppt score ./my-deck --genre report --rubric v3 --render -o ./my-deck/score-report.md
 
-# 4. 导出原生可编辑 PPTX（支持 fade / morph / none）
-openppt export ./my-deck -o ./my-deck/deck.pptx --transition morph --force
+# 5. 导出原生可编辑 PPTX（支持 fade / morph / none）
+openppt export ./my-deck -o ./my-deck/deck.pptx --transition fade --force
 
-# 5. 可选：反向解析现有 .pptx 模板，或用 LibreOffice 渲染全页质检图
+# 6. 后台拉起（或自动热切换复用）本地 OpenPPT Studio 网页预览
+openppt serve --dir ./my-deck --port 55173 --daemon --open
+
+# 7. 可选：反向解析现有 .pptx 模板，或用 LibreOffice 渲染全页质检图
 openppt import-pptx ./existing.pptx -o ./imported-deck
 openppt images ./my-deck -o ./my-deck/.qa-images --force
 ```
@@ -114,17 +126,19 @@ openppt images ./my-deck -o ./my-deck/.qa-images --force
 ## 内置开源资产
 
 - **8 套开箱即用模板**（`templates/`）：`consulting-clean`、`dark-keynote`、`editorial-warm`、`academic-metropolis`、`bento-saas`、`catppuccin-dev`、`swiss-minimal`、`tech-architecture`。
-- **23 套行业配色**（`src/openppt/engine/assets/palettes.json`）：咨询蓝、科技靛蓝、深蓝杂志、编辑暖纸、铂金冷白、深碳发布会、黑金实验、Catppuccin、Nord、Rosé Pine、瑞士红黑、森林 ESG 绿等。
+- **31 套行业与风格配色**（`src/openppt/engine/assets/palettes.json`）：4 套瑞士国际主义（克莱因蓝、安全橙、电光柠檬黄、青柠墨）、4 套电子杂志×电子墨水（墨水经典、靛蓝瓷、森墨、牛皮纸），以及 23 套咨询蓝、科技靛蓝、深碳发布会、Catppuccin、Nord、Rosé Pine、ESG 绿等配色。
 - **2,163 枚离线 Font Awesome 7 矢量图标**（`src/openppt/engine/assets/fa_icons.json.gz`）：以原生 OOXML `a:custGeom` 矢量写入 PPTX，放大不糊且可在 PowerPoint 内直接改色。
 
 ---
 
 ## 参考项目与致谢
 
-本项目在以下优秀开源项目与社区规范的基础上整合、重写与扩展而成（完整开源协议声明见 [NOTICE](NOTICE)）：
+本项目在以下优秀开源项目与社区规范的基础上整合、重写、对比验证与扩展而成（完整第三方协议声明见 [NOTICE](NOTICE)）：
 
 - **[Binaryify/open-kimi-ppt-skill](https://github.com/Binaryify/open-kimi-ppt-skill)**（MIT）— 原始 PPTD v2 格式规范、PPT Skill 工作流与早期可视化编辑器灵感来源。
 - **[yanyintingyou/pptd-to-pptx](https://github.com/yanyintingyou/pptd-to-pptx)**（MIT）— 核心确定性 PPTD v2 ↔ PPTX 转换引擎、原生 OOXML 图表构建与反向 PPTX 解析器。
+- **[op7418/guizang-ppt-skill](https://github.com/op7418/guizang-ppt-skill)**（MIT）— 瑞士国际主义与电子杂志双视觉体系、`accentInk`/`accentOn` 语义对比度拆分、版式登记纪律与 CleanShot 式截图装裱思路参考。
+- **[hugohe3/ppt-master](https://github.com/hugohe3/ppt-master)**（MIT）— 原生 DrawingML 视觉质感（语义红/绿状态胶囊、柔和卡片阴影）与严格导出质检门禁的横向实测对标参考。
 - **[Font Awesome 7 Free Icons](https://fontawesome.com/)**（CC BY 4.0）— 离线矢量图标路径库（`fa_icons.json.gz`）。
 - **配色与设计方法论参考** — [Catppuccin](https://github.com/catppuccin/catppuccin)（MIT）、[Nord](https://www.nordtheme.com/)（MIT）、[Rosé Pine](https://rosepinetheme.com/)（MIT）、[Flexoki](https://stephango.com/flexoki)（MIT）、[Metropolis Beamer](https://github.com/matze/mtheme)（CC BY-SA 4.0）。
 

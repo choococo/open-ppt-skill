@@ -7,26 +7,32 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-open--ppt-6366F1.svg)](#1-use-as-an-agent-skill)
 
-**OpenPPT combines an Agent Skill, a Python CLI and a local visual editor for presentations.** Generate a PPTD v2 project with an agent, refine it in OpenPPT Studio and export an editable PowerPoint file. You can also import an existing PPTX to reuse its content and layout.
+**OpenPPT combines an Agent Skill, a pure-Python CLI, a strict quality/delivery gate, and a local visual editor for natively editable presentations.** Generate a PPTD v2 project with an AI agent, refine it live in OpenPPT Studio (with 31 semantic `$token` themes), validate layout & content rigor, and export a 100% editable PowerPoint (`.pptx`) file. You can also reverse-import any existing `.pptx` to redesign or beautify it.
 
-The local editor, validator and exporter run on Python. Studio opens in your browser. Once installed, you can work offline with local assets without Node.js or cloud API keys.
+Everything runs on **Python 3.9+ with only 4 lightweight core dependencies** (`python-pptx`, `PyYAML`, `Pillow`, `matplotlib`) — zero Node.js, zero Playwright, and zero cloud API keys required.
 
 ## Highlights
 
-| Task | What OpenPPT offers |
+| Capability | What OpenPPT Offers |
 | --- | --- |
-| Plan a slide | The [design router](skills/open-ppt/reference/slide-design-router.md) maps audience tasks to layouts. The [visual composition guide](skills/open-ppt/reference/visual-composition.md) covers content selection, image grouping, space allocation and layout review. |
-| Build a page | Start with one of 8 templates. Insert a KPI trio, a three-step process, a two-column comparison, a timeline or a grid of image placeholders from the Assets panel. |
-| Coordinate colors and icons | Switch between 23 palettes for elements that use theme tokens. Search 2,163 offline vector icons in English or Chinese, filter by solid, regular or brand styles, and browse results by page. |
-| Refine and revise | Snap elements into place, Shift-select to align multiple objects, and double-click text or table cells to edit. Save and restore snapshots or leave revision notes for an agent on selected elements. |
-| Check before export | `openppt validate --design` checks structure, asset paths, whitespace, alignment and text contrast. It samples the area under text on cropped local raster images. LibreOffice can render slide previews. |
-| Deliver editable files | Keep both the PPTD project and the PPTX. Edit text, shapes, tables, vector icons and supported native charts in PowerPoint. Choose fade, morph or no transitions. |
+| **31 Semantic `$token` Themes** | Includes **4 Swiss International** palettes (`swiss-ikb`, `swiss-safety-orange`, `swiss-lemon`, `swiss-lime-ink` with `accentInk`/`accentOn` contrast splitting), **4 Editorial Ink** palettes (`editorial-ink`, `editorial-indigo`, `editorial-forest`, `editorial-kraft`), and 23 consulting/tech/dark themes — all live-switchable in OpenPPT Studio. |
+| **Composable Layout & Wireframe Library** | 6 registered B2B solution layouts (`SOL-01`–`SOL-06`), 6 frameless **Swiss International hairline layouts** (`add_swiss_cover`, `add_swiss_statement`, `add_swiss_kpi_tower`, `add_swiss_duo_hairline`, `add_swiss_wide_hero`, `add_swiss_split_closing`), 5 composite/multi-image builders (`add_before_after_split`, `add_feature_detail_split`, `add_architecture_layers`, `add_hero_plus_side_thumbs`, `add_gallery_3col`), **5 pure-`$token` wireframes** (`saas-window`, `mobile-frame`, `terminal-cli`, `audit-report`, `split-diff`), semantic red/green status pills (`tone="auto"`), and subtle shadows. |
+| **Pure-Python Screenshot Framing (`openppt frame`)** | Losslessly frames raw UI/terminal screenshots onto ratio-locked canvases (`21:9`, `16:10`, `16:9`, `4:3`, `1:1`) with quiet Swiss dot-matrix (zero shadow by default) or procedural Editorial paper grain — never redraws or distorts text. |
+| **Pure-Gate Scoring & Delivery Gate (`openppt score`)** | **20-item Hygiene Gate** (`A1.1`–`A4.6`, pixel-level WCAG contrast on cropped photos, union whitespace, jitter, overlap) + **`S0–S10` B2B Content Audit** (actual-screen reading rhythm `S9`, case evidence→verdict link `S10`, check-item coverage `S8`) + **v2/v3 dual-judge 100-pt rubric** + unified `DELIVERABLE` / `PENDING_REVIEW` / `BLOCKED` gate (`--strict-delivery`). |
+| **Local Visual Studio (`openppt serve`)** | Pure-Python local workbench with native OS folder picker, snap-to-grid dragging, `Shift` multi-select alignment, inline text/table editing, snapshot rollback, AI revision queue, and `--daemon` background auto-reuse (seamlessly hot-switches to newly generated decks on port `55173`). |
+| **2,163 Offline Vector Icons & Native PPTX** | Bundled Font Awesome 7 vector icons exported as native OOXML `a:custGeom`, real PowerPoint tables, editable native charts, and `fade` / `morph` slide transitions. |
 
-## Visual showcase
+## Visual Showcase
+
+### Swiss International Frameless Showcase (`swiss-ikb`, 0% Card-Wall, 100/100 Lv.1 Score)
+
+6-slide showcase demonstrating full-bleed Klein Blue cover, 40pt inverse-weight statement, proportional KPI tower, hairline duo split, zero-shadow `openppt frame` 21:9 Studio screenshot, and 50/50 Ink-vs-Paper split closing:
+
+![Swiss International 6-Slide Showcase](docs/images/swiss-international-showcase.jpg)
 
 ### OpenPPT Studio
 
-Local editing workbench with snap-to-grid dragging, `Shift` multi-select alignment, inline text and table editing, snapshot rollback, AI request queue, and live theme switching across 23 palettes:
+Local editing workbench with native OS folder picker, snap-to-grid dragging, `Shift` multi-select alignment, inline text and table editing, snapshot rollback, AI request queue, and live theme switching across 31 palettes:
 
 | Light Consulting Blue (Default) | Dark Bento Theme & Live Recoloring |
 | :---: | :---: |
@@ -38,7 +44,7 @@ Exported locally with `openppt export --transition morph` and rendered to slide 
 
 ![10-Slide Export Overview](docs/images/deck-overview.jpg)
 
-### Slides exported from built-in templates
+### Slides Exported from Built-in Templates
 
 These slides were exported to PPTX with OpenPPT and rendered in LibreOffice. The figures are illustrative.
 
@@ -48,7 +54,7 @@ These slides were exported to PPTX with OpenPPT and rendered in LibreOffice. The
 | [Waterfall chart with commentary](templates/consulting-clean/pages/02_chart_insight.page) | [Dual-axis combination chart](templates/dark-keynote/pages/02_dark_chart.page) |
 | ![Cash flow waterfall chart with commentary](docs/images/consulting-clean.png) | ![Dark bar and line combination chart](docs/images/dark-keynote.png) |
 
-**Chart editing.** OpenPPT supports 13 chart types. Standard single-axis bar, line, area, pie (including doughnut), radar, scatter and bubble charts export as native PowerPoint charts with editable data. Waterfall charts, dual-axis combinations and other complex charts export as high-resolution images. Their source data stays in PPTD.
+**Chart editing.** OpenPPT supports 13 chart types. Standard single-axis bar, line, area, pie (including doughnut), radar, scatter and bubble charts export as native PowerPoint charts with editable data. Waterfall charts, dual-axis combinations and other complex charts export as high-resolution images while keeping their source data in PPTD.
 
 ## Architecture & Workflow
 
@@ -56,12 +62,13 @@ These slides were exported to PPTX with OpenPPT and rendered in LibreOffice. The
 
 ```text
 PPTD project
-├── deck.pptd       Slide order, canvas size and theme
-├── pages/*.page    Text, images, charts, tables and icons for each slide
-└── media/          Local assets
+├── deck.pptd           Slide order, canvas size and semantic $token theme
+├── pages/*.page        Text, images, charts, tables, wireframes and vector icons
+├── media/              Local assets (photos, framed screenshots, mock schematics)
+└── solution-plan.yaml  Optional B2B checklist, scene mode & per-slide image plan
 ```
 
-Create a project with `openppt init` or import a deck with `openppt import-pptx`. Edit locally with `openppt serve`, run `openppt validate --design` and export with `openppt export`.
+Create a project with `openppt init` or import a deck with `openppt import-pptx`. Frame screenshots with `openppt frame`, validate with `openppt validate --design`, audit with `openppt score --genre report --rubric v3 --strict-delivery`, export with `openppt export`, and preview live with `openppt serve --dir ./my-deck --daemon --open`.
 
 To embed Studio in another app, use the [Studio adapter](src/openppt/studio/adapter.js) with `?embed=1` and an explicit host `allowedOrigin`.
 
@@ -72,14 +79,13 @@ To embed Studio in another app, use the [Studio adapter](src/openppt/studio/adap
 ### 1. Use as an Agent Skill
 
 ```bash
-# Run from the parent directory. Skip git clone if you already have the repository.
-git clone https://github.com/<your-github-user>/open-ppt-skill.git
+git clone https://github.com/choococo/open-ppt-skill.git
 pip install -e ./open-ppt-skill
 
 # Option A: Install via the skills CLI
 npx skills add ./open-ppt-skill
 
-# Option B: Symlink into your agent's skills directory instead
+# Option B: Symlink into your agent's skills directory
 mkdir -p ~/.agents/skills
 ln -s "$(pwd)/open-ppt-skill/skills/open-ppt" ~/.agents/skills/open-ppt
 ```
@@ -95,16 +101,22 @@ pip install -e .
 openppt init --list-templates
 openppt init -t consulting-clean -o ./my-deck --title "Q4 Product Strategy"
 
-# 2. Validate syntax, text contrast, and Lv.1 design score
+# 2. Losslessly frame raw screenshots (21:9 | 16:10 | 16:9 | 4:3 | 1:1)
+openppt frame ./raw-ui.png -o ./my-deck/media/ui.png --ratio 21:9 --style swiss-ikb
+
+# 3. Validate syntax, pixel text contrast, and Lv.1 design score
 openppt validate ./my-deck --design
 
-# 3. Preview & visually edit in the local OpenPPT Studio
-openppt serve --dir ./my-deck --open
+# 4. Run 20-item Hygiene Gate + S0-S10 Content Audit + v3 Scoring
+openppt score ./my-deck --genre report --rubric v3 --render -o ./my-deck/score-report.md
 
-# 4. Export native editable PPTX (fade | morph | none)
-openppt export ./my-deck -o ./my-deck/strategy.pptx --transition morph --force
+# 5. Export native editable PPTX (fade | morph | none)
+openppt export ./my-deck -o ./my-deck/strategy.pptx --transition fade --force
 
-# 5. Optional: reverse-import an existing .pptx or render QA thumbnails via LibreOffice
+# 6. Auto-launch (or hot-switch running) local OpenPPT Studio preview
+openppt serve --dir ./my-deck --port 55173 --daemon --open
+
+# 7. Optional: reverse-import an existing .pptx or render QA thumbnails via LibreOffice
 openppt import-pptx ./existing.pptx -o ./imported-deck
 openppt images ./my-deck -o ./my-deck/.qa-images --force
 ```
@@ -114,17 +126,19 @@ openppt images ./my-deck -o ./my-deck/.qa-images --force
 ## Built-in Assets
 
 - **8 Starter Templates** (`templates/`): `consulting-clean`, `dark-keynote`, `editorial-warm`, `academic-metropolis`, `bento-saas`, `catppuccin-dev`, `swiss-minimal`, `tech-architecture`.
-- **23 Color Palettes** (`src/openppt/engine/assets/palettes.json`): Consulting Blues, Tech/SaaS, Editorial Warm, Dark Keynotes, Black & Gold, Platinum Minimal, Navy Editorial, Catppuccin, Nord, Rosé Pine, Swiss Minimal, ESG Green.
+- **31 Color Palettes** (`src/openppt/engine/assets/palettes.json`): 4 Swiss International (`swiss-ikb`, `swiss-safety-orange`, `swiss-lemon`, `swiss-lime-ink`), 4 Editorial Ink (`editorial-ink`, `editorial-indigo`, `editorial-forest`, `editorial-kraft`), plus 23 Consulting Blue, Tech/SaaS, Dark Keynote, Catppuccin, Nord, Rosé Pine, and ESG palettes.
 - **2,163 Offline Vector Icons** (`src/openppt/engine/assets/fa_icons.json.gz`): Exported as native OOXML `a:custGeom` shapes (lossless scaling & recolorable in PowerPoint).
 
 ---
 
 ## References & Acknowledgements
 
-`open-ppt-skill` builds upon and unifies ideas from the following open-source projects (full attribution in [NOTICE](NOTICE)):
+`open-ppt-skill` builds upon, benchmarks against, and integrates ideas from the following open-source projects (full third-party attributions in [NOTICE](NOTICE)):
 
 - **[Binaryify/open-kimi-ppt-skill](https://github.com/Binaryify/open-kimi-ppt-skill)** (MIT) — Original PPTD v2 format specification, presentation skill workflow, and initial editor inspiration.
 - **[yanyintingyou/pptd-to-pptx](https://github.com/yanyintingyou/pptd-to-pptx)** (MIT) — Core deterministic PPTD v2 ↔ PPTX conversion engine, native OOXML chart builder, and reverse PPTX importer.
+- **[op7418/guizang-ppt-skill](https://github.com/op7418/guizang-ppt-skill)** (MIT) — Inspiration for the Swiss International & Editorial Ink dual visual systems, `accentInk`/`accentOn` semantic contrast token splitting, layout registration discipline, and CleanShot-style screenshot framing.
+- **[hugohe3/ppt-master](https://github.com/hugohe3/ppt-master)** (MIT) — Benchmark reference for native DrawingML visual polish (semantic status badges, card depth shadows, and strict export quality gates).
 - **[Font Awesome 7 Free Icons](https://fontawesome.com/)** (CC BY 4.0) — Offline vector icon path database bundled in `fa_icons.json.gz`.
 - **Design & Palette Inspirations** — [Catppuccin](https://github.com/catppuccin/catppuccin) (MIT), [Nord](https://www.nordtheme.com/) (MIT), [Rosé Pine](https://rosepinetheme.com/) (MIT), [Flexoki](https://stephango.com/flexoki) (MIT), and [Metropolis Beamer](https://github.com/matze/mtheme) (CC BY-SA 4.0).
 
